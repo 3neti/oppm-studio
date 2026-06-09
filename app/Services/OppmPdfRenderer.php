@@ -615,22 +615,27 @@ class OppmPdfRenderer
         $pdf->Rect($region->x, $y, $region->width, $rowHeight);
 
         $monthWidth = $region->width / $months;
-        $start = (int) ($initiative['start_month'] ?? 1);
-        $end = (int) ($initiative['end_month'] ?? $start);
 
         for ($month = 1; $month <= $months; $month++) {
             $x = $region->x + (($month - 1) * $monthWidth);
 
             $pdf->Rect($x, $y, $monthWidth, $rowHeight);
-
-            if ($month >= $start && $month <= $end) {
-                $boxSize = min(3.8, $rowHeight - 3);
-                $boxX = $x + (($monthWidth - $boxSize) / 2);
-                $boxY = $y + (($rowHeight - $boxSize) / 2);
-
-                $pdf->Rect($boxX, $boxY, $boxSize, $boxSize);
-            }
         }
+
+        $start = max(1, (int) ($initiative['start_month'] ?? 1));
+        $end = min($months, (int) ($initiative['end_month'] ?? $start));
+
+        if ($end < $start) {
+            return;
+        }
+
+        $barPaddingX = 1.2;
+        $barHeight = min(4.2, $rowHeight - 3);
+        $barX = $region->x + (($start - 1) * $monthWidth) + $barPaddingX;
+        $barY = $y + (($rowHeight - $barHeight) / 2);
+        $barWidth = (($end - $start) + 1) * $monthWidth - ($barPaddingX * 2);
+
+        $pdf->Rect($barX, $barY, $barWidth, $barHeight);
     }
 
     protected function drawRaciRowValues(
