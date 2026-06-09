@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Data\OppmData;
+use App\Support\Layout\Region;
+use App\Support\Layout\WileyA3Layout;
 use TCPDF;
 
 class OppmPdfRenderer
@@ -22,12 +24,17 @@ class OppmPdfRenderer
         $pdf->setPrintFooter(false);
         $pdf->AddPage();
 
-        $this->drawHeader($pdf, $data);
-        $this->drawMainGrid($pdf, $data);
-        $this->drawTriangle($pdf, $data);
-        $this->drawKeyResultsPanel($pdf, $data);
-        $this->drawRisksPanel($pdf, $data);
-        $this->drawDashboard($pdf, $data);
+        $layout = new WileyA3Layout();
+
+        $this->drawMasterGrid($pdf, $layout);
+
+// Temporarily comment out old content drawing.
+// $this->drawHeader($pdf, $data);
+// $this->drawMainGrid($pdf, $data);
+// $this->drawTriangle($pdf, $data);
+// $this->drawKeyResultsPanel($pdf, $data);
+// $this->drawRisksPanel($pdf, $data);
+// $this->drawDashboard($pdf, $data);
 
         $pdf->Output($outputPath, 'F');
 
@@ -268,6 +275,26 @@ class OppmPdfRenderer
             for ($j = 0; $j < 5; $j++) {
                 $pdf->Rect($x + 50 + ($j * 6), $rowY, 3.5, 3.5);
             }
+        }
+    }
+
+    protected function drawMasterGrid(TCPDF $pdf, WileyA3Layout $layout): void
+    {
+        $pdf->SetDrawColor(0, 0, 0);
+        $pdf->SetLineWidth(0.25);
+        $pdf->SetFont('helvetica', 'B', 7);
+
+        foreach ($layout->regions() as $region) {
+            $this->drawRegion($pdf, $region);
+        }
+    }
+
+    protected function drawRegion(TCPDF $pdf, Region $region): void
+    {
+        $pdf->Rect($region->x, $region->y, $region->width, $region->height);
+
+        if ($region->label) {
+            $pdf->Text($region->x + 2, $region->y + 3, $region->label);
         }
     }
 }
