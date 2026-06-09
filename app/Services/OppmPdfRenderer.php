@@ -444,9 +444,27 @@ class OppmPdfRenderer
         }
     }
 
+    protected function drawControlPanelGrid(TCPDF $pdf, WileyA3Layout $layout): void
+    {
+        $panels = [
+            $layout->keyResultsPanel(),
+            $layout->risksPanel(),
+            $layout->dashboardPanel(),
+        ];
+
+        $headerHeight = 13;
+
+        foreach ($panels as $panel) {
+            $pdf->Rect($panel->x, $panel->y, $panel->width, $panel->height);
+            $pdf->Rect($panel->x, $panel->y, $panel->width, $headerHeight);
+        }
+    }
+
     protected function drawBottomPanelsFromLayout(TCPDF $pdf, OppmData $data, WileyA3Layout $layout): void
     {
         $this->drawTriangleFromLayout($pdf, $data, $layout->triangle());
+        $this->drawControlPanelGrid($pdf, $layout);
+
         $this->drawKeyResultsPanelFromLayout($pdf, $data, $layout->keyResultsPanel());
         $this->drawRisksPanelFromLayout($pdf, $data, $layout->risksPanel());
         $this->drawDashboardPanelFromLayout($pdf, $data, $layout->dashboardPanel());
@@ -947,7 +965,7 @@ class OppmPdfRenderer
     protected function drawKeyResultsPanelFromLayout(TCPDF $pdf, OppmData $data, Region $region): void
     {
         $pdf->SetFont('helvetica', 'B', 9);
-        $pdf->Text($region->x + 4, $region->y + 5, 'KEY RESULTS');
+        $pdf->Text($region->x + 4, $region->y + 4, 'KEY RESULTS');
 
         $keyResults = $data->keyResults();
 
@@ -955,7 +973,7 @@ class OppmPdfRenderer
             return;
         }
 
-        $startY = $region->y + 18;
+        $startY = $region->y + 16;
         $rowHeight = 14;
 
         foreach ($keyResults as $index => $keyResult) {
@@ -994,7 +1012,7 @@ class OppmPdfRenderer
     protected function drawRisksPanelFromLayout(TCPDF $pdf, OppmData $data, Region $region): void
     {
         $pdf->SetFont('helvetica', 'B', 9);
-        $pdf->Text($region->x + 4, $region->y + 5, 'RISKS');
+        $pdf->Text($region->x + 4, $region->y + 4, 'RISKS');
 
         $risks = $data->risks();
 
@@ -1002,7 +1020,7 @@ class OppmPdfRenderer
             return;
         }
 
-        $startY = $region->y + 18;
+        $startY = $region->y + 16;
         $rowHeight = 10;
 
         foreach ($risks as $index => $risk) {
@@ -1041,7 +1059,7 @@ class OppmPdfRenderer
     protected function drawDashboardPanelFromLayout(TCPDF $pdf, OppmData $data, Region $region): void
     {
         $pdf->SetFont('helvetica', 'B', 9);
-        $pdf->Text($region->x + 4, $region->y + 5, 'DASHBOARD');
+        $pdf->Text($region->x + 4, $region->y + 4, 'DASHBOARD');
 
         $items = $data->dashboard();
 
@@ -1049,7 +1067,7 @@ class OppmPdfRenderer
             return;
         }
 
-        $startY = $region->y + 18;
+        $startY = $region->y + 16;
         $rowHeight = 11;
 
         foreach (array_slice($items, 0, 7) as $index => $item) {
