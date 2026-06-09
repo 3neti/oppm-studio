@@ -402,17 +402,25 @@ class OppmPdfRenderer
             return;
         }
 
-        $availableWidth = $region->width - 6;
+        $availableWidth = $region->width - 4;
         $gap = $availableWidth / count($keyResults);
 
         foreach ($keyResults as $index => $keyResult) {
-            $cx = $region->x + 3 + ($gap * $index) + ($gap / 2);
-            $cy = $region->y + 9;
+            $cx = $region->x + 2 + ($gap * $index) + ($gap / 2);
+            $cy = $region->y + 6;
 
-            $pdf->Circle($cx, $cy, 2.1);
+            $pdf->Circle($cx, $cy, 1.9);
 
-            $pdf->SetFont('helvetica', 'B', 5.8);
-            $pdf->Text($cx - 3.5, $cy + 3.5, $keyResult['id'] ?? '');
+            $pdf->SetFont('helvetica', 'B', 5.3);
+            $pdf->Text($cx - 3.2, $cy + 3, $keyResult['id'] ?? '');
+
+            $pdf->SetFont('helvetica', '', 4.6);
+            $label = $keyResult['short_label'] ?? '';
+
+            $pdf->StartTransform();
+            $pdf->Rotate(90, $cx, $region->y + 14);
+            $pdf->Text($cx - 1.5, $region->y + 14, $label);
+            $pdf->StopTransform();
         }
     }
 
