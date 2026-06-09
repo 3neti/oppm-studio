@@ -24,17 +24,19 @@ class OppmPdfRenderer
         $pdf->setPrintFooter(false);
         $pdf->AddPage();
 
-        $layout = new WileyA3Layout();
+        $layout = new WileyA3Layout;
 
         $this->drawMasterGrid($pdf, $layout);
+        $this->drawHeaderFromLayout($pdf, $data, $layout);
+        $this->drawMainGridSkeleton($pdf, $data, $layout);
 
-// Temporarily comment out old content drawing.
-// $this->drawHeader($pdf, $data);
-// $this->drawMainGrid($pdf, $data);
-// $this->drawTriangle($pdf, $data);
-// $this->drawKeyResultsPanel($pdf, $data);
-// $this->drawRisksPanel($pdf, $data);
-// $this->drawDashboard($pdf, $data);
+        // Temporarily comment out old content drawing.
+        // $this->drawHeader($pdf, $data);
+        // $this->drawMainGrid($pdf, $data);
+        // $this->drawTriangle($pdf, $data);
+        // $this->drawKeyResultsPanel($pdf, $data);
+        // $this->drawRisksPanel($pdf, $data);
+        // $this->drawDashboard($pdf, $data);
 
         $pdf->Output($outputPath, 'F');
 
@@ -295,6 +297,120 @@ class OppmPdfRenderer
 
         if ($region->label) {
             $pdf->Text($region->x + 2, $region->y + 3, $region->label);
+        }
+    }
+
+    protected function drawHeaderFromLayout(TCPDF $pdf, OppmData $data, WileyA3Layout $layout): void
+    {
+        $region = $layout->header();
+
+        $pdf->SetFont('helvetica', 'B', 16);
+        $pdf->Text($region->x + 5, $region->y + 6, $data->project());
+
+        $pdf->SetFont('helvetica', '', 10.5);
+        $pdf->Text($region->x + 5, $region->y + 17, $data->subtitle());
+
+        $pdf->SetFont('helvetica', 'B', 8.5);
+        $pdf->Text($region->x + 5, $region->y + 29, 'WIG:');
+
+        $pdf->SetFont('helvetica', '', 8.5);
+        $pdf->Text($region->x + 18, $region->y + 29, $data->wig());
+
+        $header = $data->header();
+
+        $metaX = $region->right() - 80;
+
+        $pdf->SetFont('helvetica', '', 7.2);
+        $pdf->Text($metaX, $region->y + 8, 'Leader: '.($header['project_leader'] ?? ''));
+        $pdf->Text($metaX, $region->y + 15, 'Role: '.($header['project_leader_role'] ?? ''));
+        $pdf->Text($metaX, $region->y + 22, 'Date: '.($header['date'] ?? ''));
+    }
+
+    protected function drawMainGridSkeleton(TCPDF $pdf, OppmData $data, WileyA3Layout $layout): void
+    {
+        $kr = $layout->krStatus();
+        $initiatives = $layout->initiatives();
+        $timeline = $layout->timeline();
+        $raci = $layout->raci();
+
+        $headerHeight = 16;
+
+        $pdf->SetFont('helvetica', 'B', 7);
+
+        $this->drawMainSectionHeader($pdf, $kr, 'KRs', $headerHeight);
+        $this->drawMainSectionHeader($pdf, $initiatives, 'Initiatives', $headerHeight);
+        $this->drawMainSectionHeader($pdf, $timeline, 'Timeline', $headerHeight);
+        $this->drawMainSectionHeader($pdf, $raci, 'RACI', $headerHeight);
+
+        $this->drawKrHeaderIndicators($pdf, $data, $kr, $headerHeight);
+        $this->drawTimelineMonthHeader($pdf, $data, $timeline, $headerHeight);
+        $this->drawRaciHeader($pdf, $data, $raci, $headerHeight);
+    }
+
+    protected function drawMainSectionHeader(TCPDF $pdf, Region $region, string $label, float $height): void
+    {
+        $pdf->Rect($region->x, $region->y, $region->width, $height);
+
+        $pdf->SetFont('helvetica', 'B', 7);
+        $pdf->Text($region->x + 2, $region->y + 2.5, $label);
+    }
+
+    protected function drawKrHeaderIndicators(TCPDF $pdf, OppmData $data, Region $region, float $headerHeight): void
+    {
+        $keyResults = $data->keyResults();
+
+        if (count($keyResults) === 0) {
+            return;
+        }
+
+        $availableWidth = $region->width - 6;
+        $gap = $availableWidth / count($keyResults);
+
+        foreach ($keyResults as $index => $keyResult) {
+            $cx = $region->x + 3 + ($gap * $index) + ($gap / 2);
+            $cy = $region->y + 9;
+
+            $pdf->Circle($cx, $cy, 2.1);
+
+            $pdf->SetFont('helvetica', 'B', 5.8);
+            $pdf->Text($cx - 3.5, $cy + 3.5, $keyResult['id'] ?? '');
+        }
+    }
+
+    protected function drawTimelineMonthHeader(TCPDF $pdf, OppmData $data, Region $region, float $headerHeight): void
+    {
+        $timeline = $data->timeline();
+        $months = range(1, (int) ($timeline['horizon_months'] ?? 24));
+
+        $monthWidth = $region->width / count($months);
+
+        foreach ($months as $index => $month) {
+            $x = $region->x + ($monthWidth * $index);
+
+            $pdf->Rect($x, $region->y, $monthWidth, $headerHeight);
+
+            $pdf->SetFont('helvetica', '', 5.5);
+            $pdf->Text($x + 1.2, $region->y + 9, (string) $month);
+        }
+    }
+
+    protected function drawRaciHeader(TCPDF $pdf, OppmData $data, Region $region, float $headerHeight): void
+    {
+        $stakeholders = $data->stakeholders();
+
+        if (count($stakeholders) === 0) {
+            return;
+        }
+
+        $columnWidth = $region->width / count($stakeholders);
+
+        foreach ($stakeholders as $index => $stakeholder) {
+            $x = $region->x + ($columnWidth * $index);
+
+            $pdf->Rect($x, $region->y, $columnWidth, $headerHeight);
+
+            $pdf->SetFont('helvetica', 'B', 6.2);
+            $pdf->Text($x + 1.5, $region->y + 8, $stakeholder['code'] ?? '');
         }
     }
 }
