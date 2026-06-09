@@ -29,6 +29,7 @@ class OppmPdfRenderer
         $this->drawMasterGrid($pdf, $layout);
         $this->drawHeaderFromLayout($pdf, $data, $layout);
         $this->drawMainGridSkeleton($pdf, $data, $layout);
+        $this->drawMainGridRows($pdf, $data, $layout);
 
         // Temporarily comment out old content drawing.
         // $this->drawHeader($pdf, $data);
@@ -347,6 +348,33 @@ class OppmPdfRenderer
         $this->drawRaciHeader($pdf, $data, $raci, $headerHeight);
     }
 
+    protected function drawMainGridRows(TCPDF $pdf, OppmData $data, WileyA3Layout $layout): void
+    {
+        $kr = $layout->krStatus();
+        $initiatives = $layout->initiatives();
+        $timeline = $layout->timeline();
+        $raci = $layout->raci();
+
+        $headerHeight = 16;
+        $rows = $data->initiatives();
+
+        if (count($rows) === 0) {
+            return;
+        }
+
+        $rowHeight = ($initiatives->height - $headerHeight) / count($rows);
+        $startY = $initiatives->y + $headerHeight;
+
+        foreach ($rows as $index => $initiative) {
+            $y = $startY + ($index * $rowHeight);
+
+            $this->drawInitiativeRow($pdf, $initiative, $initiatives, $y, $rowHeight);
+            $this->drawKrRowIndicators($pdf, $data, $initiative, $kr, $y, $rowHeight);
+            $this->drawTimelineRowCells($pdf, $data, $initiative, $timeline, $y, $rowHeight);
+            $this->drawRaciRowValues($pdf, $data, $initiative, $raci, $y, $rowHeight);
+        }
+    }
+
     protected function drawMainSectionHeader(TCPDF $pdf, Region $region, string $label, float $height): void
     {
         $pdf->Rect($region->x, $region->y, $region->width, $height);
@@ -411,6 +439,149 @@ class OppmPdfRenderer
 
             $pdf->SetFont('helvetica', 'B', 6.2);
             $pdf->Text($x + 1.5, $region->y + 8, $stakeholder['code'] ?? '');
+        }
+    }
+
+    protected function drawInitiativeRow(
+        TCPDF $pdf,
+        array $initiative,
+        Region $region,
+        float $y,
+        float $rowHeight
+    ): void {
+        $pdf->Rect($region->x, $y, $region->width, $rowHeight);
+
+        $pdf->SetFont('helvetica', '', 6.7);
+        $pdf->MultiCell(
+            $region->width - 4,
+            $rowHeight,
+            $initiative['title'] ?? '',
+            0,
+            'L',
+            false,
+            1,
+            $region->x + 2,
+            $y + 1.4,
+            true,
+            0,
+            false,
+            true,
+            $rowHeight,
+            'M'
+        );
+    }
+
+    protected function drawKrRowIndicators(
+        TCPDF $pdf,
+        OppmData $data,
+        array $initiative,
+        Region $region,
+        float $y,
+        float $rowHeight
+    ): void {
+        $keyResults = $data->keyResults();
+
+        if (count($keyResults) === 0) {
+            return;
+        }
+
+        $pdf->Rect($region->x, $y, $region->width, $rowHeight);
+
+        $availableWidth = $region->width - 6;
+        $gap = $availableWidth / count($keyResults);
+        $related = $initiative['key_results'] ?? [];
+
+        foreach ($keyResults as $index => $keyResult) {
+            $cx = $region->x + 3 + ($gap * $index) + ($gap / 2);
+            $cy = $y + ($rowHeight / 2);
+
+            if (in_array($keyResult['id'] ?? null, $related, true)) {
+                $pdf->Circle($cx, $cy, 1.8);
+            }
+        }
+    }
+
+    protected function drawTimelineRowCells(
+        TCPDF $pdf,
+        OppmData $data,
+        array $initiative,
+        Region $region,
+        float $y,
+        float $rowHeight
+    ): void {
+        $timeline = $data->timeline();
+        $months = (int) ($timeline['horizon_months'] ?? 24);
+
+        if ($months <= 0) {
+            return;
+        }
+
+        $pdf->Rect($region->x, $y, $region->width, $rowHeight);
+
+        $monthWidth = $region->width / $months;
+        $start = (int) ($initiative['start_month'] ?? 1);
+        $end = (int) ($initiative['end_month'] ?? $start);
+
+        for ($month = 1; $month <= $months; $month++) {
+            $x = $region->x + (($month - 1) * $monthWidth);
+
+            $pdf->Rect($x, $y, $monthWidth, $rowHeight);
+
+            if ($month >= $start && $month <= $end) {
+                $boxSize = min(3.8, $rowHeight - 3);
+                $boxX = $x + (($monthWidth - $boxSize) / 2);
+                $boxY = $y + (($rowHeight - $boxSize) / 2);
+
+                $pdf->Rect($boxX, $boxY, $boxSize, $boxSize);
+            }
+        }
+    }
+
+    protected function drawRaciRowValues(
+        TCPDF $pdf,
+        OppmData $data,
+        array $initiative,
+        Region $region,
+        float $y,
+        float $rowHeight
+    ): void {
+        $stakeholders = $data->stakeholders();
+
+        if (count($stakeholders) === 0) {
+            return;
+        }
+
+        $pdf->Rect($region->x, $y, $region->width, $rowHeight);
+
+        $columnWidth = $region->width / count($stakeholders);
+        $raci = $initiative['raci'] ?? [];
+
+        foreach ($stakeholders as $index => $stakeholder) {
+            $code = $stakeholder['code'] ?? '';
+            $value = $raci[$code] ?? '';
+
+            $x = $region->x + ($index * $columnWidth);
+
+            $pdf->Rect($x, $y, $columnWidth, $rowHeight);
+
+            $pdf->SetFont('helvetica', '', 6.4);
+            $pdf->MultiCell(
+                $columnWidth,
+                $rowHeight,
+                $value,
+                0,
+                'C',
+                false,
+                1,
+                $x,
+                $y + 1,
+                true,
+                0,
+                false,
+                true,
+                $rowHeight,
+                'M'
+            );
         }
     }
 }
