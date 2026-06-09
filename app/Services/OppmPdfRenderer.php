@@ -30,6 +30,7 @@ class OppmPdfRenderer
         $this->drawHeaderFromLayout($pdf, $data, $layout);
         $this->drawMainGridSkeleton($pdf, $data, $layout);
         $this->drawMainGridRows($pdf, $data, $layout);
+        $this->drawBottomPanelsFromLayout($pdf, $data, $layout);
 
         // Temporarily comment out old content drawing.
         // $this->drawHeader($pdf, $data);
@@ -340,11 +341,11 @@ class OppmPdfRenderer
 
         $this->drawMainSectionHeader($pdf, $kr, 'KRs', $headerHeight);
         $this->drawMainSectionHeader($pdf, $initiatives, 'Initiatives', $headerHeight);
-        $this->drawMainSectionHeader($pdf, $timeline, 'Timeline', $headerHeight);
+        $this->drawMainSectionHeader($pdf, $timeline, '', $headerHeight);
         $this->drawMainSectionHeader($pdf, $raci, 'RACI', $headerHeight);
 
         $this->drawKrHeaderIndicators($pdf, $data, $kr, $headerHeight);
-        $this->drawTimelineMonthHeader($pdf, $data, $timeline, $headerHeight);
+        $this->drawTimelineHeader($pdf, $data, $timeline, $headerHeight);
         $this->drawRaciHeader($pdf, $data, $raci, $headerHeight);
     }
 
@@ -375,12 +376,22 @@ class OppmPdfRenderer
         }
     }
 
+    protected function drawBottomPanelsFromLayout(TCPDF $pdf, OppmData $data, WileyA3Layout $layout): void
+    {
+        $this->drawTriangleFromLayout($pdf, $data, $layout->triangle());
+        $this->drawKeyResultsPanelFromLayout($pdf, $data, $layout->keyResultsPanel());
+        $this->drawRisksPanelFromLayout($pdf, $data, $layout->risksPanel());
+        $this->drawDashboardPanelFromLayout($pdf, $data, $layout->dashboardPanel());
+    }
+
     protected function drawMainSectionHeader(TCPDF $pdf, Region $region, string $label, float $height): void
     {
         $pdf->Rect($region->x, $region->y, $region->width, $height);
 
-        $pdf->SetFont('helvetica', 'B', 7);
-        $pdf->Text($region->x + 2, $region->y + 2.5, $label);
+        if ($label !== '') {
+            $pdf->SetFont('helvetica', 'B', 7);
+            $pdf->Text($region->x + 2, $region->y + 2.5, $label);
+        }
     }
 
     protected function drawKrHeaderIndicators(TCPDF $pdf, OppmData $data, Region $region, float $headerHeight): void
@@ -410,6 +421,10 @@ class OppmPdfRenderer
         $timeline = $data->timeline();
         $months = range(1, (int) ($timeline['horizon_months'] ?? 24));
 
+        if (count($months) === 0) {
+            return;
+        }
+
         $monthWidth = $region->width / count($months);
 
         foreach ($months as $index => $month) {
@@ -418,8 +433,89 @@ class OppmPdfRenderer
             $pdf->Rect($x, $region->y, $monthWidth, $headerHeight);
 
             $pdf->SetFont('helvetica', '', 5.5);
-            $pdf->Text($x + 1.2, $region->y + 9, (string) $month);
+            $pdf->MultiCell(
+                $monthWidth,
+                $headerHeight,
+                (string) $month,
+                0,
+                'C',
+                false,
+                1,
+                $x,
+                $region->y,
+                true,
+                0,
+                false,
+                true,
+                $headerHeight,
+                'M'
+            );
         }
+    }
+
+    protected function drawTimelineStageBands(TCPDF $pdf, OppmData $data, Region $region, float $height): void
+    {
+        $timeline = $data->timeline();
+        $months = (int) ($timeline['horizon_months'] ?? 24);
+        $bands = $timeline['stage_bands'] ?? [];
+
+        if ($months <= 0 || count($bands) === 0) {
+            return;
+        }
+
+        $monthWidth = $region->width / $months;
+
+        foreach ($bands as $band) {
+            $start = max(1, (int) ($band['start_month'] ?? 1));
+            $end = min($months, (int) ($band['end_month'] ?? $start));
+
+            if ($end < $start) {
+                continue;
+            }
+
+            $x = $region->x + (($start - 1) * $monthWidth);
+            $w = (($end - $start) + 1) * $monthWidth;
+
+            $pdf->Rect($x, $region->y, $w, $height);
+
+            $label = (string) ($band['label'] ?? '');
+
+            $pdf->SetFont('helvetica', 'B', 4.2);
+            $pdf->SetXY($x, $region->y);
+            $pdf->Cell(
+                $w,
+                $height,
+                $label,
+                0,
+                0,
+                'C',
+                false,
+                '',
+                0,
+                false,
+                'T',
+                'M'
+            );
+        }
+    }
+
+    protected function drawTimelineHeader(TCPDF $pdf, OppmData $data, Region $region, float $headerHeight): void
+    {
+        $stageBandHeight = 7;
+        $monthHeaderHeight = $headerHeight - $stageBandHeight;
+
+        $this->drawTimelineStageBands($pdf, $data, $region, $stageBandHeight);
+        $this->drawTimelineMonthHeader(
+            $pdf,
+            $data,
+            new Region(
+                $region->x,
+                $region->y + $stageBandHeight,
+                $region->width,
+                $monthHeaderHeight
+            ),
+            $monthHeaderHeight
+        );
     }
 
     protected function drawRaciHeader(TCPDF $pdf, OppmData $data, Region $region, float $headerHeight): void
@@ -582,6 +678,247 @@ class OppmPdfRenderer
                 $rowHeight,
                 'M'
             );
+        }
+    }
+
+    protected function drawTriangleFromLayout(TCPDF $pdf, OppmData $data, Region $region): void
+    {
+        $triangle = $data->triangle();
+
+        $pdf->SetFont('helvetica', 'B', 9);
+        $pdf->Text($region->x + 4, $region->y + 5, 'INVESTMENT THESIS');
+
+        $padX = 10;
+        $topY = $region->y + 18;
+        $bottomY = $region->bottom() - 8;
+        $leftX = $region->x + $padX;
+        $rightX = $region->right() - $padX;
+        $centerX = $region->x + ($region->width / 2);
+
+        $pdf->Polygon([
+            $centerX, $topY,
+            $rightX, $bottomY,
+            $leftX, $bottomY,
+            $centerX, $topY,
+        ]);
+
+        $section1Y = $topY + (($bottomY - $topY) * 0.38);
+        $section2Y = $topY + (($bottomY - $topY) * 0.68);
+
+        $pdf->Line(
+            $leftX + 16,
+            $section1Y,
+            $rightX - 16,
+            $section1Y
+        );
+
+        $pdf->Line(
+            $leftX + 8,
+            $section2Y,
+            $rightX - 8,
+            $section2Y
+        );
+
+        $pdf->SetFont('helvetica', 'B', 6.6);
+        $pdf->MultiCell(
+            45,
+            6,
+            $triangle['top']['label'] ?? 'TOP',
+            0,
+            'C',
+            false,
+            1,
+            $centerX - 22.5,
+            $topY + 8
+        );
+
+        $pdf->SetFont('helvetica', '', 5.8);
+        $pdf->MultiCell(
+            52,
+            8,
+            $triangle['top']['text'] ?? '',
+            0,
+            'C',
+            false,
+            1,
+            $centerX - 26,
+            $topY + 15
+        );
+
+        $pdf->SetFont('helvetica', 'B', 6.6);
+        $pdf->MultiCell(
+            70,
+            6,
+            $triangle['middle']['label'] ?? 'MIDDLE',
+            0,
+            'C',
+            false,
+            1,
+            $centerX - 35,
+            $section1Y + 4
+        );
+
+        $pdf->SetFont('helvetica', '', 5.6);
+        $pdf->MultiCell(
+            82,
+            10,
+            $triangle['middle']['text'] ?? '',
+            0,
+            'C',
+            false,
+            1,
+            $centerX - 41,
+            $section1Y + 11
+        );
+
+        $pdf->SetFont('helvetica', 'B', 6.6);
+        $pdf->MultiCell(
+            86,
+            6,
+            $triangle['bottom']['label'] ?? 'BOTTOM',
+            0,
+            'C',
+            false,
+            1,
+            $centerX - 43,
+            $section2Y + 4
+        );
+
+        $pdf->SetFont('helvetica', '', 5.6);
+        $pdf->MultiCell(
+            96,
+            10,
+            $triangle['bottom']['text'] ?? '',
+            0,
+            'C',
+            false,
+            1,
+            $centerX - 48,
+            $section2Y + 11
+        );
+    }
+
+    protected function drawKeyResultsPanelFromLayout(TCPDF $pdf, OppmData $data, Region $region): void
+    {
+        $pdf->SetFont('helvetica', 'B', 9);
+        $pdf->Text($region->x + 4, $region->y + 5, 'KEY RESULTS');
+
+        $keyResults = $data->keyResults();
+
+        if (count($keyResults) === 0) {
+            return;
+        }
+
+        $startY = $region->y + 18;
+        $rowHeight = 14;
+
+        foreach ($keyResults as $index => $keyResult) {
+            $y = $startY + ($index * $rowHeight);
+
+            if ($y + $rowHeight > $region->bottom() - 2) {
+                break;
+            }
+
+            $pdf->Circle($region->x + 7, $y + 4, 2);
+
+            $pdf->SetFont('helvetica', 'B', 6.8);
+            $pdf->Text($region->x + 12, $y + 1, $keyResult['id'] ?? '');
+
+            $pdf->SetFont('helvetica', '', 6.4);
+            $pdf->MultiCell(
+                $region->width - 26,
+                8,
+                trim(($keyResult['short_label'] ?? '').' — '.($keyResult['target'] ?? '')),
+                0,
+                'L',
+                false,
+                1,
+                $region->x + 24,
+                $y,
+                true,
+                0,
+                false,
+                true,
+                8,
+                'M'
+            );
+        }
+    }
+
+    protected function drawRisksPanelFromLayout(TCPDF $pdf, OppmData $data, Region $region): void
+    {
+        $pdf->SetFont('helvetica', 'B', 9);
+        $pdf->Text($region->x + 4, $region->y + 5, 'RISKS');
+
+        $risks = $data->risks();
+
+        if (count($risks) === 0) {
+            return;
+        }
+
+        $startY = $region->y + 18;
+        $rowHeight = 10;
+
+        foreach ($risks as $index => $risk) {
+            $y = $startY + ($index * $rowHeight);
+
+            if ($y + $rowHeight > $region->bottom() - 2) {
+                break;
+            }
+
+            $pdf->Circle($region->x + 7, $y + 3, 1.8);
+
+            $pdf->SetFont('helvetica', 'B', 6.4);
+            $pdf->Text($region->x + 12, $y, $risk['id'] ?? '');
+
+            $pdf->SetFont('helvetica', '', 6.2);
+            $pdf->MultiCell(
+                $region->width - 24,
+                7,
+                $risk['title'] ?? '',
+                0,
+                'L',
+                false,
+                1,
+                $region->x + 20,
+                $y - 1,
+                true,
+                0,
+                false,
+                true,
+                7,
+                'M'
+            );
+        }
+    }
+
+    protected function drawDashboardPanelFromLayout(TCPDF $pdf, OppmData $data, Region $region): void
+    {
+        $pdf->SetFont('helvetica', 'B', 9);
+        $pdf->Text($region->x + 4, $region->y + 5, 'DASHBOARD');
+
+        $items = $data->dashboard();
+
+        if (count($items) === 0) {
+            return;
+        }
+
+        $startY = $region->y + 18;
+        $rowHeight = 11;
+
+        foreach (array_slice($items, 0, 7) as $index => $item) {
+            $y = $startY + ($index * $rowHeight);
+
+            if ($y + $rowHeight > $region->bottom() - 2) {
+                break;
+            }
+
+            $pdf->SetFont('helvetica', '', 6.3);
+            $pdf->Text($region->x + 5, $y + 1, $item['label'] ?? '');
+
+            for ($i = 0; $i < 5; $i++) {
+                $pdf->Circle($region->right() - 34 + ($i * 6), $y + 3.5, 1.9);
+            }
         }
     }
 }
