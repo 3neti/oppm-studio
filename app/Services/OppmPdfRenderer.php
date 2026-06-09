@@ -280,22 +280,22 @@ class OppmPdfRenderer
         }
     }
 
-    protected function drawMasterGrid(TCPDF $pdf, WileyA3Layout $layout): void
+    protected function drawMasterGrid(TCPDF $pdf, WileyA3Layout $layout, bool $withLabels = false): void
     {
         $pdf->SetDrawColor(0, 0, 0);
         $pdf->SetLineWidth(0.25);
-        $pdf->SetFont('helvetica', 'B', 7);
 
         foreach ($layout->regions() as $region) {
-            $this->drawRegion($pdf, $region);
+            $this->drawRegion($pdf, $region, $withLabels);
         }
     }
 
-    protected function drawRegion(TCPDF $pdf, Region $region): void
+    protected function drawRegion(TCPDF $pdf, Region $region, bool $withLabel = false): void
     {
         $pdf->Rect($region->x, $region->y, $region->width, $region->height);
 
-        if ($region->label) {
+        if ($withLabel && $region->label) {
+            $pdf->SetFont('helvetica', 'B', 7);
             $pdf->Text($region->x + 2, $region->y + 3, $region->label);
         }
     }
