@@ -534,15 +534,55 @@ class OppmPdfRenderer
             return;
         }
 
+        $legendHeight = 5.5;
+        $codeHeight = $headerHeight - $legendHeight;
         $columnWidth = $region->width / count($stakeholders);
+
+        $pdf->Rect($region->x, $region->y, $region->width, $legendHeight);
+
+        $pdf->SetFont('helvetica', '', 4.8);
+        $pdf->MultiCell(
+            $region->width,
+            $legendHeight,
+            'A=Accountable   R=Responsible   C=Consulted   I=Informed',
+            0,
+            'C',
+            false,
+            1,
+            $region->x,
+            $region->y,
+            true,
+            0,
+            false,
+            true,
+            $legendHeight,
+            'M'
+        );
 
         foreach ($stakeholders as $index => $stakeholder) {
             $x = $region->x + ($columnWidth * $index);
+            $y = $region->y + $legendHeight;
 
-            $pdf->Rect($x, $region->y, $columnWidth, $headerHeight);
+            $pdf->Rect($x, $y, $columnWidth, $codeHeight);
 
             $pdf->SetFont('helvetica', 'B', 6.2);
-            $pdf->Text($x + 1.5, $region->y + 8, $stakeholder['code'] ?? '');
+            $pdf->MultiCell(
+                $columnWidth,
+                $codeHeight,
+                $stakeholder['code'] ?? '',
+                0,
+                'C',
+                false,
+                1,
+                $x,
+                $y,
+                true,
+                0,
+                false,
+                true,
+                $codeHeight,
+                'M'
+            );
         }
     }
 
