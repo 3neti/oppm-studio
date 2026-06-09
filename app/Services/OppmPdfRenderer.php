@@ -369,7 +369,7 @@ class OppmPdfRenderer
         foreach ($rows as $index => $initiative) {
             $y = $startY + ($index * $rowHeight);
 
-            $this->drawInitiativeRow($pdf, $initiative, $initiatives, $y, $rowHeight);
+            $this->drawInitiativeRow($pdf, $initiative, $initiatives, $y, $rowHeight, $index + 1);
             $this->drawKrRowIndicators($pdf, $data, $initiative, $kr, $y, $rowHeight);
             $this->drawTimelineRowCells($pdf, $data, $initiative, $timeline, $y, $rowHeight);
             $this->drawRaciRowValues($pdf, $data, $initiative, $raci, $y, $rowHeight);
@@ -543,21 +543,46 @@ class OppmPdfRenderer
         array $initiative,
         Region $region,
         float $y,
-        float $rowHeight
+        float $rowHeight,
+        int $number
     ): void {
         $pdf->Rect($region->x, $y, $region->width, $rowHeight);
 
-        $pdf->SetFont('helvetica', '', 6.7);
+        $circleX = $region->x + 5;
+        $circleY = $y + ($rowHeight / 2);
+
+        $pdf->Circle($circleX, $circleY, 2.1);
+
+        $pdf->SetFont('helvetica', 'B', 5.8);
         $pdf->MultiCell(
-            $region->width - 4,
+            7,
+            $rowHeight,
+            (string) $number,
+            0,
+            'C',
+            false,
+            1,
+            $region->x + 8,
+            $y,
+            true,
+            0,
+            false,
+            true,
+            $rowHeight,
+            'M'
+        );
+
+        $pdf->SetFont('helvetica', '', 6.5);
+        $pdf->MultiCell(
+            $region->width - 20,
             $rowHeight,
             $initiative['title'] ?? '',
             0,
             'L',
             false,
             1,
-            $region->x + 2,
-            $y + 1.4,
+            $region->x + 17,
+            $y,
             true,
             0,
             false,
