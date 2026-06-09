@@ -306,26 +306,94 @@ class OppmPdfRenderer
     {
         $region = $layout->header();
 
-        $pdf->SetFont('helvetica', 'B', 16);
-        $pdf->Text($region->x + 5, $region->y + 6, $data->project());
+        $metaWidth = 82;
+        $contentWidth = $region->width - $metaWidth;
 
-        $pdf->SetFont('helvetica', '', 10.5);
-        $pdf->Text($region->x + 5, $region->y + 17, $data->subtitle());
+        $projectHeight = 15;
+        $subtitleHeight = 11;
+        $wigHeight = $region->height - $projectHeight - $subtitleHeight;
 
-        $pdf->SetFont('helvetica', 'B', 8.5);
-        $pdf->Text($region->x + 5, $region->y + 29, 'WIG:');
+        $contentX = $region->x;
+        $metaX = $region->right() - $metaWidth;
 
-        $pdf->SetFont('helvetica', '', 8.5);
-        $pdf->Text($region->x + 18, $region->y + 29, $data->wig());
+        $projectY = $region->y;
+        $subtitleY = $projectY + $projectHeight;
+        $wigY = $subtitleY + $subtitleHeight;
+
+        $pdf->Rect($contentX, $projectY, $contentWidth, $projectHeight);
+        $pdf->Rect($contentX, $subtitleY, $contentWidth, $subtitleHeight);
+        $pdf->Rect($contentX, $wigY, $contentWidth, $wigHeight);
+        $pdf->Rect($metaX, $region->y, $metaWidth, $region->height);
+
+        $pdf->SetFont('helvetica', 'B', 15.5);
+        $pdf->MultiCell(
+            $contentWidth - 8,
+            $projectHeight,
+            $data->project(),
+            0,
+            'L',
+            false,
+            1,
+            $contentX + 4,
+            $projectY,
+            true,
+            0,
+            false,
+            true,
+            $projectHeight,
+            'M'
+        );
+
+        $pdf->SetFont('helvetica', '', 9.6);
+        $pdf->MultiCell(
+            $contentWidth - 8,
+            $subtitleHeight,
+            $data->subtitle(),
+            0,
+            'L',
+            false,
+            1,
+            $contentX + 4,
+            $subtitleY,
+            true,
+            0,
+            false,
+            true,
+            $subtitleHeight,
+            'M'
+        );
+
+        $pdf->SetFont('helvetica', 'B', 8);
+        $pdf->Text($contentX + 4, $wigY + 4.5, 'WIG:');
+
+        $pdf->SetFont('helvetica', '', 8);
+        $pdf->MultiCell(
+            $contentWidth - 20,
+            $wigHeight,
+            $data->wig(),
+            0,
+            'L',
+            false,
+            1,
+            $contentX + 17,
+            $wigY,
+            true,
+            0,
+            false,
+            true,
+            $wigHeight,
+            'M'
+        );
 
         $header = $data->header();
 
-        $metaX = $region->right() - 80;
+        $pdf->SetFont('helvetica', 'B', 6.5);
+        $pdf->Text($metaX + 4, $region->y + 5, 'PROJECT CONTROL');
 
-        $pdf->SetFont('helvetica', '', 7.2);
-        $pdf->Text($metaX, $region->y + 8, 'Leader: '.($header['project_leader'] ?? ''));
-        $pdf->Text($metaX, $region->y + 15, 'Role: '.($header['project_leader_role'] ?? ''));
-        $pdf->Text($metaX, $region->y + 22, 'Date: '.($header['date'] ?? ''));
+        $pdf->SetFont('helvetica', '', 6.4);
+        $pdf->Text($metaX + 4, $region->y + 14, 'Leader: '.($header['project_leader'] ?? ''));
+        $pdf->Text($metaX + 4, $region->y + 22, 'Role: '.($header['project_leader_role'] ?? ''));
+        $pdf->Text($metaX + 4, $region->y + 30, 'Date: '.($header['date'] ?? ''));
     }
 
     protected function drawMainGridSkeleton(TCPDF $pdf, OppmData $data, WileyA3Layout $layout): void
