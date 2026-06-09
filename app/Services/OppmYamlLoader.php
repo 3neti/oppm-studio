@@ -24,6 +24,6 @@ class OppmYamlLoader
             throw new InvalidArgumentException('Invalid OPPM YAML. Expected root key [oppm] or [opmm].');
         }
 
-        return OppmData::fromArray($root);
+        return OppmData::from($root);
     }
 }

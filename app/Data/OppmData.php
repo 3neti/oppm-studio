@@ -2,71 +2,85 @@
 
 namespace App\Data;
 
-use Illuminate\Support\Arr;
+use Spatie\LaravelData\Attributes\DataCollectionOf;
+use Spatie\LaravelData\Data;
+use Spatie\LaravelData\DataCollection;
 
-class OppmData
+class OppmData extends Data
 {
     public function __construct(
-        public array $raw,
-    ) {}
+        public OppmHeaderData $header,
+        public TimelineData $timeline,
 
-    public static function fromArray(array $data): self
-    {
-        return new self($data);
-    }
+        #[DataCollectionOf(KeyResultData::class)]
+        public DataCollection $key_results,
+
+        #[DataCollectionOf(StakeholderData::class)]
+        public DataCollection $stakeholders,
+
+        #[DataCollectionOf(InitiativeData::class)]
+        public DataCollection $initiatives,
+
+        #[DataCollectionOf(RiskData::class)]
+        public DataCollection $risks,
+
+        public InvestmentThesisData $investment_thesis,
+
+        #[DataCollectionOf(DashboardItemData::class)]
+        public DataCollection $dashboard,
+    ) {}
 
     public function header(): array
     {
-        return Arr::get($this->raw, 'header', []);
+        return $this->header->toArray();
     }
-
     public function project(): string
     {
-        return Arr::get($this->raw, 'header.project', 'Untitled OPPM');
+        return $this->header->project;
     }
 
     public function subtitle(): string
     {
-        return Arr::get($this->raw, 'header.subtitle', '');
+        return $this->header->subtitle;
     }
 
     public function wig(): string
     {
-        return Arr::get($this->raw, 'header.wig.text', '');
+        return $this->header->wig->text;
     }
 
     public function keyResults(): array
     {
-        return Arr::get($this->raw, 'key_results', []);
+        return $this->key_results->toArray();
     }
 
     public function stakeholders(): array
     {
-        return Arr::get($this->raw, 'stakeholders', []);
-    }
-
-    public function timeline(): array
-    {
-        return Arr::get($this->raw, 'timeline', []);
+        return $this->stakeholders->toArray();
     }
 
     public function initiatives(): array
     {
-        return Arr::get($this->raw, 'initiatives', []);
+        return $this->initiatives->toArray();
     }
 
     public function risks(): array
     {
-        return Arr::get($this->raw, 'risks', []);
+        return $this->risks->toArray();
+    }
+
+    public function timeline(): array
+    {
+        return $this->timeline->toArray();
     }
 
     public function triangle(): array
     {
-        return Arr::get($this->raw, 'investment_thesis.triangle', []);
+        return $this->investment_thesis->triangle->toArray();
     }
 
     public function dashboard(): array
     {
-        return Arr::get($this->raw, 'dashboard', []);
+        return $this->dashboard->toArray();
     }
 }
