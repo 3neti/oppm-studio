@@ -1,0 +1,273 @@
+<?php
+
+namespace App\Services;
+
+use App\Data\OppmData;
+use TCPDF;
+
+class OppmPdfRenderer
+{
+    public function render(OppmData $data, string $outputPath): string
+    {
+        @mkdir(dirname($outputPath), 0755, true);
+
+        $pdf = new TCPDF('L', 'mm', 'A3', true, 'UTF-8', false);
+
+        $pdf->SetCreator('OPPM Studio');
+        $pdf->SetAuthor('OPPM Studio');
+        $pdf->SetTitle($data->project());
+        $pdf->SetMargins(10, 10, 10);
+        $pdf->SetAutoPageBreak(false);
+        $pdf->setPrintHeader(false);
+        $pdf->setPrintFooter(false);
+        $pdf->AddPage();
+
+        $this->drawHeader($pdf, $data);
+        $this->drawMainGrid($pdf, $data);
+        $this->drawTriangle($pdf, $data);
+        $this->drawKeyResultsPanel($pdf, $data);
+        $this->drawRisksPanel($pdf, $data);
+        $this->drawDashboard($pdf, $data);
+
+        $pdf->Output($outputPath, 'F');
+
+        return $outputPath;
+    }
+
+    protected function drawHeader(TCPDF $pdf, OppmData $data): void
+    {
+        $pdf->Rect(10, 10, 400, 38);
+
+        $pdf->SetFont('helvetica', 'B', 18);
+        $pdf->Text(15, 14, $data->project());
+
+        $pdf->SetFont('helvetica', '', 11);
+        $pdf->Text(15, 24, $data->subtitle());
+
+        $pdf->SetFont('helvetica', 'B', 10);
+        $pdf->Text(15, 35, 'WIG:');
+
+        $pdf->SetFont('helvetica', '', 10);
+        $pdf->Text(28, 35, $data->wig());
+
+        $header = $data->header();
+
+        $pdf->SetFont('helvetica', '', 8);
+        $pdf->Text(330, 15, 'Leader: '.($header['project_leader'] ?? ''));
+        $pdf->Text(330, 22, 'Role: '.($header['project_leader_role'] ?? ''));
+        $pdf->Text(330, 29, 'Date: '.($header['date'] ?? ''));
+    }
+
+    protected function drawMainGrid(TCPDF $pdf, OppmData $data): void
+    {
+        $x = 10;
+        $y = 55;
+
+        $krWidth = 33;
+        $initiativeWidth = 80;
+        $monthWidth = 7.1;
+        $raciWidth = 12;
+        $rowHeight = 9;
+
+        $months = range(1, (int) ($data->timeline()['horizon_months'] ?? 24));
+        $stakeholders = $data->stakeholders();
+        $initiatives = $data->initiatives();
+        $keyResults = $data->keyResults();
+
+        $timelineX = $x + $krWidth + $initiativeWidth;
+        $raciX = $timelineX + count($months) * $monthWidth;
+        $gridWidth = $krWidth + $initiativeWidth + count($months) * $monthWidth + count($stakeholders) * $raciWidth;
+
+        $pdf->SetFont('helvetica', 'B', 7);
+        $pdf->Rect($x, $y, $gridWidth, 16);
+
+        foreach ($keyResults as $i => $kr) {
+            $cx = $x + 6 + ($i * 5);
+            $pdf->Circle($cx, $y + 6, 1.8);
+            $pdf->Text($cx - 3, $y + 10, $kr['id'] ?? ('KR'.($i + 1)));
+        }
+
+        $pdf->Text($x + $krWidth + 2, $y + 5, 'Initiative');
+
+        foreach ($months as $i => $month) {
+            $mx = $timelineX + ($i * $monthWidth);
+            $pdf->Text($mx + 1, $y + 5, (string) $month);
+        }
+
+        foreach ($stakeholders as $i => $stakeholder) {
+            $sx = $raciX + ($i * $raciWidth);
+            $pdf->Text($sx + 1, $y + 5, $stakeholder['code'] ?? '');
+        }
+
+        $this->drawStageBands($pdf, $data, $timelineX, $y - 8, $monthWidth);
+
+        $startY = $y + 16;
+
+        foreach ($initiatives as $row => $initiative) {
+            $iy = $startY + ($row * $rowHeight);
+
+            $pdf->Rect($x, $iy, $gridWidth, $rowHeight);
+
+            foreach ($keyResults as $i => $kr) {
+                $cx = $x + 6 + ($i * 5);
+                $cy = $iy + 4.5;
+
+                $related = in_array($kr['id'] ?? null, $initiative['key_results'] ?? [], true);
+
+                if ($related) {
+                    $pdf->Circle($cx, $cy, 1.9);
+                }
+            }
+
+            $pdf->SetFont('helvetica', '', 7.5);
+            $pdf->Text($x + $krWidth + 2, $iy + 2.4, $initiative['title'] ?? '');
+
+            $start = (int) ($initiative['start_month'] ?? 1);
+            $end = (int) ($initiative['end_month'] ?? $start);
+
+            for ($m = $start; $m <= $end; $m++) {
+                $cellX = $timelineX + (($m - 1) * $monthWidth) + 1.8;
+                $cellY = $iy + 2.2;
+                $pdf->Rect($cellX, $cellY, 3.8, 3.8);
+            }
+
+            foreach ($stakeholders as $i => $stakeholder) {
+                $code = $stakeholder['code'] ?? '';
+                $value = $initiative['raci'][$code] ?? '';
+
+                $sx = $raciX + ($i * $raciWidth);
+
+                $pdf->SetFont('helvetica', '', 7);
+                $pdf->Text($sx + 2, $iy + 2.5, $value);
+            }
+        }
+    }
+
+    protected function drawStageBands(TCPDF $pdf, OppmData $data, float $timelineX, float $y, float $monthWidth): void
+    {
+        $pdf->SetFont('helvetica', 'B', 6.5);
+
+        foreach ($data->timeline()['stage_bands'] ?? [] as $band) {
+            $start = (int) ($band['start_month'] ?? 1);
+            $end = (int) ($band['end_month'] ?? $start);
+
+            $x = $timelineX + (($start - 1) * $monthWidth);
+            $w = (($end - $start) + 1) * $monthWidth;
+
+            $pdf->Rect($x, $y, $w, 6);
+            $pdf->Text($x + 1, $y + 1.5, $band['label'] ?? '');
+        }
+    }
+
+    protected function drawTriangle(TCPDF $pdf, OppmData $data): void
+    {
+        $x = 15;
+        $y = 185;
+        $w = 105;
+        $h = 80;
+
+        $pdf->SetFont('helvetica', 'B', 10);
+        $pdf->Text($x, $y - 8, 'INVESTMENT THESIS');
+
+        $points = [
+            $x + ($w / 2), $y,
+            $x + $w, $y + $h,
+            $x, $y + $h,
+            $x + ($w / 2), $y,
+        ];
+
+        $pdf->Polygon($points);
+        $pdf->Line($x + 18, $y + 30, $x + $w - 18, $y + 30);
+        $pdf->Line($x + 9, $y + 55, $x + $w - 9, $y + 55);
+
+        $triangle = $data->triangle();
+
+        $pdf->SetFont('helvetica', 'B', 7.5);
+        $pdf->Text($x + 37, $y + 13, $triangle['top']['label'] ?? 'TOP');
+
+        $pdf->SetFont('helvetica', '', 6.5);
+        $pdf->MultiCell(55, 8, $triangle['top']['text'] ?? '', 0, 'C', false, 1, $x + 25, $y + 21);
+
+        $pdf->SetFont('helvetica', 'B', 7.5);
+        $pdf->Text($x + 31, $y + 38, $triangle['middle']['label'] ?? 'MIDDLE');
+
+        $pdf->SetFont('helvetica', '', 6.2);
+        $pdf->MultiCell(85, 10, $triangle['middle']['text'] ?? '', 0, 'C', false, 1, $x + 10, $y + 45);
+
+        $pdf->SetFont('helvetica', 'B', 7.5);
+        $pdf->Text($x + 30, $y + 63, $triangle['bottom']['label'] ?? 'BOTTOM');
+
+        $pdf->SetFont('helvetica', '', 6.2);
+        $pdf->MultiCell(95, 10, $triangle['bottom']['text'] ?? '', 0, 'C', false, 1, $x + 5, $y + 70);
+    }
+
+    protected function drawKeyResultsPanel(TCPDF $pdf, OppmData $data): void
+    {
+        $x = 130;
+        $y = 185;
+        $w = 85;
+        $h = 80;
+
+        $pdf->Rect($x, $y, $w, $h);
+        $pdf->SetFont('helvetica', 'B', 10);
+        $pdf->Text($x + 4, $y + 5, 'KEY RESULTS');
+
+        $pdf->SetFont('helvetica', '', 7);
+
+        foreach ($data->keyResults() as $i => $kr) {
+            $rowY = $y + 17 + ($i * 11);
+
+            $pdf->Circle($x + 7, $rowY + 2.2, 2);
+            $pdf->SetFont('helvetica', 'B', 7);
+            $pdf->Text($x + 12, $rowY, $kr['id'] ?? '');
+
+            $pdf->SetFont('helvetica', '', 7);
+            $pdf->Text($x + 25, $rowY, ($kr['short_label'] ?? '').' — '.($kr['target'] ?? ''));
+        }
+    }
+
+    protected function drawRisksPanel(TCPDF $pdf, OppmData $data): void
+    {
+        $x = 225;
+        $y = 185;
+        $w = 85;
+        $h = 80;
+
+        $pdf->Rect($x, $y, $w, $h);
+        $pdf->SetFont('helvetica', 'B', 10);
+        $pdf->Text($x + 4, $y + 5, 'RISKS');
+
+        $pdf->SetFont('helvetica', '', 6.8);
+
+        foreach ($data->risks() as $i => $risk) {
+            $rowY = $y + 17 + ($i * 9);
+
+            $pdf->Circle($x + 7, $rowY + 2, 1.8);
+            $pdf->Text($x + 12, $rowY, ($risk['id'] ?? '').'  '.($risk['title'] ?? ''));
+        }
+    }
+
+    protected function drawDashboard(TCPDF $pdf, OppmData $data): void
+    {
+        $x = 320;
+        $y = 185;
+        $w = 90;
+        $h = 80;
+
+        $pdf->Rect($x, $y, $w, $h);
+        $pdf->SetFont('helvetica', 'B', 10);
+        $pdf->Text($x + 4, $y + 5, 'DASHBOARD');
+
+        $pdf->SetFont('helvetica', '', 6.5);
+
+        foreach (array_slice($data->dashboard(), 0, 8) as $i => $item) {
+            $rowY = $y + 16 + ($i * 7.5);
+
+            $pdf->Text($x + 4, $rowY, $item['label'] ?? '');
+
+            for ($j = 0; $j < 5; $j++) {
+                $pdf->Rect($x + 50 + ($j * 6), $rowY, 3.5, 3.5);
+            }
+        }
+    }
+}
