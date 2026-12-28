@@ -11,6 +11,7 @@ class KeyResultData extends Data
         public string $short_label,
         public string $target,
         public ?string $label = null,
+        public ?string $title = null,
     ) {}
 
     public function displayLabel(): string

@@ -28,12 +28,15 @@ class OppmData extends Data
 
         #[DataCollectionOf(DashboardItemData::class)]
         public DataCollection $dashboard,
+        public ?string $one_sentence_story = null,
+        public bool $progress_forecast = false,
     ) {}
 
     public function header(): array
     {
         return $this->header->toArray();
     }
+
     public function project(): string
     {
         return $this->header->project;

@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Services;
+
+use App\Data\OppmData;
+use Illuminate\Support\Facades\File;
+use TCPDF;
+use TCPDF_FONTS;
+
+class WorkPlanRenderer
+{
+    /**
+     * Fixture coordinates are PDF points from the Excel export, measured from the top left.
+     * Label widths preserve Excel spacing across different font versions.
+     */
+    public function render(?OppmData $data = null, bool $a3 = false): string
+    {
+        $pdf = new TCPDF('L', 'pt', $a3 ? 'A3' : [841.8, 595.2]);
+        $pdf->setPrintHeader(false);
+        $pdf->setPrintFooter(false);
+        $pdf->SetMargins(0, 0, 0);
+        $pdf->SetAutoPageBreak(false);
+        $pdf->setCellPaddings(0, 0, 0, 0);
+        $pdf->SetTitle(($data?->project() ?? 'KwYC Check').' — Work Plan');
+        $pdf->AddPage();
+        $hasOfficeFonts = $this->registerFonts($pdf);
+        if ($a3) {
+            $pdf->StartTransform();
+            $pdf->Scale(100 * $pdf->getPageWidth() / 841.8, 100 * $pdf->getPageHeight() / 595.2, 0, 0);
+        }
+        $this->grid($pdf, $data);
+        if ($data) {
+            (new HptfWorkPlan($pdf, $hasOfficeFonts ? 'arial' : 'helvetica'))->draw($data);
+        } else {
+            $this->drawReference($pdf, $hasOfficeFonts);
+        }
+        if ($a3) {
+            $pdf->StopTransform();
+        }
+
+        return $pdf->Output('', 'S');
+    }
+
+    private function drawReference(TCPDF $pdf, bool $hasOfficeFonts): void
+    {
+        $layout = File::json(resource_path('oppm/kwyc/layout.json'));
+
+        $pdf->SetLineWidth(0.35);
+        foreach ($layout['markers'] as [$x, $baseline, $shape]) {
+            $style = in_array($shape, ['dot', 'solid'], true) ? 'F' : 'D';
+            if (in_array($shape, ['dot', 'ring'], true)) {
+                $pdf->Circle($x + 3.34, $baseline - 3.25, 2.55, 0, 360, $style);
+            } else {
+                $pdf->Rect($x + 0.85, $baseline - 5.75, 5, 5, $style);
+            }
+        }
+
+        $pdf->SetLineWidth(0.75);
+        $pdf->Line(398.98, 457.33, 398.98, 514.59);
+        foreach ([457.33, 476.25, 495.75, 514.59] as $y) {
+            $pdf->Line(397.17, $y, 398.98, $y);
+        }
+        foreach ($layout['bars'] as [$x, $y, $width, $height, $color]) {
+            $pdf->Rect($x, $y, $width, $height, 'DF', [], $color);
+        }
+
+        foreach ($layout['labels'] as [$x, $baseline, $size, $style, $vertical, $gray, $width, $text]) {
+            $pdf->StartTransform();
+            if ($vertical) {
+                $pdf->Rotate(90, $x, $baseline);
+            } elseif ($baseline > 530 && $baseline < 570) {
+                $pdf->Rect(93.75, 530.25, 621, 38.25, 'CNZ');
+            }
+            $family = $hasOfficeFonts
+                ? ($text === 'Work Plan' ? 'verdana' : 'arial')
+                : (str_contains($text, '₱') ? 'dejavusans' : 'helvetica');
+            $pdf->SetFont($family, $style, $size);
+            $pdf->SetTextColor($gray);
+            $pdf->setFontStretching(100);
+            $pdf->setFontStretching(100 * $width / $pdf->GetStringWidth($text));
+            $pdf->Text($x, $baseline, $text, calign: 'L', valign: 'T');
+            $pdf->StopTransform();
+        }
+
+    }
+
+    private function registerFonts(TCPDF $pdf): bool
+    {
+        $directory = '/System/Library/Fonts/Supplemental/';
+        $faces = ['Arial' => '', 'Arial Bold' => 'B', 'Arial Italic' => 'I', 'Arial Bold Italic' => 'BI', 'Verdana' => ''];
+        foreach (array_keys($faces) as $face) {
+            if (! is_readable($directory.$face.'.ttf')) {
+                return false;
+            }
+        }
+
+        $cache = storage_path('framework/cache/kwyc-fonts/');
+        File::ensureDirectoryExists($cache);
+        foreach ($faces as $face => $style) {
+            $font = TCPDF_FONTS::addTTFfont($directory.$face.'.ttf', 'TrueTypeUnicode', '', 32, $cache);
+            if ($font === false) {
+                return false;
+            }
+            $pdf->AddFont($face === 'Verdana' ? 'verdana' : 'arial', $style, $cache.$font.'.php', true);
+        }
+
+        return true;
+    }
+
+    private function grid(TCPDF $pdf, ?OppmData $data): void
+    {
+        $pdf->SetFillColor(192);
+        $pdf->Rect(36, 380.25, 57.75, 11.25, 'F');
+        $pdf->Rect(620.25, 380.25, 96, 11.25, 'F');
+        $pdf->SetFillColor(0);
+        $pdf->SetLineStyle(['color' => [215], 'width' => 0.75, 'dash' => 0]);
+        $tasks = $data?->initiatives->count() ?? 22;
+        $objectives = $data?->key_results->count() ?? 4;
+        $months = $data?->timeline->horizon_months ?? 12;
+        $roles = $data?->stakeholders->count() ?? 5;
+        foreach ([[96, $tasks, 214.5 / $tasks], [321.75, 6, 9.75], [529.5, 4, 9.75]] as [$top, $rows, $height]) {
+            for ($row = 1; $row < $rows; $row++) {
+                $y = $top + $row * $height + 0.375;
+                $pdf->Line($top === 529.5 ? 93 : 36, $y, 715.5, $y);
+            }
+        }
+        foreach ([[36, 57 / $objectives, $objectives, 569.25], [350.25, 270 / $months, $months, 451.5], [620.25, 93.75 / $roles, $roles, 451.5]] as [$left, $pitch, $count, $bottom]) {
+            for ($column = 1; $column < $count; $column++) {
+                $x = $left + $pitch * $column + 0.375;
+                $pdf->Line($x, 96, $x, 311.25);
+                $pdf->Line($x, $data && $left === 350.25 ? 390.75 : 321.75, $x, $bottom);
+            }
+        }
+        $pdf->Line(107.625, 85.5, 107.625, 390.75);
+        $pdf->SetLineStyle(['color' => [0], 'width' => 1.5, 'dash' => 0]);
+        $pdf->Rect(36, 45.75, 679.5, 523.5, 'D');
+        foreach ([85.5, 96, 311.25, 321.75, 390.75] as $y) {
+            $pdf->Line(36, $y, 715.5, $y);
+        }
+        $pdf->Line(93, 45.75, 93, 569.25);
+        $pdf->Line(350.25, 85.5, 350.25, 529.5);
+        $pdf->Line(620.25, 85.5, 620.25, 451.5);
+        $pdf->Line(350.25, 451.5, 715.5, 451.5);
+        $pdf->Line(93, 529.5, 715.5, 529.5);
+        $pdf->SetLineWidth(0.75);
+        $pdf->Line(36, 380.625, 715.5, 380.625);
+        $left = 93;
+        $right = 350.25;
+        $top = 390.75;
+        $bottom = 529.5;
+        $centerY = ($top + $bottom) / 2;
+        $pdf->Line($left, $top, $right, $bottom);
+        $pdf->Line($left, $bottom, $right, $top);
+        $pdf->Line(($left + $right) / 2, $centerY, $right, $centerY);
+    }
+}

@@ -1,0 +1,488 @@
+oppm:
+  version: "0.1"
+  document_type: "Wiley-style One-Page Project Manager"
+  page:
+    size: "A3"
+    orientation: "landscape"
+    intended_use: "printable_wall_review"
+    update_method: "manual_colored_pen_shading"
+
+  header:
+    project_leader: "LB Hurtado"
+    project_leader_role: "Arranger"
+    project: "Housing Production and Takeout Facility (HPTF) — Simulation"
+    subtitle: "Creating an Investable Housing Asset Class Through LGU-Led Housing Production"
+    date: "2027-01-01"
+    wig:
+      label: "Wildly Important Goal"
+      text: "Achieve First Successful Pag-IBIG Takeout and First Investor Repayment"
+
+  key_results:
+    - id: "KR1"
+      short_label: "HRS"
+      title: "Investment Grade HRS Achieved"
+      target: "HRS >= 85"
+      owner: ["LGU", "ARR"]
+
+    - id: "KR2"
+      short_label: "Capital"
+      title: "Private Capital Committed"
+      target: "PHP 500,000,000"
+      owner: ["ARR", "INV"]
+
+    - id: "KR3"
+      short_label: "Units"
+      title: "Housing Units Delivered"
+      target: "500 units"
+      owner: ["CON"]
+
+    - id: "KR4"
+      short_label: "Takeout"
+      title: "Takeout Conversion Achieved"
+      target: "95%"
+      owner: ["PAG", "ARR"]
+
+    - id: "KR5"
+      short_label: "Repay"
+      title: "Investor Repayment Achieved"
+      target: "100%"
+      owner: ["ARR", "TRU"]
+
+  stakeholders:
+    - code: "LGU"
+      name: "Local Government Unit"
+
+    - code: "ARR"
+      name: "Arranger"
+
+    - code: "INV"
+      name: "Investors"
+
+    - code: "CON"
+      name: "Contractors"
+
+    - code: "PAG"
+      name: "Pag-IBIG Coordination Team"
+
+    - code: "TRU"
+      name: "Trustee / Escrow"
+
+  raci_legend:
+    R: "Responsible"
+    A: "Accountable"
+    C: "Consulted"
+    I: "Informed"
+
+  timeline:
+    start_date: "2027-01-01"
+    horizon_months: 24
+    labels:
+      - "M1"
+      - "M2"
+      - "M3"
+      - "M4"
+      - "M5"
+      - "M6"
+      - "M7"
+      - "M8"
+      - "M9"
+      - "M10"
+      - "M11"
+      - "M12"
+      - "M13"
+      - "M14"
+      - "M15"
+      - "M16"
+      - "M17"
+      - "M18"
+      - "M19"
+      - "M20"
+      - "M21"
+      - "M22"
+      - "M23"
+      - "M24"
+    stage_bands:
+      - label: "ENGAGE"
+        start_month: 1
+        end_month: 3
+
+      - label: "ASSESS"
+        start_month: 4
+        end_month: 6
+
+      - label: "PREPARE"
+        start_month: 7
+        end_month: 9
+
+      - label: "RAISE"
+        start_month: 10
+        end_month: 12
+
+      - label: "CLOSE"
+        start_month: 13
+        end_month: 14
+
+      - label: "BUILD"
+        start_month: 15
+        end_month: 22
+
+      - label: "CONVERT"
+        start_month: 20
+        end_month: 24
+
+      - label: "REPAY"
+        start_month: 24
+        end_month: 24
+
+  initiatives:
+    - id: 1
+      title: "Governance & LGU Engagement"
+      key_results: ["KR1", "KR2"]
+      start_month: 1
+      end_month: 3
+      completed_key_results: ["KR1", "KR2"]
+      completed_months: [1, 2, 3]
+      status_marker: "circle"
+      timeline_marker: "outline_square"
+      raci:
+        LGU: "A"
+        ARR: "R"
+        INV: "I"
+        CON: "I"
+        PAG: "I"
+        TRU: "I"
+
+    - id: 2
+      title: "Housing Readiness System"
+      key_results: ["KR1", "KR2"]
+      start_month: 2
+      end_month: 6
+      completed_key_results: ["KR1", "KR2"]
+      completed_months: [2, 3, 4, 5, 6]
+      status_marker: "circle"
+      timeline_marker: "outline_square"
+      raci:
+        LGU: "C"
+        ARR: "A/R"
+        INV: "I"
+        CON: "I"
+        PAG: "C"
+        TRU: "I"
+
+    - id: 3
+      title: "Land & Site Readiness"
+      key_results: ["KR1", "KR3"]
+      start_month: 2
+      end_month: 8
+      completed_key_results: ["KR1", "KR3"]
+      completed_months: [2, 3, 4, 5, 6, 7, 8]
+      status_marker: "circle"
+      timeline_marker: "outline_square"
+      raci:
+        LGU: "A"
+        ARR: "R"
+        INV: "I"
+        CON: "C"
+        PAG: "I"
+        TRU: "I"
+
+    - id: 4
+      title: "Beneficiary Qualification"
+      key_results: ["KR1", "KR4"]
+      start_month: 3
+      end_month: 10
+      completed_key_results: ["KR1", "KR4"]
+      completed_months: [3, 4, 5, 6, 7, 8, 9, 10]
+      status_marker: "circle"
+      timeline_marker: "outline_square"
+      raci:
+        LGU: "A"
+        ARR: "R"
+        INV: "I"
+        CON: "I"
+        PAG: "C"
+        TRU: "I"
+
+    - id: 5
+      title: "Delivery Partner Readiness"
+      key_results: ["KR1", "KR3"]
+      start_month: 3
+      end_month: 7
+      completed_key_results: ["KR1", "KR3"]
+      completed_months: [3, 4, 5, 6, 7]
+      status_marker: "circle"
+      timeline_marker: "outline_square"
+      raci:
+        LGU: "C"
+        ARR: "A"
+        INV: "I"
+        CON: "R"
+        PAG: "I"
+        TRU: "I"
+
+    - id: 6
+      title: "Facility Structuring"
+      key_results: ["KR2"]
+      start_month: 6
+      end_month: 9
+      completed_key_results: ["KR2"]
+      completed_months: [6, 7, 8, 9]
+      status_marker: "circle"
+      timeline_marker: "outline_square"
+      raci:
+        LGU: "C"
+        ARR: "A/R"
+        INV: "C"
+        CON: "I"
+        PAG: "I"
+        TRU: "C"
+
+    - id: 7
+      title: "Capital Formation"
+      key_results: ["KR2"]
+      start_month: 8
+      end_month: 12
+      completed_key_results: []
+      completed_months: [8, 9, 10, 11]
+      status_marker: "circle"
+      timeline_marker: "outline_square"
+      raci:
+        LGU: "C"
+        ARR: "A/R"
+        INV: "R"
+        CON: "I"
+        PAG: "I"
+        TRU: "C"
+
+    - id: 8
+      title: "Financial Close"
+      key_results: ["KR2", "KR3"]
+      start_month: 12
+      end_month: 14
+      completed_key_results: []
+      completed_months: [12, 13]
+      status_marker: "circle"
+      timeline_marker: "outline_square"
+      raci:
+        LGU: "C"
+        ARR: "A/R"
+        INV: "R"
+        CON: "I"
+        PAG: "I"
+        TRU: "A"
+
+    - id: 9
+      title: "Housing Production"
+      key_results: ["KR3", "KR4"]
+      start_month: 14
+      end_month: 22
+      completed_key_results: []
+      completed_months: [14, 15, 16, 17, 18]
+      status_marker: "circle"
+      timeline_marker: "outline_square"
+      raci:
+        LGU: "I"
+        ARR: "C"
+        INV: "I"
+        CON: "A/R"
+        PAG: "I"
+        TRU: "I"
+
+    - id: 10
+      title: "Takeout Conversion"
+      key_results: ["KR4", "KR5"]
+      start_month: 20
+      end_month: 24
+      completed_key_results: []
+      completed_months: [20, 21]
+      status_marker: "circle"
+      timeline_marker: "outline_square"
+      raci:
+        LGU: "C"
+        ARR: "R"
+        INV: "I"
+        CON: "I"
+        PAG: "A/R"
+        TRU: "C"
+
+    - id: 11
+      title: "Investor Repayment"
+      key_results: ["KR5"]
+      start_month: 24
+      end_month: 24
+      completed_key_results: []
+      completed_months: []
+      status_marker: "circle"
+      timeline_marker: "outline_square"
+      raci:
+        LGU: "I"
+        ARR: "A/R"
+        INV: "R"
+        CON: "I"
+        PAG: "I"
+        TRU: "A"
+
+  risks:
+    - id: "A"
+      review_initiative_id: 2
+      review_timing: end
+      review_topic: "housing readiness scores"
+      raci:
+        LGU: "R"
+        ARR: "A"
+        INV: "I"
+        CON: "C"
+        PAG: "C"
+        TRU: "I"
+      objective_impact: {"KR1": "direct", "KR2": "indirect"}
+      title: "HRS below target"
+      owner: "ARR"
+      target_or_threshold: "HRS must remain >= 85"
+
+    - id: "B"
+      review_initiative_id: 3
+      review_timing: end
+      review_topic: "land readiness"
+      raci:
+        LGU: "A"
+        ARR: "C"
+        INV: "I"
+        CON: "R"
+        PAG: "C"
+        TRU: "I"
+      objective_impact: {"KR1": "direct", "KR2": "indirect", "KR3": "direct"}
+      title: "Land readiness delays"
+      owner: "LGU"
+      target_or_threshold: "Site must be finance-ready before capital deployment"
+
+    - id: "C"
+      review_initiative_id: 10
+      review_timing: next_open
+      review_topic: "buyer eligibility"
+      raci:
+        LGU: "A"
+        ARR: "C"
+        INV: "I"
+        CON: "I"
+        PAG: "R"
+        TRU: "I"
+      objective_impact: {"KR1": "indirect", "KR4": "direct", "KR5": "indirect"}
+      title: "Beneficiary qualification failure"
+      owner: "LGU/PAG"
+      target_or_threshold: "Qualification pool must support 95% takeout conversion"
+
+    - id: "D"
+      review_initiative_id: 8
+      review_timing: end
+      review_topic: "funding commitments"
+      raci:
+        LGU: "I"
+        ARR: "A"
+        INV: "R"
+        CON: "I"
+        PAG: "I"
+        TRU: "C"
+      objective_impact: {"KR2": "direct", "KR3": "indirect"}
+      title: "Capital commitment shortfall"
+      owner: "ARR"
+      target_or_threshold: "PHP 500M committed by financial close"
+
+    - id: "E"
+      review_initiative_id: 9
+      review_timing: end
+      review_topic: "construction schedules"
+      raci:
+        LGU: "C"
+        ARR: "A"
+        INV: "I"
+        CON: "R"
+        PAG: "I"
+        TRU: "C"
+      objective_impact: {"KR3": "direct", "KR4": "indirect", "KR5": "indirect"}
+      title: "Construction delay"
+      owner: "CON"
+      target_or_threshold: "500 units delivered within planned production window"
+
+    - id: "F"
+      review_initiative_id: 10
+      review_timing: end
+      review_topic: "takeout conversion"
+      raci:
+        LGU: "C"
+        ARR: "R"
+        INV: "I"
+        CON: "I"
+        PAG: "A"
+        TRU: "C"
+      objective_impact: {"KR4": "direct", "KR5": "indirect"}
+      title: "Takeout conversion below target"
+      owner: "PAG"
+      target_or_threshold: "Takeout conversion must reach 95%"
+
+  investment_thesis:
+    triangle:
+      top:
+        label: "Verified Demand"
+        text: "Verified housing demand exists."
+      middle:
+        label: "Readiness Certainty"
+        text: "Housing Readiness Score creates measurable certainty before capital deployment. Capital follows readiness, not promises."
+      bottom:
+        label: "Cash-Flow Conversion"
+        text: "Housing demand -> Housing production -> Pag-IBIG takeout -> Investor repayment."
+
+  dashboard:
+    - label: "Target Capital"
+      target: "PHP 500,000,000"
+      current: "PHP 400,000,000"
+      marker: "outline_square"
+
+    - label: "Committed Capital"
+      target: "PHP 500,000,000"
+      current: "PHP 400,000,000"
+      marker: "outline_square"
+
+    - label: "Target Units"
+      target: "500"
+      current: "300"
+      marker: "outline_square"
+
+    - label: "Units Completed"
+      target: "500"
+      current: "300"
+      marker: "outline_square"
+
+    - label: "Takeout Target"
+      target: "475"
+      current: "190"
+      marker: "outline_square"
+
+    - label: "Takeouts Completed"
+      target: "475"
+      current: "190"
+      marker: "outline_square"
+
+    - label: "Target Conversion"
+      target: "95%"
+      current: "38%"
+      marker: "outline_square"
+
+    - label: "Investor Repayment"
+      target: "100%"
+      current: "20%"
+      marker: "outline_square"
+
+  design_notes:
+    - "Project title should be more prominent than subtitle."
+    - "Subtitle should be more prominent than WIG."
+    - "Header should be part of the larger OPPM grid."
+    - "KR indicators should be placed as a grid to the left of initiatives."
+    - "KR labels may be rendered vertically beneath or beside the KR grid for aesthetics."
+    - "Timeline markers must be outlined squares, not filled blocks."
+    - "RACI values must be centered."
+    - "Triangle should be drawn as an actual triangle using canvas primitives."
+    - "The OPPM should be printable on A3 landscape and manually shaded with colored pens."
+
+  one_sentence_story: "The HPTF creates investment-grade housing opportunities by converting verified beneficiary demand into predictable Pag-IBIG takeout proceeds that ultimately repay investors."
+
+  progress_forecast: true

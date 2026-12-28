@@ -13,5 +13,6 @@ class TimelineData extends Data
 
         #[DataCollectionOf(StageBandData::class)]
         public DataCollection $stage_bands,
+        public ?string $start_date = null,
     ) {}
 }

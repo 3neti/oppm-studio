@@ -1,0 +1,50 @@
+<?php
+
+use App\Services\KwycReferenceRenderer;
+use Illuminate\Support\Facades\File;
+
+it('draws the KwYC plan as a single landscape A4 vector page', function (): void {
+    $pdf = app(KwycReferenceRenderer::class)->render();
+
+    expect($pdf)->toStartWith('%PDF-')
+        ->toContain('/MediaBox [0.000000 0.000000 841.800000 595.200000]')
+        ->not->toContain('/Subtype /Image');
+    expect(preg_match_all('~/Type\\s*/Page\\b~', $pdf))->toBe(1);
+});
+
+it('preserves the Excel matrix and corrects the timeline in reading order', function (): void {
+    $layout = File::json(resource_path('oppm/kwyc/layout.json'));
+    $months = collect($layout['labels'])
+        ->filter(fn (array $label): bool => str_starts_with($label[7], 'Month '))
+        ->sortBy(0)->pluck(7)->all();
+
+    expect($months)->toBe(array_map(fn (int $month): string => "Month $month", range(1, 12)))
+        ->and(array_column($layout['labels'], 7))->toContain('Intellectual Property')
+        ->and(array_count_values(array_column($layout['markers'], 2)))->toEqual([
+            'dot' => 19, 'ring' => 31, 'solid' => 18, 'outline' => 25,
+        ]);
+});
+
+it('draws both full diagonals and a level divider from the center to the right edge', function (): void {
+    $pdf = app(KwycReferenceRenderer::class)->render();
+
+    /** TCPDF writes page coordinates from the lower left in the first compressed stream. */
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+
+    expect($page)->toContain(
+        "93.000000 204.450000 m\n350.250000 65.700000 l",
+        "93.000000 65.700000 m\n350.250000 204.450000 l",
+        "221.625000 135.075000 m\n350.250000 135.075000 l",
+    );
+});
+
+it('embeds the installed Excel typefaces', function (): void {
+    foreach (['Arial', 'Arial Bold', 'Arial Italic', 'Arial Bold Italic', 'Verdana'] as $face) {
+        if (! is_readable("/System/Library/Fonts/Supplemental/{$face}.ttf")) {
+            $this->markTestSkipped('Requires the macOS supplemental fonts.');
+        }
+    }
+
+    expect(app(KwycReferenceRenderer::class)->render())
+        ->toContain('+ArialMT', '+Arial-BoldMT', '+Arial-ItalicMT', '+Arial-BoldItalicMT', '+Verdana', '/FontFile2');
+});
