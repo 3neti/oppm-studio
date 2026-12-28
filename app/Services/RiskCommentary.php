@@ -2,19 +2,12 @@
 
 namespace App\Services;
 
+use App\Data\DashboardItemData;
 use App\Data\OppmData;
 use App\Data\RiskData;
-use Carbon\CarbonImmutable;
 
-class HptfRiskCommentary
+class RiskCommentary
 {
-    private const MEASURES = [
-        'KR2' => ['capital commitments', 'Committed Capital', 'Target Capital'],
-        'KR3' => ['production', 'Units Completed', 'Target Units'],
-        'KR4' => ['takeouts', 'Takeouts Completed', 'Takeout Target'],
-        'KR5' => ['investor repayment', 'Investor Repayment', 'Investor Repayment'],
-    ];
-
     public function describe(OppmData $data): string
     {
         $brief = $this->brief($data);
@@ -25,17 +18,25 @@ class HptfRiskCommentary
     /** @return array{status: string, actions: list<string>, exposure: string} */
     public function brief(OppmData $data): array
     {
-        $items = collect($data->dashboard())->keyBy('label');
         $progress = [];
-        foreach (self::MEASURES as $id => [, $actualKey, $targetKey]) {
-            $target = $this->amount($items[$targetKey]['target']);
-            $actual = $this->amount($items[$actualKey]['current']);
+        $topics = [];
+        foreach ($data->measures() as $measure) {
+            $id = $measure['objective'] ?? null;
+            if (! $id || $measure['current'] === null || $measure['target'] === null) {
+                continue;
+            }
+            $topics[$id] = $measure['topic'];
+            $target = DashboardItemData::amount($measure['target']);
+            $actual = DashboardItemData::amount($measure['current']);
             if ($target > $actual) {
                 $progress[$id] = $actual / $target;
             }
         }
+        if ($topics === []) {
+            return ['status' => 'Progress unconfirmed.', 'actions' => ['Review the risk register.'], 'exposure' => ''];
+        }
         if ($progress === []) {
-            return ['status' => 'All four dashboard targets have been met.', 'actions' => ['Review the risk register before closing outstanding work.'], 'exposure' => ''];
+            return ['status' => 'All measured targets have been met.', 'actions' => ['Review the risk register before closing outstanding work.'], 'exposure' => ''];
         }
 
         asort($progress);
@@ -53,7 +54,7 @@ class HptfRiskCommentary
                     continue;
                 }
 
-                $measure = ucfirst(self::MEASURES[$id][0]);
+                $measure = ucfirst($topics[$id]);
                 $percent = min(99.9, round($ratio * 100, 1));
                 $work = $open === 1 ? '1 linked initiative remains open' : "{$open} linked initiatives remain open";
                 $actions = $risks->map(fn (RiskData $risk): string => $this->reviewAction($risk, $data))->values()->all();
@@ -61,7 +62,7 @@ class HptfRiskCommentary
                 $exposure = '';
                 foreach (array_keys($progress) as $other) {
                     if ($other !== $id && $risks->contains(fn (RiskData $risk): bool => ($risk->objective_impact[$other] ?? null) === 'indirect')) {
-                        $exposure = ucfirst(self::MEASURES[$other][0]).' may be affected.';
+                        $exposure = ucfirst($topics[$other]).' may be affected.';
                         break;
                     }
                 }
@@ -93,14 +94,13 @@ class HptfRiskCommentary
             $month = min($remaining);
         }
 
+        $period = strtoupper($data->timeline->unit[0]).$month;
         if (! $data->timeline->start_date) {
-            return " by M{$month}";
+            return " by {$period}";
         }
+        $date = $data->timeline->dateFor($month, true)->format('j M Y');
 
-        $date = CarbonImmutable::parse($data->timeline->start_date)->startOfMonth()
-            ->addMonths($month - 1)->endOfMonth()->format('j M Y');
-
-        return " by {$date} (M{$month})";
+        return " by {$date} ({$period})";
     }
 
     private function reviewAction(RiskData $risk, OppmData $data): string
@@ -118,10 +118,5 @@ class HptfRiskCommentary
         }
 
         return "Review {$topic} ({$risk->id}){$this->deadline($risk, $data)} — ".implode(', ', $assignments).'.';
-    }
-
-    private function amount(string $value): float
-    {
-        return (float) str_replace(['PHP', ',', '%'], '', $value);
     }
 }

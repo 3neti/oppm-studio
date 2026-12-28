@@ -1,0 +1,6 @@
+role_labels: {LGU: LGU, PAG: Pag-IBIG, TRU: Trustee}
+measures:
+  capital: {label: Capital committed, current: Committed Capital, target: Target Capital, objective: KR2, topic: capital commitments}
+  units: {label: Production (units), current: Units Completed, target: Target Units, objective: KR3, topic: production}
+  takeout: {label: Takeout (units), current: Takeouts Completed, target: Takeout Target, objective: KR4, topic: takeouts, secondary: Target Conversion}
+  repayment: {label: Investor repayment, current: Investor Repayment, target: Investor Repayment, objective: KR5, topic: investor repayment}

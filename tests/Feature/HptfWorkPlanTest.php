@@ -1,7 +1,7 @@
 <?php
 
-use App\Services\HptfRiskCommentary;
 use App\Services\OppmYamlLoader;
+use App\Services\RiskCommentary;
 use App\Services\WorkPlanRenderer;
 
 it('preserves HPTF thresholds, joint ownership and dashboard figures', function (): void {
@@ -41,11 +41,11 @@ it('scales current bars against each separate target and leaves zero empty', fun
     $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
     expect(str_replace("\0", '', $page))->toContain('Capital committed', 'Production', 'Takeout', 'Investor repayment');
     expect($page)->toContain(
-        '432.000000 130.200000 33.500000 -5.000000 re',
-        '432.000000 114.200000 67.000000 -5.000000 re',
-        '432.000000 82.200000 100.500000 -5.000000 re',
+        '432.000000 121.575000 33.500000 -5.000000 re',
+        '432.000000 107.731250 67.000000 -5.000000 re',
+        '432.000000 80.043750 100.500000 -5.000000 re',
     );
-    expect(substr_count($page, '432.000000 98.200000 '))->toBe(1);
+    expect(substr_count($page, '432.000000 93.887500 '))->toBe(1);
 });
 
 it('renders the separate simulation at 80, 60, 40 and 20 percent of the original targets', function (): void {
@@ -56,10 +56,10 @@ it('renders the separate simulation at 80, 60, 40 and 20 percent of the original
     $pdf = app(WorkPlanRenderer::class)->render($sample);
     $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
     expect($page)->toContain(
-        '432.000000 130.200000 107.200000 -5.000000 re',
-        '432.000000 114.200000 80.400000 -5.000000 re',
-        '432.000000 98.200000 53.600000 -5.000000 re',
-        '432.000000 82.200000 26.800000 -5.000000 re',
+        '432.000000 121.575000 107.200000 -5.000000 re',
+        '432.000000 107.731250 80.400000 -5.000000 re',
+        '432.000000 93.887500 53.600000 -5.000000 re',
+        '432.000000 80.043750 26.800000 -5.000000 re',
     );
 });
 
@@ -141,7 +141,7 @@ it('updates the forecast with simulated production and takeouts', function (int 
 
 it('changes the review priorities when the matrix, open work or dashboard changes', function (): void {
     $data = app(OppmYamlLoader::class)->load(resource_path('oppm/hptf_partial_progress.yaml'));
-    $commentary = new HptfRiskCommentary;
+    $commentary = new RiskCommentary;
     expect($commentary->describe($data))->toContain('Takeouts at 40%', '2 linked initiatives', 'buyer eligibility (C)', 'takeout conversion (F)', 'Investor repayment may be affected');
 
     $data->risks[2]->objective_impact = [];
@@ -156,12 +156,12 @@ it('changes the review priorities when the matrix, open work or dashboard change
     $data->dashboard[1]->current = 'PHP 500,000,000';
     expect($commentary->describe($data))->toContain('Investor repayment at 20%');
     $data->dashboard[7]->current = '100%';
-    expect($commentary->describe($data))->toContain('All four dashboard targets have been met');
+    expect($commentary->describe($data))->toContain('All measured targets have been met');
 });
 
 it('uses each selected risk RACI row for the review action', function (): void {
     $data = app(OppmYamlLoader::class)->load(resource_path('oppm/hptf_partial_progress.yaml'));
-    $commentary = new HptfRiskCommentary;
+    $commentary = new RiskCommentary;
     expect($commentary->describe($data))->toContain(
         'Review buyer eligibility (C) by 31 Oct 2028 (M22) — PAG (R), LGU (A).',
         'Review takeout conversion (F) by 31 Dec 2028 (M24) — ARR (R), PAG (A).'
@@ -177,7 +177,7 @@ it('uses each selected risk RACI row for the review action', function (): void {
 
 it('moves reviews with the next incomplete month and the linked activity deadline', function (): void {
     $data = app(OppmYamlLoader::class)->load(resource_path('oppm/hptf_partial_progress.yaml'));
-    $commentary = new HptfRiskCommentary;
+    $commentary = new RiskCommentary;
     $data->initiatives[9]->completed_months = [20, 21, 22];
     expect($commentary->describe($data))->toContain('by 30 Nov 2028 (M23)', 'by 31 Dec 2028 (M24)');
 

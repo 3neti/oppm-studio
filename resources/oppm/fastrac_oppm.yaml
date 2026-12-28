@@ -1,0 +1,129 @@
+# Source: 121126_SBAC092026_FASTRAC_BidDocs.pdf, pp. 8–10, 29–30, 42–47.
+# Internal task windows, objective links, risk assessments and roles are proposed.
+# Period 1 is the first day. The last day of each range is included.
+oppm:
+  page: {size: A4, orientation: landscape}
+  header:
+    project: "FASTrAC v2.0 | 2028 Elections | Bid Readiness"
+    project_leader: "Mike Mauleon"
+    date: "11 Dec 2026"
+    wig:
+      text: "Submit one complete bid for SBAC 09-2026-FASTRAC by 9:00 AM on 6 January 2027."
+  timeline:
+    start_date: "2026-12-11"
+    unit: day
+    periods: 27
+    stage_bands:
+      - {label: ISSUE, start: 1, end: 1}
+      - {label: PRE-BID, start: 8, end: 8}
+      - {label: SUBMIT, start: 27, end: 27}
+  key_results:
+    - {id: K1, short_label: Eligibility, target: Complete records}
+    - {id: K2, short_label: Technical offer, target: Full lot}
+    - {id: K3, short_label: Price, target: "Within ABC"}
+    - {id: K4, short_label: Manual bid, target: "6 Jan by 9:00 AM"}
+    - {id: K5, short_label: Post-qualification, target: Evidence ready}
+  stakeholders:
+    - {code: BID, name: Bid lead}
+    - {code: LEG, name: Legal}
+    - {code: TEC, name: Technical}
+    - {code: FIN, name: Finance}
+    - {code: OPS, name: Operations}
+  initiatives:
+    - title: Obtain documents and review scope
+      start: 1
+      end: 4
+      key_results: [K1, K2]
+      raci: {BID: A, LEG: C, TEC: C, FIN: I, OPS: R}
+    - title: Check eligibility and contract history
+      start: 1
+      end: 12
+      key_results: [K1, K5]
+      raci: {BID: A, LEG: R, TEC: C, FIN: C, OPS: I}
+    - title: "Pre-bid conference at 10:00 AM"
+      start: 8
+      end: 8
+      key_results: [K1, K2, K3]
+      raci: {BID: A/R, LEG: C, TEC: C, FIN: C, OPS: I}
+    - title: Map technical evidence to specifications
+      start: 4
+      end: 21
+      key_results: [K2, K5]
+      raci: {BID: A, LEG: C, TEC: R, FIN: I, OPS: C}
+    - title: Validate equipment and staffing capacity
+      start: 5
+      end: 19
+      key_results: [K2, K3]
+      raci: {BID: A, LEG: I, TEC: C, FIN: C, OPS: R}
+    - title: Price the full lot and verify bid security
+      start: 9
+      end: 22
+      key_results: [K3, K4]
+      raci: {BID: A, LEG: C, TEC: C, FIN: R, OPS: I}
+    - title: Prepare prototypes and demo evidence
+      start: 11
+      end: 26
+      key_results: [K2, K5]
+      raci: {BID: A, LEG: I, TEC: R, FIN: I, OPS: C}
+    - title: Confirm fee payment and attach proof
+      start: 18
+      end: 23
+      key_results: [K4]
+      raci: {BID: A, LEG: C, TEC: I, FIN: R, OPS: C}
+    - title: Approve and seal bid components
+      start: 23
+      end: 26
+      key_results: [K1, K2, K3, K4]
+      raci: {BID: A, LEG: R, TEC: C, FIN: C, OPS: C}
+    - title: "Deliver bid by 9:00 AM"
+      start: 27
+      end: 27
+      key_results: [K4]
+      raci: {BID: A, LEG: C, TEC: I, FIN: I, OPS: R}
+    - title: "Attend bid opening at 10:30 AM"
+      start: 27
+      end: 27
+      key_results: [K4, K5]
+      raci: {BID: A/R, LEG: C, TEC: I, FIN: I, OPS: I}
+  risks:
+    - id: A
+      title: Eligibility records incomplete
+      objective_impact: {K1: direct, K5: indirect}
+      target_or_threshold: Verify PhilGEPS records and supporting documents.
+      raci: {BID: A, LEG: R, TEC: I, FIN: C, OPS: I}
+    - id: B
+      title: Scope omitted from technical offer
+      objective_impact: {K2: direct, K3: indirect}
+      target_or_threshold: Cover all goods and services in one indivisible lot.
+      raci: {BID: A, LEG: C, TEC: R, FIN: C, OPS: C}
+    - id: C
+      title: Bid price exceeds approved budget
+      objective_impact: {K3: direct}
+      target_or_threshold: "Ceiling (ABC) of PHP 22,575,618,000, VAT-exempt."
+      raci: {BID: A, LEG: I, TEC: C, FIN: R, OPS: C}
+    - id: D
+      title: Invalid security or missing fee receipt
+      objective_impact: {K1: indirect, K4: direct}
+      target_or_threshold: Check 120-day validity and PHP 75,000 document fee.
+      raci: {BID: A, LEG: C, TEC: I, FIN: R, OPS: C}
+    - id: E
+      title: Late delivery or incorrect sealing
+      objective_impact: {K4: direct}
+      target_or_threshold: "Confirm receipt by 9:00 AM. Separate technical and financial envelopes."
+      raci: {BID: A, LEG: C, TEC: I, FIN: I, OPS: R}
+    - id: F
+      title: Post-qualification evidence unavailable
+      objective_impact: {K2: indirect, K5: direct}
+      target_or_threshold: Prepare the offered software version and end-to-end demonstration.
+      raci: {BID: A, LEG: C, TEC: R, FIN: I, OPS: C}
+  presentation: {chart_scale: shared}
+  dashboard:
+    - {label: Counting machines, target: "124,000"}
+    - {label: Ballot boxes, target: "124,000"}
+    - {label: Support personnel, target: "55,000"}
+    - {label: CCS sets, target: "2,200"}
+  summary:
+    Basis: "COMELEC SBAC 09-2026-FASTRAC, pp. 8–10 and 42–47. Internal work dates and roles are proposed. Actual quantities are unverified."
+    Submission: "Deliver to the SBAC Secretariat, ECAD, 8th floor, Palacio del Gobernador, Intramuros, Manila by 9:00 AM on 6 Jan 2027."
+    Opening: "6 Jan 2027 at 10:30 AM in the Convention Hall, 3rd floor, Bureau of Treasury, Palacio del Gobernador. Check for bid bulletins."
+    Next step: "If notified as the single or lowest calculated bidder, submit the listed post-qualification items within five calendar days of receipt."

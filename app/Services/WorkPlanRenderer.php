@@ -9,6 +9,8 @@ use TCPDF_FONTS;
 
 class WorkPlanRenderer
 {
+    public const PANEL_CENTER = (390.75 + 529.5) / 2;
+
     /**
      * Fixture coordinates are PDF points from the Excel export, measured from the top left.
      * Label widths preserve Excel spacing across different font versions.
@@ -28,9 +30,10 @@ class WorkPlanRenderer
             $pdf->StartTransform();
             $pdf->Scale(100 * $pdf->getPageWidth() / 841.8, 100 * $pdf->getPageHeight() / 595.2, 0, 0);
         }
-        $this->grid($pdf, $data);
+        $diagonalWidth = $data?->presentation['diagonal_width'] ?? 1.0;
+        $this->grid($pdf, $data, $diagonalWidth);
         if ($data) {
-            (new HptfWorkPlan($pdf, $hasOfficeFonts ? 'arial' : 'helvetica'))->draw($data);
+            (new WorkPlanContent($pdf, $hasOfficeFonts ? 'arial' : 'helvetica', self::PANEL_CENTER))->draw($data);
         } else {
             $this->drawReference($pdf, $hasOfficeFonts);
         }
@@ -56,8 +59,8 @@ class WorkPlanRenderer
         }
 
         $pdf->SetLineWidth(0.75);
-        $pdf->Line(398.98, 457.33, 398.98, 514.59);
-        foreach ([457.33, 476.25, 495.75, 514.59] as $y) {
+        $pdf->Line(398.98, 463.83, 398.98, 521.09);
+        foreach ([463.83, 482.75, 502.25, 521.09] as $y) {
             $pdf->Line(397.17, $y, 398.98, $y);
         }
         foreach ($layout['bars'] as [$x, $y, $width, $height, $color]) {
@@ -107,7 +110,7 @@ class WorkPlanRenderer
         return true;
     }
 
-    private function grid(TCPDF $pdf, ?OppmData $data): void
+    private function grid(TCPDF $pdf, ?OppmData $data, float $diagonalWidth): void
     {
         $pdf->SetFillColor(192);
         $pdf->Rect(36, 380.25, 57.75, 11.25, 'F');
@@ -124,7 +127,7 @@ class WorkPlanRenderer
                 $pdf->Line($top === 529.5 ? 93 : 36, $y, 715.5, $y);
             }
         }
-        foreach ([[36, 57 / $objectives, $objectives, 569.25], [350.25, 270 / $months, $months, 451.5], [620.25, 93.75 / $roles, $roles, 451.5]] as [$left, $pitch, $count, $bottom]) {
+        foreach ([[36, 57 / $objectives, $objectives, 569.25], [350.25, 270 / $months, $months, self::PANEL_CENTER], [620.25, 93.75 / $roles, $roles, self::PANEL_CENTER]] as [$left, $pitch, $count, $bottom]) {
             for ($column = 1; $column < $count; $column++) {
                 $x = $left + $pitch * $column + 0.375;
                 $pdf->Line($x, 96, $x, 311.25);
@@ -139,8 +142,7 @@ class WorkPlanRenderer
         }
         $pdf->Line(93, 45.75, 93, 569.25);
         $pdf->Line(350.25, 85.5, 350.25, 529.5);
-        $pdf->Line(620.25, 85.5, 620.25, 451.5);
-        $pdf->Line(350.25, 451.5, 715.5, 451.5);
+        $pdf->Line(620.25, 85.5, 620.25, self::PANEL_CENTER);
         $pdf->Line(93, 529.5, 715.5, 529.5);
         $pdf->SetLineWidth(0.75);
         $pdf->Line(36, 380.625, 715.5, 380.625);
@@ -148,9 +150,10 @@ class WorkPlanRenderer
         $right = 350.25;
         $top = 390.75;
         $bottom = 529.5;
-        $centerY = ($top + $bottom) / 2;
+        $pdf->SetLineWidth($diagonalWidth);
         $pdf->Line($left, $top, $right, $bottom);
         $pdf->Line($left, $bottom, $right, $top);
-        $pdf->Line(($left + $right) / 2, $centerY, $right, $centerY);
+        $pdf->SetLineWidth(1.5);
+        $pdf->Line(($left + $right) / 2, self::PANEL_CENTER, 715.5, self::PANEL_CENTER);
     }
 }

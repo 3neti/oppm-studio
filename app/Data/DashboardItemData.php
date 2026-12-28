@@ -11,4 +11,13 @@ class DashboardItemData extends Data
         public ?string $target = null,
         public ?string $current = null,
     ) {}
+
+    public static function amount(?string $value): float
+    {
+        if (! preg_match('/[0-9][0-9,]*(?:\.[0-9]+)?/', $value ?? '', $matches)) {
+            return 0;
+        }
+
+        return (float) str_replace(',', '', $matches[0]);
+    }
 }

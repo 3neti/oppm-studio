@@ -486,3 +486,23 @@ oppm:
   one_sentence_story: "The HPTF creates investment-grade housing opportunities by converting verified beneficiary demand into predictable Pag-IBIG takeout proceeds that ultimately repay investors."
 
   progress_forecast: true
+
+  presentation:
+    role_labels: {LGU: LGU, PAG: Pag-IBIG, TRU: Trustee}
+    measures:
+      capital: {label: Capital committed, current: Committed Capital, target: Target Capital, objective: KR2, topic: capital commitments}
+      units: {label: Production (units), current: Units Completed, target: Target Units, objective: KR3, topic: production}
+      takeout: {label: Takeout (units), current: Takeouts Completed, target: Takeout Target, objective: KR4, topic: takeouts, secondary: Target Conversion}
+      repayment: {label: Investor repayment, current: Investor Repayment, target: Investor Repayment, objective: KR5, topic: investor repayment}
+
+    pipeline: {input: units, output: takeout}
+    outlook:
+      met: "The takeout target has been met."
+      covered: "{remaining} more takeouts needed. The {available} completed units awaiting takeout could cover the gap."
+      empty: "All {remaining} remaining takeouts must come from new units."
+      pending: "{remaining} more takeouts needed. If all {available} pending units convert, {needed} must come from new production."
+  summary:
+    Progress: "{complete} of {total} initiatives complete. {capital.current} of {capital.target} committed. {units.current} of {units.target} units delivered. Investor repayment at {repayment.current}."
+    Performance: "{takeout.current} of {takeout.target} Pag-IBIG takeouts. That covers {takeout.secondary_current} of planned units against a {takeout.secondary_target} goal. {status}"
+    Actions: "{actions}"
+    Forecast: "{outlook} {exposure}"

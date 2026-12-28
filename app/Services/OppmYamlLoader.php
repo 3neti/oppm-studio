@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Data\OppmData;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Validator;
 use InvalidArgumentException;
 use Symfony\Component\Yaml\Yaml;
 
@@ -22,6 +23,103 @@ class OppmYamlLoader
 
         if (! is_array($root)) {
             throw new InvalidArgumentException('Invalid OPPM YAML. Expected root key [oppm] or [opmm].');
+        }
+
+        $layout = dirname($path).'/'.pathinfo($path, PATHINFO_FILENAME).'.layout.yaml';
+        if (! isset($root['presentation']) && is_file($layout)) {
+            $root['presentation'] = Yaml::parseFile($layout);
+        }
+        $root['header']['subtitle'] ??= '';
+        $root['timeline']['stage_bands'] ??= [];
+        $root['risks'] ??= [];
+        $root['dashboard'] ??= [];
+        // Normalize period-based input to the original monthly DTO field names.
+        if (isset($root['timeline']['periods'])) {
+            $root['timeline']['horizon_months'] = $root['timeline']['periods'];
+            foreach (['initiatives', 'timeline.stage_bands'] as $key) {
+                $rows = Arr::get($root, $key, []);
+                foreach ($rows as $i => $row) {
+                    $rows[$i]['start_month'] = $row['start'] ?? null;
+                    $rows[$i]['end_month'] = $row['end'] ?? null;
+                    $rows[$i]['completed_months'] = $row['completed_periods'] ?? [];
+                }
+                Arr::set($root, $key, $rows);
+            }
+        }
+        $validation = Validator::make($root, [
+            'header.project' => 'required|string',
+            'header.wig.text' => 'required|string',
+            'timeline.horizon_months' => 'required|integer|between:1,36',
+            'timeline.unit' => 'in:day,week,month',
+            'timeline.start_date' => 'required_if:timeline.unit,week,day|date_format:Y-m-d',
+            'key_results' => 'required|list|min:1|max:6',
+            'key_results.*.id' => 'required|string|distinct',
+            'key_results.*.short_label' => 'required|string',
+            'key_results.*.target' => 'required',
+            'stakeholders' => 'required|list|min:1|max:8',
+            'stakeholders.*.code' => 'required|string|distinct',
+            'stakeholders.*.name' => 'required|string',
+            'initiatives' => 'required|list|min:1|max:22',
+            'initiatives.*.key_results' => 'list',
+            'initiatives.*.completed_months' => 'list',
+            'initiatives.*.completed_key_results' => 'list',
+            'initiatives.*.raci' => 'array',
+            'initiatives.*.raci.*' => 'in:R,A,C,I,A/R,R/A',
+            'initiatives.*.title' => 'required|string',
+            'initiatives.*.start_month' => 'required|integer|min:1',
+            'initiatives.*.end_month' => 'required|integer|gte:initiatives.*.start_month|lte:timeline.horizon_months',
+            'risks' => 'list|max:6',
+            'risks.*.id' => 'required|distinct',
+            'risks.*.raci' => 'array',
+            'risks.*.raci.*' => 'in:R,A,C,I,A/R,R/A',
+            'risks.*.objective_impact' => 'array',
+            'risks.*.title' => 'required|string',
+            'risks.*.objective_impact.*' => 'in:direct,indirect',
+            'dashboard' => 'list',
+            'dashboard.*.label' => 'required|string|distinct',
+            'presentation' => 'array',
+            'presentation.diagonal_width' => 'numeric|between:0.5,1.5',
+            'presentation.measures' => 'array|min:1|max:4',
+            'presentation.measures.*.label' => 'required|string',
+            'presentation.pipeline.input' => 'required_with:presentation.pipeline|string',
+            'presentation.pipeline.output' => 'required_with:presentation.pipeline|string',
+            'presentation.outlook' => 'required_with:presentation.pipeline|array|required_array_keys:met,empty,covered,pending',
+            'summary' => 'array|max:4',
+            'summary.*' => 'required|string',
+        ]);
+        if ($validation->fails()) {
+            throw new InvalidArgumentException($validation->errors()->first());
+        }
+        $ids = array_column($root['key_results'], 'id');
+        $labels = array_column($root['dashboard'], 'label');
+        if (count($root['presentation']['measures'] ?? $labels) > 4) {
+            throw new InvalidArgumentException('The chart fits four measures. Group dashboard values using presentation.measures.');
+        }
+        foreach ($root['presentation']['measures'] ?? [] as $measure) {
+            foreach (['current', 'target', 'secondary'] as $field) {
+                if (($field !== 'secondary' || isset($measure[$field])) && ! in_array($measure[$field] ?? null, $labels, true)) {
+                    throw new InvalidArgumentException("Unknown dashboard reference for {$field}.");
+                }
+            }
+        }
+        foreach ($root['presentation']['pipeline'] ?? [] as $key) {
+            if (! isset($root['presentation']['measures'][$key])) {
+                throw new InvalidArgumentException("Unknown pipeline measure: {$key}");
+            }
+        }
+        foreach ($root['initiatives'] as $row) {
+            if (array_diff($row['completed_months'] ?? [], range($row['start_month'], $row['end_month']))
+                || array_diff($row['completed_key_results'] ?? [], $row['key_results'] ?? [])) {
+                throw new InvalidArgumentException('Completion outside planned work for '.$row['title']);
+            }
+        }
+        $codes = array_column($root['stakeholders'], 'code');
+        foreach ([...$root['initiatives'], ...$root['risks']] as $row) {
+            if (array_diff(array_keys($row['raci'] ?? []), $codes)
+                || array_diff($row['key_results'] ?? [], $ids)
+                || array_diff(array_keys($row['objective_impact'] ?? []), $ids)) {
+                throw new InvalidArgumentException('Unknown stakeholder or objective in '.$row['title']);
+            }
         }
 
         return OppmData::from($root);

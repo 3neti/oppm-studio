@@ -24,13 +24,36 @@ class OppmData extends Data
         #[DataCollectionOf(RiskData::class)]
         public DataCollection $risks,
 
-        public InvestmentThesisData $investment_thesis,
-
         #[DataCollectionOf(DashboardItemData::class)]
         public DataCollection $dashboard,
+        public ?InvestmentThesisData $investment_thesis = null,
+        public array $presentation = [],
+        public array $summary = [],
+        public array $page = [],
         public ?string $one_sentence_story = null,
         public bool $progress_forecast = false,
     ) {}
+
+    /** @return array<string, array<string, string|null>> */
+    public function measures(): array
+    {
+        $items = collect($this->dashboard())->keyBy('label');
+        $rows = [];
+        foreach ($this->presentation['measures'] ?? [] as $key => $spec) {
+            $secondary = $items->get($spec['secondary'] ?? '');
+            $rows[$key] = [
+                'label' => $spec['label'],
+                'current' => $items[$spec['current']]['current'],
+                'target' => $items[$spec['target']]['target'],
+                'secondary_current' => $secondary['current'] ?? null,
+                'secondary_target' => $secondary['target'] ?? null,
+                'objective' => $spec['objective'] ?? null,
+                'topic' => $spec['topic'] ?? $spec['label'],
+            ];
+        }
+
+        return $rows ?: $this->dashboard();
+    }
 
     public function header(): array
     {

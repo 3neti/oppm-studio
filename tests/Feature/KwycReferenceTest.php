@@ -32,9 +32,9 @@ it('draws both full diagonals and a level divider from the center to the right e
     $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
 
     expect($page)->toContain(
-        "93.000000 204.450000 m\n350.250000 65.700000 l",
+        "1.000000 w\n\n93.000000 204.450000 m\n350.250000 65.700000 l",
         "93.000000 65.700000 m\n350.250000 204.450000 l",
-        "221.625000 135.075000 m\n350.250000 135.075000 l",
+        "1.500000 w\n\n221.625000 135.075000 m\n715.500000 135.075000 l",
     );
 });
 
