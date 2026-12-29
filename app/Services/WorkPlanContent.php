@@ -16,7 +16,7 @@ class WorkPlanContent
         'not_started' => ['Not started', [140, 148, 155]],
     ];
 
-    public function __construct(private TCPDF $pdf, private string $font, private float $dashboardTop) {}
+    public function __construct(private TCPDF|SvgCanvas $pdf, private string $font, private float $dashboardTop) {}
 
     private function label(float $x, float $y, string $text, float $width, float $size = 7.5, string $style = '', int $gray = 0, bool $center = false, bool $vertical = false): void
     {
@@ -24,8 +24,14 @@ class WorkPlanContent
             return;
         }
         $pdf = $this->pdf;
+        $font = $text === 'Work Plan' && $this->font === 'arial' ? 'verdana' : $this->font;
+        if ($pdf instanceof SvgCanvas) {
+            $pdf->label($x, $y, $text, $width, $font, $size, $style, $gray, $center, $vertical);
+
+            return;
+        }
         $pdf->StartTransform();
-        $pdf->SetFont($text === 'Work Plan' && $this->font === 'arial' ? 'verdana' : $this->font, $style, $size);
+        $pdf->SetFont($font, $style, $size);
         $pdf->SetTextColor($gray);
         $pdf->setFontStretching(100);
         $length = $pdf->GetStringWidth($text);

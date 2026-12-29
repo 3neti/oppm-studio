@@ -9,6 +9,8 @@ use TCPDF_FONTS;
 
 class WorkPlanRenderer
 {
+    public const PAGE_SIZE = [841.8, 595.2];
+
     public const PANEL_CENTER = (390.75 + 529.5) / 2;
 
     /**
@@ -17,7 +19,7 @@ class WorkPlanRenderer
      */
     public function render(?OppmData $data = null, bool $a3 = false): string
     {
-        $pdf = new TCPDF('L', 'pt', $a3 ? 'A3' : [841.8, 595.2]);
+        $pdf = new TCPDF('L', 'pt', $a3 ? 'A3' : self::PAGE_SIZE);
         $pdf->setPrintHeader(false);
         $pdf->setPrintFooter(false);
         $pdf->SetMargins(0, 0, 0);
@@ -28,7 +30,7 @@ class WorkPlanRenderer
         $hasOfficeFonts = $this->registerFonts($pdf);
         if ($a3) {
             $pdf->StartTransform();
-            $pdf->Scale(100 * $pdf->getPageWidth() / 841.8, 100 * $pdf->getPageHeight() / 595.2, 0, 0);
+            $pdf->Scale(100 * $pdf->getPageWidth() / self::PAGE_SIZE[0], 100 * $pdf->getPageHeight() / self::PAGE_SIZE[1], 0, 0);
         }
         $diagonalWidth = $data?->presentation['diagonal_width'] ?? 1.0;
         $this->grid($pdf, $data, $diagonalWidth);
@@ -42,6 +44,17 @@ class WorkPlanRenderer
         }
 
         return $pdf->Output('', 'S');
+    }
+
+    public function canvas(OppmData $data): SvgCanvas
+    {
+        $metrics = new TCPDF('L', 'pt', self::PAGE_SIZE);
+        $font = $this->registerFonts($metrics) ? 'arial' : 'helvetica';
+        $canvas = new SvgCanvas($metrics);
+        $this->grid($canvas, $data, $data->presentation['diagonal_width'] ?? 1.0);
+        (new WorkPlanContent($canvas, $font, self::PANEL_CENTER))->draw($data);
+
+        return $canvas;
     }
 
     private function drawReference(TCPDF $pdf, bool $hasOfficeFonts): void
@@ -110,7 +123,7 @@ class WorkPlanRenderer
         return true;
     }
 
-    private function grid(TCPDF $pdf, ?OppmData $data, float $diagonalWidth): void
+    private function grid(TCPDF|SvgCanvas $pdf, ?OppmData $data, float $diagonalWidth): void
     {
         $pdf->SetFillColor(192);
         $pdf->Rect(36, 380.25, 57.75, 11.25, 'F');

@@ -42,3 +42,7 @@ Explore a shared layout model for the interactive browser page and TCPDF. Preser
 - Explore child plans that inherit a task's owner, schedule and budget. Define how progress rolls up without counting shared work twice.
 - Later options include document import, conversational updates, reviewed forecasts, shared workspaces, RACI notifications and portfolios.
 - Before public release, review naming, template and font rights, handling of uploaded project data, and which examples may be shared.
+
+## Delivery
+
+See the [Studio compass](studio_compass.md) and [milestone plan](studio_plan.md) for the approved Paper and Focus modes.
