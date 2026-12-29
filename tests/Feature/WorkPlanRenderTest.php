@@ -30,6 +30,8 @@ it('renders either project through the same command in the requested size', func
         sprintf("1.500000 w\n\n221.625000 %.6f m\n715.500000 %.6f l", $height - 460.125, $height - 460.125),
     );
 })->with([
+    ['fastrac_task_7', 'A4', '841.8', 'Lester Hurtado'],
+    ['fastrac_task_7', 'A3', '1190.55', 'Day 21'],
     ['fastrac_oppm', 'A4', '841.8', 'Deliver bid by 9:00 AM'],
     ['fastrac_oppm', 'A3', '1190.55', 'Attend bid opening at 10:30 AM'],
     ['hptf_partial_progress', 'A4', '841.8', '6 of 11 initiatives complete'],
@@ -101,4 +103,128 @@ it('shows the FASTrAC project leader in the rendered header', function (): void 
     $pdf = app(WorkPlanRenderer::class)->render($data);
     $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
     expect(str_replace("\0", '', $page))->toContain('Mike Mauleon');
+});
+
+it('limits simulated FASTrAC progress to the five available tasks and keeps the original dates', function (): void {
+    $loader = app(OppmYamlLoader::class);
+    $plan = $loader->load(resource_path('oppm/fastrac_oppm.yaml'));
+    $sample = $loader->load(resource_path('oppm/fastrac_partial_progress.yaml'));
+    expect($sample->presentation['dashboard'])->toBe('task_status')
+        ->and($sample->initiatives)->toHaveCount(11);
+    foreach ($sample->initiatives as $index => $task) {
+        $original = $plan->initiatives[$index];
+        expect([$task->start_month, $task->end_month])->toBe([$original->start_month, $original->end_month])
+            ->and($original->completed_months)->toBeEmpty();
+        if ($index < 5) {
+            expect($task->completed_months)->not->toBeEmpty()
+                ->and(max($task->completed_months))->toBeLessThanOrEqual(19);
+        } else {
+            expect($task->status())->toBe('on_hold')
+                ->and($task->completed_months)->toBeEmpty()
+                ->and($task->completed_key_results)->toBeEmpty();
+        }
+    }
+    expect($sample->timeline->dateFor(19)->toDateString())->toBe('2026-12-29')
+        ->and(max($sample->initiatives[3]->completed_months))->toBe(19)
+        ->and(max($sample->initiatives[4]->completed_months))->toBe(19);
+    $pdf = app(WorkPlanRenderer::class)->render($sample);
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $page))->toContain('2 of 11 tasks', '3 of 11', '6 of 11', '18.2%', '27.3%', '54.5%', 'DRE requirement unresolved', 'No extension assumed');
+});
+
+it('matches FASTrAC task strokes to the dashboard palette without changing progress', function (): void {
+    $sample = app(OppmYamlLoader::class)->load(resource_path('oppm/fastrac_partial_progress.yaml'));
+    $render = function () use ($sample): string {
+        $pdf = app(WorkPlanRenderer::class)->render($sample);
+
+        $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+
+        return explode('Risks, Qualitatives', str_replace("\0", '', $page), 2)[0];
+    };
+    $page = $render();
+    $green = '0.121569 0.627451 0.211765';
+    $amber = '0.909804 0.654902 0.156863';
+    $red = '0.717647 0.258824 0.180392';
+    preg_match_all('/^([0-9. ]+) RG$/m', $page, $colors);
+    expect($colors[1])->toBe([$amber, $green, $green, $amber, $amber, $red, $red, $red, $red, $red, $red]);
+    $sample->presentation['color_tasks'] = false;
+    $plain = $render();
+    expect($plain)->not->toContain($red.' RG');
+    foreach (['5.000000 -5.000000 re f', '5.000000 -5.000000 re S'] as $marker) {
+        expect(substr_count($page, $marker))->toBe(substr_count($plain, $marker));
+    }
+});
+
+it('distinguishes the DRE blocker from downstream risks under watch', function (): void {
+    $sample = app(OppmYamlLoader::class)->load(resource_path('oppm/fastrac_partial_progress.yaml'));
+    $pdf = app(WorkPlanRenderer::class)->render($sample);
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $section = explode('Risks, Qualitatives', str_replace("\0", '', $page), 2)[1];
+    preg_match_all('/^([0-9. ]+) RG$/m', $section, $colors);
+    $amber = '0.909804 0.654902 0.156863';
+    expect($colors[1])->toBe(['0.717647 0.258824 0.180392', $amber, $amber, $amber])
+        ->and(substr_count($section, 'DRE blocker'))->toBe(1)
+        ->and(substr_count($section, 'DRE watch'))->toBe(3)
+        ->and(array_column($sample->risks(), 'dependency_role', 'id'))->toBe([
+            'A' => null, 'B' => 'blocker', 'C' => 'watch', 'D' => 'watch', 'E' => 'watch', 'F' => null,
+        ]);
+
+    preg_match_all('/^([0-9. ]+) rg\n([0-9.]+) ([0-9.]+) 17\.750000 -9\.000000 re f/m', $section, $cells);
+    $red = '0.717647 0.258824 0.180392';
+    $bid = 621.5;
+    $technical = 659.0;
+    $finance = 677.75;
+    $operations = 696.5;
+    expect($cells[1])->toBe([$red, $red, $amber, $amber, $amber, $amber, $amber, $amber])
+        ->and(array_map('floatval', $cells[2]))->toBe([$bid, $technical, $bid, $finance, $bid, $finance, $bid, $operations])
+        ->and(array_map('floatval', $cells[3]))->toBe([262.95, 262.95, 253.2, 253.2, 243.45, 243.45, 233.7, 233.7]);
+});
+
+it('marks the hold and proposed internal review separately from the bid deadline', function (): void {
+    $sample = app(OppmYamlLoader::class)->load(resource_path('oppm/fastrac_partial_progress.yaml'));
+    $pdf = app(WorkPlanRenderer::class)->render($sample);
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    preg_match_all('/^([0-9. ]+) rg\n94\.000000 [0-9.]+ 57\.000000 -9\.000000 re f/m', $page, $cells);
+    expect($cells[1])->toBe(['0.717647 0.258824 0.180392', '0.909804 0.654902 0.156863'])
+        ->and(str_replace("\0", '', $page))->toContain('DRE hold', 'By 31 Dec', 'proposed internal review', 'Technical should follow up with SBAC and brief Mike Mauleon', '6 Jan 2027 by 9:00 AM');
+});
+
+it('maps the proposed relative prototype schedule to six overlapping objectives', function (): void {
+    $plan = app(OppmYamlLoader::class)->load(resource_path('oppm/fastrac_task_7.yaml'));
+    expect($plan->timeline->horizon_months)->toBe(21)
+        ->and($plan->timeline->start_date)->toBeNull()
+        ->and($plan->timeline->periodLabel(1))->toBe('Day 1')
+        ->and($plan->initiatives)->toHaveCount(22)
+        ->and($plan->dashboard()[0]['current'])->toBe('$0')
+        ->and($plan->dashboard()[0]['target'])->toBe('$50,000')
+        ->and($plan->dashboard()[1]['current'])->toBe('$0')
+        ->and($plan->dashboard()[1]['target'])->toBe('$200,000')
+        ->and($plan->initiatives->values()[0]->raci['INV'])->toBe('A/R')
+        ->and($plan->summary['Funding'])->toContain('projected cost is $200,000', 'at least $50,000', 'additional funds as needed');
+
+    $groups = [
+        'G1' => range(3, 11),
+        'G2' => [5, 7, 8, 9, 10, 11, 13, 14, 15, 21, 22],
+        'G3' => [5, 6, 8, 9, 10, 11, 12, 16, 17, 18, 21, 22],
+        'G4' => [5, 7, 8, 9, 10, 11, 19, 20, 21, 22],
+        'G5' => [5, 7, 8, 9, 12, 15, 18, 20, 21, 22],
+        'G6' => [1, 2, 3, 4, 10, 11, 12, 21, 22],
+    ];
+    foreach ($plan->initiatives->values() as $index => $task) {
+        $matching = array_filter($groups, fn (array $tasks): bool => in_array($index + 1, $tasks, true));
+        expect($task->key_results)->toBe(array_keys($matching))
+            ->and(array_intersect($task->raci, ['A', 'A/R']))->toHaveCount(1);
+    }
+});
+
+it('prints task references in place of ranges while retaining the daily timeline', function (): void {
+    $plan = app(OppmYamlLoader::class)->load(resource_path('oppm/fastrac_task_7.yaml'));
+    $pdf = app(WorkPlanRenderer::class)->render($plan);
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $text = str_replace("\0", '', $page);
+    expect($text)->toContain('TOR references', 'Internal control; No numbered clause', 'Day 21', '2.1.4.1', 'Annex B-1,', 'B-2, B-3')
+        ->not->toContain('Days 16', 'Days 5');
+    foreach ($plan->initiatives as $task) {
+        expect($task->tor_references)->not->toBeEmpty();
+    }
 });

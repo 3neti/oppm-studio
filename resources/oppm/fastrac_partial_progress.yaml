@@ -1,0 +1,158 @@
+# Illustrative snapshot through 29 December 2026, not an attendance or completion record.
+# The project team reports the DRE hold. Letter 3 separately addresses inaccessible annexes.
+# Open squares on held tasks preserve the original planning windows.
+# Source: 121126_SBAC092026_FASTRAC_BidDocs.pdf, pp. 8–10, 29–30, 42–47.
+# Internal task windows, objective links, risk assessments and roles are proposed.
+# Period 1 is the first day. The last day of each range is included.
+oppm:
+  page: {size: A4, orientation: landscape}
+  header:
+    project: "FASTrAC v2.0 | Bid Readiness Simulation"
+    project_leader: "Mike Mauleon"
+    date: "29 Dec 2026"
+    wig:
+      text: "Prepare SBAC 09-2026-FASTRAC. Hold Tasks 6–11 pending the requested DRE revision to the TOR."
+  timeline:
+    start_date: "2026-12-11"
+    unit: day
+    periods: 27
+    stage_bands:
+      - {label: ISSUE, start: 1, end: 1}
+      - {label: PRE-BID, start: 8, end: 8}
+      - {label: LETTER, start: 14, end: 14}
+      - {label: AS OF, start: 19, end: 19}
+      - {label: SUBMIT, start: 27, end: 27}
+  key_results:
+    - {id: K1, short_label: Eligibility, target: Complete records}
+    - {id: K2, short_label: Technical offer, target: Full lot}
+    - {id: K3, short_label: Price, target: "Within ABC"}
+    - {id: K4, short_label: Manual bid, target: "6 Jan by 9:00 AM"}
+    - {id: K5, short_label: Post-qualification, target: Evidence ready}
+  stakeholders:
+    - {code: BID, name: Bid lead}
+    - {code: LEG, name: Legal}
+    - {code: TEC, name: Technical}
+    - {code: FIN, name: Finance}
+    - {code: OPS, name: Operations}
+  initiatives:
+    - title: Obtain documents and review scope
+      start: 1
+      end: 4
+      key_results: [K1, K2]
+      completed_periods: [1, 2, 3]
+      completed_key_results: [K1]
+      raci: {BID: A, LEG: C, TEC: C, FIN: I, OPS: R}
+    - title: Check eligibility and contract history
+      start: 1
+      end: 12
+      key_results: [K1, K5]
+      completed_periods: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      completed_key_results: [K1, K5]
+      raci: {BID: A, LEG: R, TEC: C, FIN: C, OPS: I}
+    - title: "Pre-bid conference at 10:00 AM"
+      start: 8
+      end: 8
+      key_results: [K1, K2, K3]
+      completed_periods: [8]
+      completed_key_results: [K1, K2, K3]
+      raci: {BID: A/R, LEG: C, TEC: C, FIN: C, OPS: I}
+    - title: Map technical evidence to specifications
+      start: 4
+      end: 21
+      key_results: [K2, K5]
+      completed_periods: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, 18, 19]
+      completed_key_results: []
+      raci: {BID: A, LEG: C, TEC: R, FIN: I, OPS: C}
+    - title: Validate equipment and staffing capacity
+      start: 5
+      end: 19
+      key_results: [K2, K3]
+      completed_periods: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, 18, 19]
+      completed_key_results: []
+      raci: {BID: A, LEG: I, TEC: C, FIN: C, OPS: R}
+    - title: "Price the full lot and verify bid security"
+      on_hold: true
+      start: 9
+      end: 22
+      key_results: [K3, K4]
+      raci: {BID: A, LEG: C, TEC: C, FIN: R, OPS: I}
+    - title: "Prepare prototypes and demo evidence"
+      on_hold: true
+      start: 11
+      end: 26
+      key_results: [K2, K5]
+      raci: {BID: A, LEG: I, TEC: R, FIN: I, OPS: C}
+    - title: "Confirm fee payment and attach proof"
+      on_hold: true
+      start: 18
+      end: 23
+      key_results: [K4]
+      raci: {BID: A, LEG: C, TEC: I, FIN: R, OPS: C}
+    - title: "Approve and seal bid components"
+      on_hold: true
+      start: 23
+      end: 26
+      key_results: [K1, K2, K3, K4]
+      raci: {BID: A, LEG: R, TEC: C, FIN: C, OPS: C}
+    - title: "Deliver bid by 9:00 AM"
+      on_hold: true
+      start: 27
+      end: 27
+      key_results: [K4]
+      raci: {BID: A, LEG: C, TEC: I, FIN: I, OPS: R}
+    - title: "Attend bid opening at 10:30 AM"
+      on_hold: true
+      start: 27
+      end: 27
+      key_results: [K4, K5]
+      raci: {BID: A/R, LEG: C, TEC: I, FIN: I, OPS: I}
+  risks:
+    - id: A
+      title: Eligibility records incomplete
+      objective_impact: {K1: direct, K5: indirect}
+      target_or_threshold: Verify PhilGEPS records and supporting documents.
+      raci: {BID: A, LEG: R, TEC: I, FIN: C, OPS: I}
+    - id: B
+      dependency: DRE
+      dependency_role: blocker
+      title: DRE requirement unresolved
+      objective_impact: {K2: direct, K3: indirect, K4: indirect, K5: indirect}
+      target_or_threshold: Obtain written SBAC clarification on the requested TOR revision.
+      raci: {BID: A, LEG: C, TEC: R, FIN: C, OPS: C}
+    - id: C
+      dependency: DRE
+      dependency_role: watch
+      title: Bid price exceeds approved budget
+      objective_impact: {K3: direct}
+      target_or_threshold: "Ceiling (ABC) of PHP 22,575,618,000, VAT-exempt."
+      raci: {BID: A, LEG: I, TEC: C, FIN: R, OPS: C}
+    - id: D
+      dependency: DRE
+      dependency_role: watch
+      title: Invalid security or missing fee receipt
+      objective_impact: {K1: indirect, K4: direct}
+      target_or_threshold: Check 120-day validity and PHP 75,000 document fee.
+      raci: {BID: A, LEG: C, TEC: I, FIN: R, OPS: C}
+    - id: E
+      dependency: DRE
+      dependency_role: watch
+      title: Late delivery or incorrect sealing
+      objective_impact: {K4: direct}
+      target_or_threshold: "Confirm receipt by 9:00 AM. Separate technical and financial envelopes."
+      raci: {BID: A, LEG: C, TEC: I, FIN: I, OPS: R}
+    - id: F
+      title: Annexes and supporting links inaccessible
+      objective_impact: {K2: direct, K3: indirect, K5: direct}
+      target_or_threshold: Verify restored access and check for a supplemental bid bulletin.
+      raci: {BID: A, LEG: C, TEC: R, FIN: I, OPS: C}
+  presentation:
+    dashboard: task_status
+    color_tasks: true
+    dashboard_title: Bid readiness
+    hold_label: On hold (DRE)
+    summary_status: {"DRE hold": on_hold, Review: in_progress}
+  summary:
+    Simulation: "As of 29 Dec, {complete} of {total} tasks are complete, {in_progress} are in progress and {on_hold} are on hold. LTSI requested annex access and a deadline review on 24 Dec."
+    DRE hold: "SBAC’s written clarification on the DRE requirement is pending. Keep Tasks 6–11 on hold until the TOR issue is resolved."
+    Review: "By 31 Dec (proposed internal review), Technical should follow up with SBAC and brief Mike Mauleon (Bid Lead) for a decision."
+    Schedule: "Check annex links and bulletins. No extension assumed. Manual bids due 6 Jan 2027 by 9:00 AM Manila time. Opening at 10:30 AM."

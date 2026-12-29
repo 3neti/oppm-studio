@@ -9,6 +9,13 @@ use TCPDF;
 
 class WorkPlanContent
 {
+    private const STATUS = [
+        'complete' => ['Completed', [31, 160, 54]],
+        'in_progress' => ['In progress', [232, 167, 40]],
+        'on_hold' => ['On hold', [183, 66, 46]],
+        'not_started' => ['Not started', [140, 148, 155]],
+    ];
+
     public function __construct(private TCPDF $pdf, private string $font, private float $dashboardTop) {}
 
     private function label(float $x, float $y, string $text, float $width, float $size = 7.5, string $style = '', int $gray = 0, bool $center = false, bool $vertical = false): void
@@ -65,22 +72,51 @@ class WorkPlanContent
         $objectiveWidth = 57 / count($objectives);
         $monthWidth = 270 / $data->timeline->horizon_months;
         $height = 214.5 / $data->initiatives->count();
+        $colorTasks = $data->presentation['color_tasks'] ?? false;
+        $referenceX = $colorTasks ? 298 : 260;
+        if (collect($data->initiatives->all())->contains(fn (InitiativeData $task): bool => $task->tor_references !== [])) {
+            $this->label($referenceX, 93.75, 'TOR references', 347 - $referenceX, 7.5, 'B');
+        }
+        $referenceSize = min(5.75, $height / 2 - 0.2);
         $hasProgress = false;
         foreach ($data->initiatives as $i => $task) {
             $hasProgress = $hasProgress || $task->completed_key_results || $task->completed_months;
             $y = 96.75 + ($i + 0.5) * $height;
             $this->label(94, $y + 2.7, (string) ($i + 1), 13, center: true);
-            $this->label(110, $y + 2.7, $task->title, 149);
-            $period = $task->start_month === $task->end_month
-                ? 'Month '.$task->start_month
-                : "Months {$task->start_month}–{$task->end_month}";
-            if ($data->timeline->unit !== 'month') {
-                $period = $data->timeline->dateFor($task->start_month)->format('j M');
-                if ($task->end_month !== $task->start_month || $data->timeline->unit === 'week') {
-                    $period .= '–'.$data->timeline->dateFor($task->end_month, true)->format('j M');
-                }
+            if ($colorTasks) {
+                [$status, $color] = self::STATUS[$task->status()];
+                $pdf->StartTransform();
+                $this->label(110, $y + 2.7, $task->title, 134);
+                $tint = array_map(fn (int $channel): int => (int) round(255 - (255 - $channel) * 0.18), $color);
+                $pdf->Rect(248, $y - 5.6, 46, 11.2, 'F', [], $tint);
+                $pdf->Rect(248, $y - 5.6, 2.25, 11.2, 'F', [], $color);
+                $this->label(250.25, $y + 2.3, $status, 43.75, 6.75, 'B', 35, true);
+                $pdf->SetDrawColor(...$color);
+                $pdf->SetFillColor(...$color);
+                $pdf->SetLineWidth(0.85);
+            } else {
+                $this->label(110, $y + 2.7, ($task->on_hold ? 'Hold | ' : '').$task->title, $task->tor_references === [] ? 149 : 143);
             }
-            $this->label(267, $y + 2.7, $period, 79, 7.5, 'I', 140);
+            if ($task->tor_references !== []) {
+                $width = 347 - $referenceX;
+                $lines = $this->wrapReferences($task->tor_references, $width, $referenceSize);
+                $pitch = $height / count($lines);
+                foreach ($lines as $line => $reference) {
+                    $baseline = $y + ($line + 0.5 - count($lines) / 2) * $pitch + $referenceSize * 0.35;
+                    $this->label($referenceX, $baseline, $reference, $width, $referenceSize, gray: 70);
+                }
+            } else {
+                $timeline = $data->timeline;
+                $period = $timeline->periodLabel($task->start_month);
+                if ($task->end_month !== $task->start_month || $timeline->unit === 'week') {
+                    $period = match (true) {
+                        $timeline->unit === 'month' => "Months {$task->start_month}–{$task->end_month}",
+                        $timeline->start_date === null => "Days {$task->start_month}–{$task->end_month}",
+                        default => $period.'–'.$timeline->dateFor($task->end_month, true)->format('j M'),
+                    };
+                }
+                $this->label($colorTasks ? 298 : 267, $y + 2.7, $period, $colorTasks ? 49 : 79, 7.5, 'I', $colorTasks ? 90 : 140);
+            }
             foreach ($objectives as $j => $result) {
                 if (in_array($result['id'], $task->key_results, true)) {
                     $style = in_array($result['id'], $task->completed_key_results, true) ? 'F' : 'D';
@@ -90,6 +126,9 @@ class WorkPlanContent
             for ($month = $task->start_month; $month <= $task->end_month; $month++) {
                 $style = in_array($month, $task->completed_months, true) ? 'F' : 'D';
                 $pdf->Rect(351 + ($month - 0.5) * $monthWidth - 2.5, $y - 2.5, 5, 5, $style);
+            }
+            if ($colorTasks) {
+                $pdf->StopTransform();
             }
             foreach ($roles as $j => $role) {
                 $this->label(621 + $j * $roleWidth, $y + 2.7, $task->raci[$role['code']] ?? '', $roleWidth, center: true);
@@ -119,6 +158,19 @@ class WorkPlanContent
         }
         foreach ($data->risks as $i => $risk) {
             $y = 330 + 9.75 * $i;
+            $highlight = $risk->dependency_role !== null;
+            if ($highlight) {
+                $blocked = $risk->dependency_role === 'blocker';
+                $color = self::STATUS[$blocked ? 'on_hold' : 'in_progress'][1];
+                $tint = array_map(fn (int $channel): int => (int) round(255 - (255 - $channel) * 0.18), $color);
+                $pdf->StartTransform();
+                $pdf->Rect(108, $y - 7.5, 241.5, 9, 'F', [], $tint);
+                $pdf->Rect(265, $y - 7.5, 2.25, 9, 'F', [], $color);
+                $this->label(271, $y, $risk->dependency.($blocked ? ' blocker' : ' watch'), 76, 7, 'B');
+                $pdf->SetDrawColor(...$color);
+                $pdf->SetFillColor(...$color);
+                $pdf->SetLineWidth(0.85);
+            }
             foreach ($objectives as $j => $result) {
                 $impact = $risk->objective_impact[$result['id']] ?? null;
                 if ($impact !== null) {
@@ -129,12 +181,24 @@ class WorkPlanContent
                     $pdf->Circle(36.75 + ($j + 0.5) * $objectiveWidth, $y - 2.6, 2.55, 0, 360, $style);
                 }
             }
+            if ($highlight) {
+                $pdf->StopTransform();
+            }
             $this->label(94, $y, $risk->id, 13, center: true);
-            $this->label(110, $y, $risk->title, 236);
+            $this->label(110, $y, $risk->title, $highlight ? 152 : 236, 7.5, $risk->dependency_role === 'blocker' ? 'B' : '');
             $this->label(354, $y, $risk->target_or_threshold ?? '', 262, 7.5, 'I', 95);
             foreach ($roles as $j => $role) {
                 if ($risk->raci !== []) {
-                    $this->label(621 + $j * $roleWidth, $y, $risk->raci[$role['code']] ?? '', $roleWidth, center: true);
+                    $assignment = $risk->raci[$role['code']] ?? '';
+                    $x = 621 + $j * $roleWidth;
+                    if ($highlight && in_array($assignment, ['R', 'A', 'A/R'], true)) {
+                        $pdf->StartTransform();
+                        $pdf->Rect($x + 0.5, $y - 7.5, $roleWidth - 1, 9, 'F', [], $color);
+                        $this->label($x, $y, $assignment, $roleWidth, 7.5, 'B', $blocked ? 255 : 0, center: true);
+                        $pdf->StopTransform();
+                    } else {
+                        $this->label($x, $y, $assignment, $roleWidth, center: true);
+                    }
                 } elseif (in_array($role['code'], explode('/', $risk->owner ?? ''), true)) {
                     $pdf->Circle(621 + ($j + 0.5) * $roleWidth, $y - 2.6, 2.25, 0, 360, 'F');
                 }
@@ -149,13 +213,32 @@ class WorkPlanContent
         }
         for ($month = 1; $month <= $data->timeline->horizon_months; $month++) {
             $x = 353.25 + ($month - 0.5) * $monthWidth;
-            $this->label($x, 425, $data->timeline->unit === 'month' ? 'Month '.$month : $data->timeline->dateFor($month)->format('j M'), 31, 6.75, vertical: true);
+            $this->label($x, 425, $data->timeline->periodLabel($month), 31, 6.75, vertical: true);
             foreach ($data->timeline->stage_bands as $stage) {
                 if ($stage->start_month === $month) {
                     $this->label($x, 449, $stage->label, 22, 5.25, 'B', 90, vertical: true);
                 }
             }
         }
+    }
+
+    /**
+     * @param  list<string>  $references
+     * @return list<string>
+     */
+    private function wrapReferences(array $references, float $width, float $size): array
+    {
+        $words = explode(' ', implode('; ', $references));
+        $first = array_shift($words);
+        foreach ($words as $index => $word) {
+            $candidate = $first.' '.$word;
+            if ($this->pdf->GetStringWidth($candidate, $this->font, '', $size) > $width) {
+                return [$first, implode(' ', array_slice($words, $index))];
+            }
+            $first = $candidate;
+        }
+
+        return [$first];
     }
 
     private function summary(OppmData $data): void
@@ -169,7 +252,16 @@ class WorkPlanContent
         if ($data->summary || $data->progress_forecast) {
             foreach ($this->forecast($data) as $i => [$heading, $entries]) {
                 $y = 537.25 + 9.75 * $i;
-                $this->label(97, $y, $heading, 54, 8, 'B');
+                $status = $data->presentation['summary_status'][$heading] ?? null;
+                if ($status !== null) {
+                    $color = self::STATUS[$status][1];
+                    $tint = array_map(fn (int $channel): int => (int) round(255 - (255 - $channel) * 0.18), $color);
+                    $this->pdf->StartTransform();
+                    $this->pdf->Rect(94, $y - 7.5, 620, 9, 'F', [], $tint);
+                    $this->pdf->Rect(94, $y - 7.5, 57, 9, 'F', [], $color);
+                    $this->pdf->StopTransform();
+                }
+                $this->label(97, $y, $heading, 54, 8, 'B', $status === 'on_hold' ? 255 : 0);
                 $width = 560 / count($entries);
                 foreach ($entries as $column => $entry) {
                     $this->label(154 + $width * $column, $y, $entry, $width - 5, 8);
@@ -195,12 +287,12 @@ class WorkPlanContent
     private function forecast(OppmData $data): array
     {
         $items = $data->measures();
-        $completed = collect($data->initiatives->all())->filter(fn (InitiativeData $task): bool => array_diff(range($task->start_month, $task->end_month), $task->completed_months) === []
-            && array_diff($task->key_results, $task->completed_key_results) === []
-        )->count();
+        $counts = array_count_values(array_map(fn (InitiativeData $task): string => $task->status(), $data->initiatives->all()));
         $brief = (new RiskCommentary)->brief($data);
         $values = [
-            '{complete}' => (string) $completed,
+            '{complete}' => (string) ($counts['complete'] ?? 0),
+            '{in_progress}' => (string) ($counts['in_progress'] ?? 0),
+            '{on_hold}' => (string) ($counts['on_hold'] ?? 0),
             '{total}' => (string) $data->initiatives->count(),
             '{status}' => $brief['status'],
             '{exposure}' => $brief['exposure'],
@@ -238,6 +330,11 @@ class WorkPlanContent
 
     private function dashboard(OppmData $data): void
     {
+        if (($data->presentation['dashboard'] ?? null) === 'task_status') {
+            $this->taskStatus($data);
+
+            return;
+        }
         $headerY = $this->dashboardTop + 9.5;
         $rows = $data->measures();
         if (! $rows) {
@@ -293,5 +390,38 @@ class WorkPlanContent
             $y += $pitch;
         }
         $pdf->StopTransform();
+    }
+
+    private function taskStatus(OppmData $data): void
+    {
+        $groups = [];
+        foreach ($data->initiatives as $index => $task) {
+            $groups[$task->status()][] = $index + 1;
+        }
+        $total = $data->initiatives->count();
+        $y = $this->dashboardTop + 10;
+        foreach ([355 => $data->presentation['dashboard_title'] ?? 'Task status', 430 => 'Share of all tasks', 568 => 'Count', 607 => 'Share', 646 => 'Task numbers'] as $x => $heading) {
+            $this->label($x, $y, $heading, 65, 7.5, 'B');
+        }
+        $rows = self::STATUS;
+        $rows['on_hold'][0] = $data->presentation['hold_label'] ?? $rows['on_hold'][0];
+        if (! isset($groups['not_started'])) {
+            unset($rows['not_started']);
+        }
+        $this->pdf->SetLineWidth(0.35);
+        foreach ($rows as $key => [$label, $color]) {
+            $numbers = $groups[$key] ?? [];
+            $count = count($numbers);
+            $fraction = $count / $total;
+            $y += 51 / count($rows);
+            $this->label(355, $y, $label, 70);
+            $this->pdf->Rect(430, $y - 7, 128, 8, 'DF', [], [245, 245, 245]);
+            if ($count > 0) {
+                $this->pdf->Rect(430, $y - 7, 128 * $fraction, 8, 'DF', [], $color);
+            }
+            $this->label(568, $y, "{$count} of {$total}", 35, 7.5, 'B');
+            $this->label(607, $y, number_format(100 * $fraction, 1).'%', 35);
+            $this->label(646, $y, implode(', ', $numbers), 66);
+        }
     }
 }

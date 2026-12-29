@@ -14,6 +14,8 @@ class RiskData extends Data
         public string $id,
         public string $title,
         public ?string $owner = null,
+        public ?string $dependency = null,
+        public ?string $dependency_role = null,
         public ?string $target_or_threshold = null,
         public array $objective_impact = [],
         public array $raci = [],

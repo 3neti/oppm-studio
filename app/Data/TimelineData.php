@@ -18,6 +18,15 @@ class TimelineData extends Data
         public string $unit = 'month',
     ) {}
 
+    public function periodLabel(int $period): string
+    {
+        if ($this->unit === 'month') {
+            return 'Month '.$period;
+        }
+
+        return $this->start_date === null ? 'Day '.$period : $this->dateFor($period)->format('j M');
+    }
+
     public function dateFor(int $period, bool $end = false): CarbonImmutable
     {
         $start = CarbonImmutable::parse($this->start_date);
