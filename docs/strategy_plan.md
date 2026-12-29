@@ -1,5 +1,7 @@
 # OPPM Studio Strategy and Implementation Plan
 
+> This document records the initial renderer milestone. See [Interactive OPPM product direction](interactive_oppm.md) for the next phase.
+
 ## 1. Product Direction
 
 The application shall be named:

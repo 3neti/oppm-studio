@@ -75,6 +75,7 @@ class OppmYamlLoader
             'initiatives.*.start_month' => 'required|integer|min:1',
             'initiatives.*.end_month' => 'required|integer|gte:initiatives.*.start_month|lte:timeline.horizon_months',
             'risks' => 'list|max:6',
+            'risks.*.status' => 'in:resolved,pending,immediate',
             'risks.*.dependency' => 'required_with:risks.*.dependency_role|string|max:16',
             'risks.*.dependency_role' => 'required_with:risks.*.dependency|in:blocker,watch',
             'risks.*.id' => 'required|distinct',

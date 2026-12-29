@@ -73,8 +73,12 @@ class WorkPlanContent
         $monthWidth = 270 / $data->timeline->horizon_months;
         $height = 214.5 / $data->initiatives->count();
         $colorTasks = $data->presentation['color_tasks'] ?? false;
-        $referenceX = $colorTasks ? 298 : 260;
-        if (collect($data->initiatives->all())->contains(fn (InitiativeData $task): bool => $task->tor_references !== [])) {
+        $hasReferences = collect($data->initiatives->all())->contains(fn (InitiativeData $task): bool => $task->tor_references !== []);
+        $badgeX = $hasReferences ? 239 : 248;
+        $badgeWidth = $hasReferences ? 37 : 46;
+        $badgeHeight = min(11.2, $height - 0.75);
+        $referenceX = $colorTasks ? $badgeX + $badgeWidth + 4 : 260;
+        if ($hasReferences) {
             $this->label($referenceX, 93.75, 'TOR references', 347 - $referenceX, 7.5, 'B');
         }
         $referenceSize = min(5.75, $height / 2 - 0.2);
@@ -86,11 +90,11 @@ class WorkPlanContent
             if ($colorTasks) {
                 [$status, $color] = self::STATUS[$task->status()];
                 $pdf->StartTransform();
-                $this->label(110, $y + 2.7, $task->title, 134);
+                $this->label(110, $y + 2.7, $task->title, $badgeX - 114);
                 $tint = array_map(fn (int $channel): int => (int) round(255 - (255 - $channel) * 0.18), $color);
-                $pdf->Rect(248, $y - 5.6, 46, 11.2, 'F', [], $tint);
-                $pdf->Rect(248, $y - 5.6, 2.25, 11.2, 'F', [], $color);
-                $this->label(250.25, $y + 2.3, $status, 43.75, 6.75, 'B', 35, true);
+                $pdf->Rect($badgeX, $y - $badgeHeight / 2, $badgeWidth, $badgeHeight, 'F', [], $tint);
+                $pdf->Rect($badgeX, $y - $badgeHeight / 2, 2.25, $badgeHeight, 'F', [], $color);
+                $this->label($badgeX + 2.25, $y + 2.3, $status, $badgeWidth - 2.25, $hasReferences ? 6 : 6.75, 'B', 35, true);
                 $pdf->SetDrawColor(...$color);
                 $pdf->SetFillColor(...$color);
                 $pdf->SetLineWidth(0.85);
@@ -135,7 +139,7 @@ class WorkPlanContent
             }
         }
         if ($hasProgress) {
-            $this->label(198, 93.75, 'Filled = completed     Open = remaining', 148, 7, 'I', 85);
+            $this->label($hasReferences ? 138 : 198, 93.75, 'Filled = completed     Open = remaining', $hasReferences ? 118 : 148, 7, 'I', 85);
         }
         $this->label(109.5, 319.5, 'Risks, Qualitatives and Other Metrics', 230, 7.5, 'B');
         if (collect($data->risks())->contains(fn (array $risk): bool => ! empty($risk['objective_impact']))) {
@@ -158,15 +162,25 @@ class WorkPlanContent
         }
         foreach ($data->risks as $i => $risk) {
             $y = 330 + 9.75 * $i;
-            $highlight = $risk->dependency_role !== null;
+            [$caption, $palette] = match ($risk->status) {
+                'resolved' => ['Resolved', 'complete'],
+                'pending' => ['Pending', 'in_progress'],
+                'immediate' => ['Immediate attention', 'on_hold'],
+                default => match ($risk->dependency_role) {
+                    'blocker' => [$risk->dependency.' blocker', 'on_hold'],
+                    'watch' => [$risk->dependency.' watch', 'in_progress'],
+                    default => [null, null],
+                },
+            };
+            $highlight = $palette !== null;
+            $urgent = $palette === 'on_hold';
             if ($highlight) {
-                $blocked = $risk->dependency_role === 'blocker';
-                $color = self::STATUS[$blocked ? 'on_hold' : 'in_progress'][1];
+                $color = self::STATUS[$palette][1];
                 $tint = array_map(fn (int $channel): int => (int) round(255 - (255 - $channel) * 0.18), $color);
                 $pdf->StartTransform();
                 $pdf->Rect(108, $y - 7.5, 241.5, 9, 'F', [], $tint);
                 $pdf->Rect(265, $y - 7.5, 2.25, 9, 'F', [], $color);
-                $this->label(271, $y, $risk->dependency.($blocked ? ' blocker' : ' watch'), 76, 7, 'B');
+                $this->label(271, $y, $caption, 76, 7, 'B');
                 $pdf->SetDrawColor(...$color);
                 $pdf->SetFillColor(...$color);
                 $pdf->SetLineWidth(0.85);
@@ -185,7 +199,7 @@ class WorkPlanContent
                 $pdf->StopTransform();
             }
             $this->label(94, $y, $risk->id, 13, center: true);
-            $this->label(110, $y, $risk->title, $highlight ? 152 : 236, 7.5, $risk->dependency_role === 'blocker' ? 'B' : '');
+            $this->label(110, $y, $risk->title, $highlight ? 152 : 236, 7.5, $urgent ? 'B' : '');
             $this->label(354, $y, $risk->target_or_threshold ?? '', 262, 7.5, 'I', 95);
             foreach ($roles as $j => $role) {
                 if ($risk->raci !== []) {
@@ -194,7 +208,7 @@ class WorkPlanContent
                     if ($highlight && in_array($assignment, ['R', 'A', 'A/R'], true)) {
                         $pdf->StartTransform();
                         $pdf->Rect($x + 0.5, $y - 7.5, $roleWidth - 1, 9, 'F', [], $color);
-                        $this->label($x, $y, $assignment, $roleWidth, 7.5, 'B', $blocked ? 255 : 0, center: true);
+                        $this->label($x, $y, $assignment, $roleWidth, 7.5, 'B', $urgent ? 255 : 0, center: true);
                         $pdf->StopTransform();
                     } else {
                         $this->label($x, $y, $assignment, $roleWidth, center: true);

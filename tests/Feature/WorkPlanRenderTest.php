@@ -30,6 +30,8 @@ it('renders either project through the same command in the requested size', func
         sprintf("1.500000 w\n\n221.625000 %.6f m\n715.500000 %.6f l", $height - 460.125, $height - 460.125),
     );
 })->with([
+    ['fastrac_task_7_partial_progress', 'A4', '841.8', 'Day 3 simulation'],
+    ['fastrac_task_7_partial_progress', 'A3', '1190.55', '3 of 22 tasks complete'],
     ['fastrac_task_7', 'A4', '841.8', 'Lester Hurtado'],
     ['fastrac_task_7', 'A3', '1190.55', 'Day 21'],
     ['fastrac_oppm', 'A4', '841.8', 'Deliver bid by 9:00 AM'],
@@ -227,4 +229,61 @@ it('prints task references in place of ranges while retaining the daily timeline
     foreach ($plan->initiatives as $task) {
         expect($task->tor_references)->not->toBeEmpty();
     }
+});
+
+it('counts one startup receipt against both Task 7 targets and limits progress to day three', function (): void {
+    $loader = app(OppmYamlLoader::class);
+    $sample = $loader->load(resource_path('oppm/fastrac_task_7_partial_progress.yaml'));
+    $baseline = $loader->load(resource_path('oppm/fastrac_task_7.yaml'));
+    expect(array_column($sample->dashboard(), 'current'))->toBe(['$50,000', '$50,000', '0', '0'])
+        ->and(array_column($sample->dashboard(), 'target'))->toBe(array_column($baseline->dashboard(), 'target'));
+    $statuses = [];
+    foreach ($sample->initiatives as $task) {
+        expect($task->completed_months)->toBe($task->start_month > 3 ? [] : range($task->start_month, min(3, $task->end_month)));
+        $statuses[] = $task->status();
+    }
+    expect(array_count_values($statuses))->toBe(['complete' => 3, 'in_progress' => 9, 'not_started' => 10]);
+});
+
+it('fits Task 7 status colors and references inside the 22-row grid', function (): void {
+    $sample = app(OppmYamlLoader::class)->load(resource_path('oppm/fastrac_task_7_partial_progress.yaml'));
+    $pdf = app(WorkPlanRenderer::class)->render($sample);
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $grid = explode('Risks, Qualitatives', str_replace("\0", '', $page), 2)[0];
+    preg_match_all('/^([0-9. ]+) RG$/m', $grid, $colors);
+    expect(array_count_values($colors[1]))->toBe([
+        '0.121569 0.627451 0.211765' => 3,
+        '0.909804 0.654902 0.156863' => 9,
+        '0.549020 0.580392 0.607843' => 10,
+    ])->and(substr_count($grid, '37.000000 -9.000000 re f'))->toBe(22)
+        ->and($grid)->toContain('TOR references', 'Completed', 'In progress', 'Not started', '2.1.4.1');
+});
+
+it('colors the Day 3 risk matrix by status without changing the baseline', function (): void {
+    $loader = app(OppmYamlLoader::class);
+    $sample = $loader->load(resource_path('oppm/fastrac_task_7_partial_progress.yaml'));
+    $baseline = $loader->load(resource_path('oppm/fastrac_task_7.yaml'));
+    expect(array_column($baseline->risks(), 'status'))->toBe(array_fill(0, 6, null));
+    $pdf = app(WorkPlanRenderer::class)->render($sample);
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $section = explode('Risks, Qualitatives', str_replace("\0", '', $page), 2)[1];
+    preg_match_all('/^([0-9. ]+) RG$/m', $section, $colors);
+    $green = '0.121569 0.627451 0.211765';
+    $amber = '0.909804 0.654902 0.156863';
+    $red = '0.717647 0.258824 0.180392';
+    expect($colors[1])->toBe([$green, $amber, $red, $amber, $amber, $red])
+        ->and(substr_count($section, 'Resolved'))->toBe(1)
+        ->and(substr_count($section, 'Pending'))->toBe(3)
+        ->and(substr_count($section, 'Immediate attention'))->toBe(2)
+        ->and(substr_count($section, '14.625000 -9.000000 re f'))->toBe(14);
+});
+
+it('flags both urgent Day 3 risks with owners and internal action dates in the summary', function (): void {
+    $sample = app(OppmYamlLoader::class)->load(resource_path('oppm/fastrac_task_7_partial_progress.yaml'));
+    $pdf = app(WorkPlanRenderer::class)->render($sample);
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    preg_match_all('/^([0-9. ]+) rg\n94\.000000 [0-9.]+ 57\.000000 -9\.000000 re f/m', $page, $cells);
+    $red = '0.717647 0.258824 0.180392';
+    expect($cells[1])->toBe(['0.121569 0.627451 0.211765', '0.909804 0.654902 0.156863', $red, $red])
+        ->and(str_replace("\0", '', $page))->toContain('Risk F', 'By Day 3, Engineering and QA', 'Lester Hurtado decides', 'Risk C', 'By Day 4, QA', 'Lester Hurtado asks COMELEC');
 });

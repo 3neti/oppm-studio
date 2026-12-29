@@ -22,5 +22,6 @@ class RiskData extends Data
         public ?string $review_topic = null,
         public ?int $review_initiative_id = null,
         public string $review_timing = 'end',
+        public ?string $status = null,
     ) {}
 }

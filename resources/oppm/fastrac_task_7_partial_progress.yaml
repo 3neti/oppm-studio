@@ -1,0 +1,264 @@
+# Illustrative Day 3 only. The same first receipt appears against two funding targets.
+# Proposed replacement for parent Task 7. Reconcile the 21 days with the bid calendar before committing.
+# 121126_SBAC092026_FASTRAC_BidDocs.pdf §27.1 and Annex TOR B-1/2/3. Confirm current tests.
+# ACM is a new build. Existing code is reference only. SE reviews and releases all AI-assisted code.
+# Keep dev machines separate from offered equipment. Initial USD 50k is included in USD 200k.
+# PL = Lester Hurtado. Parent bid lead = Mike Mauleon. Risk assignments below are proposed.
+oppm:
+  page: {size: A4, orientation: landscape}
+  header:
+    project: "FASTrAC | Task 7 | Day 3 simulation"
+    project_leader: Lester Hurtado
+    date: "Day 3 of 21"
+    wig:
+      text: "Demonstrate EMS, a new DRE ACM and CCS using synthetic data. Simulate 124,000 ACMs to 1,640 CCS nodes to 4 servers."
+  timeline:
+    unit: day
+    relative: true
+    periods: 21
+    stage_bands:
+      - {label: "DATA/AI", start: 3, end: 3}
+      - {label: "FREEZE", start: 6, end: 6}
+      - {label: "PILOT", start: 10, end: 10}
+      - {label: "RETURN", start: 16, end: 16}
+      - {label: "SCALE", start: 20, end: 20}
+      - {label: "PROOF", start: 21, end: 21}
+  key_results:
+    - {id: G1, short_label: Common, target: "Requirements, architecture and lab"}
+    - {id: G2, short_label: EMS demo, target: Annex B-1}
+    - {id: G3, short_label: ACM DRE demo, target: Annex B-2}
+    - {id: G4, short_label: CCS demo, target: Annex B-3}
+    - {id: G5, short_label: Integrated proof, target: System evidence}
+    - {id: G6, short_label: Funding, target: Resource mobilization}
+  stakeholders:
+    - {code: INV, name: Investors}
+    - {code: PL, name: Project lead}
+    - {code: SE, name: Software lead}
+    - {code: DO, name: DevOps}
+    - {code: CE, name: Hardware}
+    - {code: QD, name: QA and docs}
+  initiatives:
+    - title: "Start work on receipt of $50,000"
+      tor_references: ["Funding trigger"]
+      start: 1
+      end: 1
+      key_results: [G6]
+      completed_periods: [1]
+      completed_key_results: [G6]
+      raci: {INV: A/R, PL: R, SE: I, DO: I, CE: I, QD: I}
+    - title: "Track cash and request funds as needed"
+      tor_references: ["Cash management"]
+      start: 1
+      end: 21
+      key_results: [G6]
+      completed_periods: [1, 2, 3]
+      completed_key_results: []
+      raci: {INV: C, PL: A/R, SE: I, DO: C, CE: C, QD: I}
+    - title: "Engage developers, DevOps, QA and docs"
+      tor_references: ["Staffing"]
+      start: 1
+      end: 4
+      key_results: [G1, G6]
+      completed_periods: [1, 2, 3]
+      completed_key_results: []
+      raci: {INV: I, PL: A/R, SE: C, DO: C, CE: C, QD: C}
+    - title: "Get supplier quotes and delivery dates"
+      tor_references: ["Procurement"]
+      start: 1
+      end: 6
+      key_results: [G1, G6]
+      completed_periods: [1, 2, 3]
+      completed_key_results: []
+      raci: {INV: I, PL: A, SE: C, DO: C, CE: R, QD: I}
+    # Map COMELEC requirements to evidence and unresolved DRE interpretations | Start immediately
+    - title: "Map TOR tests, evidence and DRE questions"
+      tor_references: ["§27.1(B)(1), (3), (4)", "Annex B-1, B-2, B-3"]
+      start: 1
+      end: 3
+      key_results: [G1, G2, G3, G4, G5]
+      completed_periods: [1, 2, 3]
+      completed_key_results: [G1, G2, G3, G4, G5]
+      raci: {INV: I, PL: A, SE: C, DO: I, CE: C, QD: R}
+    # Specify target ACM hardware and interfaces | Dermalog option or fallback mini-PC/AP/printer
+    - title: "Specify ACM hardware and interfaces"
+      tor_references: ["§27.1(B)(5)", "B-2 items 23–29"]
+      start: 1
+      end: 4
+      key_results: [G1, G3]
+      completed_periods: [1, 2, 3]
+      completed_key_results: []
+      raci: {INV: I, PL: C, SE: C, DO: C, CE: A/R, QD: I}
+    # Define four-server topology and scale model | Establish roles and routing
+    - title: "Design four-server routing and scale model"
+      tor_references: ["§27.1(B)(3)(b), (4)", "B-3 §§2.1–2.2"]
+      start: 1
+      end: 4
+      key_results: [G1, G2, G4, G5]
+      completed_periods: [1, 2, 3]
+      completed_key_results: []
+      raci: {INV: I, PL: A, SE: C, DO: R, CE: C, QD: C}
+    # Freeze EMS, ACM, and CCS data/interface contracts | Uses Tasks 6–7
+    - title: "Freeze EMS, ACM and CCS interfaces"
+      tor_references: ["B-1 §§3–5", "B-3 §§1.3–1.4, 2.1.1–2.1.4"]
+      start: 2
+      end: 6
+      key_results: [G1, G2, G3, G4, G5]
+      completed_periods: [2, 3]
+      completed_key_results: []
+      raci: {INV: I, PL: C, SE: A/R, DO: C, CE: C, QD: C}
+    # Define security, privacy, device identity, and signing | Uses Task 8 draft
+    - title: "Define privacy, device identity and signing"
+      tor_references: ["B-1 §§4.2, 7–7.1.1.6", "B-3 §§1.3, 2.1.4"]
+      start: 3
+      end: 7
+      key_results: [G1, G2, G3, G4, G5]
+      completed_periods: [3]
+      completed_key_results: []
+      raci: {INV: I, PL: C, SE: R, DO: A, CE: C, QD: C}
+    # Set AI-agent development controls, repositories, CI, and review rules | Before parallel coding
+    - title: "Set up AI platforms, cloud, CI and reviews"
+      tor_references: ["Internal control", "No numbered clause"]
+      start: 1
+      end: 3
+      key_results: [G1, G2, G3, G4, G6]
+      completed_periods: [1, 2, 3]
+      completed_key_results: [G1, G2, G3, G4, G6]
+      raci: {INV: I, PL: C, SE: A/R, DO: C, CE: I, QD: C}
+    # Provision developer workstations and CCS lab | Delivery and setup dependent
+    - title: "Set up four dev workstations and CCS lab"
+      tor_references: ["§27.1(B)(1), (5)"]
+      start: 2
+      end: 8
+      key_results: [G1, G2, G3, G4, G6]
+      completed_periods: [2, 3]
+      completed_key_results: []
+      raci: {INV: I, PL: C, SE: C, DO: A/R, CE: C, QD: I}
+    # Build and qualify one ACM hardware pilot | Tasks 6, 8, 11; pilot gate
+    - title: "Build and qualify one ACM pilot kit"
+      tor_references: ["§27.1(B)(5)", "B-2 items 23–29"]
+      start: 5
+      end: 10
+      key_results: [G3, G5, G6]
+      raci: {INV: I, PL: C, SE: R, DO: R, CE: A, QD: C}
+    # Load and validate synthetic election data | Can start while contracts settle
+    - title: "Load and validate synthetic election data"
+      tor_references: ["B-1 §§2, 8, 8.1–8.6"]
+      start: 2
+      end: 6
+      key_results: [G2]
+      completed_periods: [2, 3]
+      completed_key_results: []
+      raci: {INV: I, PL: C, SE: A/R, DO: I, CE: I, QD: R}
+    # Build EMS election and ballot configuration | Tasks 8, 13
+    - title: "Build EMS election and ballot configuration"
+      tor_references: ["B-1 §§1–6, 8"]
+      start: 5
+      end: 10
+      key_results: [G2]
+      raci: {INV: I, PL: C, SE: A/R, DO: C, CE: I, QD: R}
+    # Build EMS release and provisioning workflow | Tasks 8, 14
+    - title: "Build EMS release and provisioning workflow"
+      tor_references: ["B-1 §§3–6.2.2", "B-3 §§1.3–1.4"]
+      start: 8
+      end: 12
+      key_results: [G2, G5]
+      raci: {INV: I, PL: C, SE: A/R, DO: R, CE: I, QD: C}
+    # Build ACM appliance software | Start against contract; integrate with pilot
+    - title: "Build ACM appliance software from scratch"
+      tor_references: ["§27.1(B)(3)–(5)", "B-2 items 1–29"]
+      start: 7
+      end: 14
+      key_results: [G3]
+      raci: {INV: I, PL: C, SE: A, DO: R, CE: R, QD: C}
+    # Build voter DRE application | Tasks 8, 13
+    - title: "Build the DRE voter application"
+      tor_references: ["§27.1(B)(2), (3)(c), (4)", "B-2 items 19–22"]
+      start: 6
+      end: 14
+      key_results: [G3]
+      raci: {INV: I, PL: C, SE: A/R, DO: C, CE: C, QD: R}
+    # Implement accepted records, VVPAT/Truth QR, tally, and return generation | Tasks 12, 15–17
+    - title: "Record votes, VVPAT/Truth QR, tally and returns"
+      tor_references: ["B-2 items 2, 6, 16–24", "B-3 §§2.1.2–2.1.3"]
+      start: 11
+      end: 16
+      key_results: [G3, G5]
+      raci: {INV: I, PL: C, SE: A/R, DO: C, CE: R, QD: R}
+    # Build CCS intake and station workflows | Task 8
+    - title: "Build CCS intake and station workflows"
+      tor_references: ["B-3 §§1.3–1.4, 2.1.1, 2.1.4.1"]
+      start: 7
+      end: 13
+      key_results: [G4]
+      raci: {INV: I, PL: C, SE: A/R, DO: R, CE: I, QD: R}
+    # Build four-server aggregation and canvassing | Tasks 7, 19
+    - title: "Aggregate and canvass across four servers"
+      tor_references: ["B-3 §§2.1.2–2.1.5, 2.2.1"]
+      start: 12
+      end: 17
+      key_results: [G4, G5]
+      raci: {INV: I, PL: C, SE: A/R, DO: R, CE: C, QD: R}
+    # Build and run staged scale/resilience simulation | Build from Task 8; full runs after Tasks 15, 18–20
+    - title: "Simulate scale, outages and recovery in stages"
+      tor_references: ["§27.1(B)(3)(b), (4), (5)", "B-3 §§2.1.1–2.1.4.1"]
+      start: 5
+      end: 20
+      key_results: [G2, G3, G4, G5, G6]
+      raci: {INV: I, PL: C, SE: R, DO: A/R, CE: C, QD: R}
+    # Scale to ten kits, rehearse twice, freeze versions, and deliver evidence | Pilot pass and hardware availability
+    - title: "Harden 10 kits, rehearse twice and hand off"
+      tor_references: ["§27.1(B)(1), (3)–(6)"]
+      start: 16
+      end: 21
+      key_results: [G2, G3, G4, G5, G6]
+      raci: {INV: I, PL: A, SE: R, DO: R, CE: R, QD: R}
+  risks:
+    - id: A
+      status: resolved
+      title: Startup funding received on Day 1
+      target_or_threshold: "Startup risk closed. Count the $50,000 once against the $200,000 budget."
+      objective_impact: {G1: direct, G2: indirect, G3: indirect, G4: indirect, G5: indirect, G6: direct}
+      raci: {INV: A/R, PL: R, SE: I, DO: I, CE: I, QD: I}
+    - id: B
+      status: pending
+      title: Risk of a cash shortfall
+      target_or_threshold: "Prioritize one working kit. Defer additional orders if funds run short."
+      objective_impact: {G1: direct, G3: direct, G4: direct, G5: direct, G6: direct}
+      raci: {INV: C, PL: A/R, SE: C, DO: C, CE: C, QD: I}
+    - id: C
+      status: immediate
+      title: DRE and OMR applicability unresolved
+      target_or_threshold: "Ask COMELEC about scanner tests, 1,000 marked ballots and 10 boxes."
+      objective_impact: {G1: direct, G2: indirect, G3: direct, G4: indirect, G5: direct}
+      raci: {INV: I, PL: A, SE: C, DO: I, CE: C, QD: R}
+    - id: D
+      status: pending
+      title: Hardware suitability and delivery
+      target_or_threshold: "Check the ACM setup by Day 4. Confirm supplier delivery dates by Day 6."
+      objective_impact: {G1: direct, G3: direct, G5: direct, G6: direct}
+      raci: {INV: I, PL: C, SE: C, DO: R, CE: A/R, QD: C}
+    - id: E
+      status: pending
+      title: Engineering and device readiness
+      target_or_threshold: "SE reviews AI code. Provision, test and harden each ACM and CCS device."
+      objective_impact: {G1: direct, G2: direct, G3: direct, G4: direct, G5: direct}
+      raci: {INV: I, PL: C, SE: A, DO: R, CE: R, QD: R}
+    - id: F
+      status: immediate
+      title: Schedule exceeds parent plan by 5 days
+      target_or_threshold: "Review the five-day gap with Mike now. Prioritize bid-envelope items."
+      objective_impact: {G1: direct, G2: indirect, G3: indirect, G4: indirect, G5: direct}
+      raci: {INV: I, PL: A, SE: R, DO: C, CE: C, QD: R}
+  dashboard:
+    - {label: Startup cash, current: "$50,000", target: "$50,000"}
+    - {label: Total received, current: "$50,000", target: "$200,000"}
+    - {label: Qualified kits, current: "0", target: "10"}
+    - {label: Demo packages, current: "0", target: "3"}
+  presentation:
+    color_tasks: true
+    summary_status: {Startup: complete, Progress: in_progress, "Risk F": on_hold, "Risk C": on_hold}
+  summary:
+    Startup: "Day 1 funding of $50,000 covers startup and 25% of the $200,000 budget. Request the remaining $150,000 as needed."
+    Progress: "3 of 22 tasks complete, 9 in progress, 10 pending. Target one qualified kit by Day 10 and two rehearsals by Day 21."
+    Risk F: "By Day 3, Engineering and QA review the five-day schedule gap with Mike Mauleon. Lester Hurtado decides which bid items take priority."
+    Risk C: "By Day 4, QA drafts the DRE questions. Lester Hurtado asks COMELEC which scanner, test ballot and ballot box rules apply."
