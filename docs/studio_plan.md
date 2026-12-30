@@ -24,7 +24,7 @@ Closure checks passed in both views with the Day 3 simulation. The regression su
 - First delivery. Generate linked risk commentary from the action, status, Responsible and Accountable roles and an explicit timeline deadline. Verify reassignment, deadline changes, resolution and undo in Paper, Focus and the PDF. Preserve authored notes.
 - Plan Health flags stale risk ownership, deadlines, status, funding and progress claims. Authors review suggested corrections. Verified in Paper and Focus with 99 regression tests passing.
 
-## 5. Portability and persistence — in progress
+## 5. Portability and persistence — closed
 
 ### Delivered and verified
 
@@ -34,10 +34,19 @@ Closure checks passed in both views with the Day 3 simulation. The regression su
 - **PDF.** Export PDF previews and downloads one landscape A4 or A3 page in full color or monochrome. The dialog discloses server rendering and suggests an editable project filename. Paper and Focus produced identical rasterized output for each tested variant.
 - **Baseline comparison.** Compare the Day 3 sample or the original imported plan with the session. Changes only filters the progress, funding, dashboard and risk indicators. Saving and restoring a local copy leaves the reference intact.
 
-### Remaining acceptance checks
+### Final acceptance rehearsal
 
-1. **Close the loop.** Apply the Task 7 simulation, save a local copy, export YAML, reset and reimport. Verify the same visible content in both PDF sizes and both browser views. Repeat on the fictional starter to catch Task 7 assumptions. Check that hidden entries stay out of the printed page.
-2. **Check recovery before replacement.** Make the distinction between an independent starter, a signed backup and a browser copy clear. Confirm what will change before replacing a session and verify that malformed input leaves it intact. Decide whether progress totals meet the baseline comparison goal before closing the milestone.
+Passed in four isolated Chrome sessions. Each project ran in Paper with a file import and Focus with a pasted import. The review and update replies were simulated. No external AI provider was used.
+
+| Scenario | Confirmed changes | Completed tasks | Immediate risks |
+| --- | --- | --- | --- |
+| Task 7, Day 3 | Add $25,000 to total receipts, complete Task 12 early, resolve Risk C | 3 → 4 of 22 | 2 → 1 |
+| Community Library, Day 4 | Catalogue 400 books in total, complete Task 3 early, resolve Risk A | 2 → 3 of 7 | 1 → 0 |
+
+- Review left the sheet unchanged. Approved updates survived undo and redo, local save, reset, recovery and signed YAML reimport. Cancelled replacement and malformed input preserved the session.
+- Re-exported YAML matched byte for byte. All 821 Task 7 and 261 library SVG elements matched across views and after recovery. The comparison of progress, funding, dashboard and risk indicators meets the baseline goal. Detailed revision history remains future work.
+- All 32 PDF exports were one landscape page. For each project, size and color setting, pages rendered identically at 1,800 pixels across both views before and after import. Separate Task 7 checks hid the startup metric and Risk C forecast. The startup amount still appeared in the linked funding narrative. Hiding a row is not redaction.
+- Corrected duplicate punctuation in the library progress forecast and repeated the rehearsal. The Studio and rendering suites passed 109 PHP tests with 3,627 assertions. Three JavaScript review tests passed.
 
 ## 6. Polish and acceptance
 

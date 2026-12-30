@@ -1120,7 +1120,10 @@ it('imports an unsigned independent plan and retains edits through export and re
     $url = route('studio.importYaml');
     $this->post($url, compact('yaml'))->assertSessionHasNoErrors();
     $page = $this->get(route('studio'))->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->where('independent', true)->where('starterYaml', $yaml)->where('project', 'Community Library Launch')->where('tasks', 7)->where('days', 12)
+        ->where('independent', true)->where('starterYaml', $yaml)->where('project', 'Community Library Launch')
+        ->where('summary.0.note', 'Finish cataloguing before the Day 8 review.')
+        ->where('summary.0.automatic', '2 of 7 tasks complete, 2 in progress, 3 pending.')
+        ->where('tasks', 7)->where('days', 12)
         ->where('rows.0.completed_key_results', ['G3'])->where('rows.2.completed_key_results', [])
         ->has('roles', 3)->has('groups', 3)->has('risks', 2)->has('dashboard', 3)->has('summary', 2));
     $measures = $page->inertiaProps('measures');

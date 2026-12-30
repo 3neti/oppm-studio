@@ -117,7 +117,7 @@ class StudioController extends Controller
             $this->applyDashboard($plan, $draft['dashboard']);
         }
         if (isset($draft['notes']['Progress'])) {
-            $plan->summary['Progress'] = explode('. ', $plan->summary['Progress'], 2)[0].'. '.$draft['notes']['Progress'];
+            $plan->summary['Progress'] = rtrim(explode('. ', $plan->summary['Progress'], 2)[0], '.').'. '.$draft['notes']['Progress'];
         }
         if (($draft['notes']['Startup'] ?? '') !== '') {
             $plan->summary['Startup'] .= ' '.$draft['notes']['Startup'];
