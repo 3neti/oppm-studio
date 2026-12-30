@@ -155,6 +155,8 @@ class StudioController extends Controller
             'elements' => $this->renderer->canvas($plan)->elements,
             'rows' => $plan->initiatives(),
             'dashboard' => $this->dashboardRows($plan),
+            'metricCapacity' => OppmYamlLoader::MAX_METRICS,
+            'measures' => $this->editorMeasures($plan),
             'summary' => $this->summaryRows($plan),
             'risks' => array_map(fn (array $risk): array => $risk + [
                 'summary' => $plan->summary['Risk '.$risk['id']] ?? null,
@@ -632,17 +634,23 @@ class StudioController extends Controller
     private function applyDashboard(OppmData $plan, array $measures): void
     {
         $original = array_slice($plan->dashboard(), 0, 2);
+        $items = [];
         foreach ($measures as $i => $values) {
-            $item = $plan->dashboard[$i];
-            $prefix = str_starts_with($item->target, '$') ? '$' : '';
-            $item->current = $prefix.number_format($values['current']);
-            $item->target = $prefix.number_format($values['target']);
+            $prefix = ($values['currency'] ?? str_starts_with($plan->dashboard[$i]->target, '$')) ? '$' : '';
+            $items[] = new DashboardItemData(
+                $values['label'] ?? $plan->dashboard[$i]->label,
+                $prefix.number_format($values['target']),
+                $prefix.number_format($values['current']),
+            );
         }
-        if ($original === array_slice($plan->dashboard(), 0, 2)) {
+        $visible = array_filter($items, fn (int $i): bool => empty($measures[$i]['hidden']), ARRAY_FILTER_USE_KEY);
+        $order = array_flip(session(self::DRAFT.'.metricOrder', []));
+        $visible = collect($visible)->sortBy(fn (DashboardItemData $item): int => $order[$item->label] ?? PHP_INT_MAX);
+        $plan->dashboard = new DataCollection(DashboardItemData::class, $visible->values()->all());
+        [$startup, $funding] = $items;
+        if ($original === [$startup->toArray(), $funding->toArray()]) {
             return;
         }
-        $startup = $plan->dashboard[0];
-        $funding = $plan->dashboard[1];
         $received = $measures[1]['current'];
         $budget = $measures[1]['target'];
         $percent = round(100 * $received / $budget, 1);
@@ -661,15 +669,62 @@ class StudioController extends Controller
         ], $plan->dashboard());
     }
 
+    private function editorMeasures(OppmData $plan): array
+    {
+        $draft = session(self::DRAFT.'.dashboard');
+        if (isset($draft[0]['label'])) {
+            return $draft;
+        }
+
+        return array_map(fn (array $row): array => $row + ['hidden' => false], $this->dashboardRows($plan));
+    }
+
+    public function reorderMetric(StudioReorderRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $labels = array_column($plan->dashboard(), 'label');
+        $from = $request->integer('from');
+        $to = $request->integer('to');
+        if (max($from, $to) > count($labels)) {
+            throw ValidationException::withMessages(['to' => 'Choose a visible dashboard metric.']);
+        }
+        if ($from !== $to) {
+            $label = $labels[$from - 1];
+            $this->remember(self::UNDO, ['dashboard', 'metricOrder'], "Move {$label} to position {$to}");
+            session()->forget(self::REDO);
+            session()->put(self::DRAFT.'.dashboard', $this->editorMeasures($plan));
+            session()->put(self::DRAFT.'.metricOrder', $this->moveVisibleSlot($labels, $labels, $from, $to));
+        }
+
+        return to_route('studio');
+    }
+
     public function updateDashboard(StudioDashboardRequest $request): RedirectResponse
     {
-        $rows = $this->dashboardRows($this->sample());
-        $values = array_map(fn (array $row): array => [
-            'current' => (int) $row['current'],
-            'target' => (int) $row['target'],
-        ], $request->validated('measures'));
-        if ($values !== array_map(fn (array $row): array => ['current' => $row['current'], 'target' => $row['target']], $rows)) {
-            $this->remember(self::UNDO, 'dashboard', 'Edit dashboard');
+        $rows = $this->editorMeasures($this->sample());
+        $input = $request->validated('measures');
+        ksort($input);
+        $values = [];
+        foreach ($input as $i => $row) {
+            if (! isset($row['label'], $row['currency']) && (count($input) !== count($rows) || isset($row['label']) || isset($row['currency']))) {
+                throw ValidationException::withMessages(['measures' => 'Include a name and unit for each metric.']);
+            }
+            $label = $row['label'] ?? $rows[$i]['label'];
+            $currency = (bool) ($row['currency'] ?? $rows[$i]['currency']);
+            $hidden = (bool) ($row['hidden'] ?? $rows[$i]['hidden'] ?? false);
+            if (($i < 2 && ($label !== $rows[$i]['label'] || ! $currency)) || ($i >= 2 && $hidden)) {
+                throw ValidationException::withMessages(['measures' => 'Keep the two funding sources in USD. Only funding metrics can be hidden.']);
+            }
+            $values[] = ['label' => $label, 'current' => (int) $row['current'], 'target' => (int) $row['target'], 'currency' => $currency, 'hidden' => $hidden];
+        }
+        $count = count(array_filter($values, fn (array $row): bool => ! $row['hidden']));
+        if ($count < 1 || $count > OppmYamlLoader::MAX_METRICS || count(array_unique(array_map('mb_strtolower', array_column($values, 'label')))) !== count($values)) {
+            throw ValidationException::withMessages(['measures' => 'Use one to four visible metrics with unique names.']);
+        }
+        if ($values !== $rows) {
+            $this->remember(self::UNDO, ['dashboard', 'metricOrder'], 'Edit dashboard');
+            $order = session(self::DRAFT.'.metricOrder', []);
+            session()->put(self::DRAFT.'.metricOrder', array_values(array_intersect($order, array_column($values, 'label'))));
             session()->forget(self::REDO);
             session()->put(self::DRAFT.'.dashboard', $values);
         }

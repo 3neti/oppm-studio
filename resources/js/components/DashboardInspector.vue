@@ -1,20 +1,77 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
 import { X, Check, SlidersHorizontal } from '@lucide/vue';
-import { onMounted, onUnmounted, ref, computed, watch } from 'vue';
+import { onMounted, onUnmounted, ref, computed, watch, nextTick } from 'vue';
 
 import type { GridData } from '@/composables/useGridInspection';
 import { updateDashboard } from '@/routes/studio';
 
-const props = defineProps<Pick<GridData, 'dashboard'> & { index: number }>();
+const props = defineProps<{
+    measures: (GridData['dashboard'][number] & { hidden: boolean })[];
+    dashboard: GridData['dashboard'];
+    capacity: number;
+    selectedLabel?: string;
+}>();
 const emit = defineEmits<{ close: [] }>();
 const heading = ref<HTMLHeadingElement>();
 const form = useForm({
-    measures: props.dashboard.map(({ current, target }) => ({
-        current,
-        target,
-    })),
+    measures: props.measures.map((row) => ({ ...row })),
 });
+const orderedMeasures = computed(() => {
+    const order = new Map(
+        props.dashboard.map((item, index) => [item.label, index]),
+    );
+
+    return form.measures
+        .map((row, i) => ({
+            row,
+            i,
+            position: order.get(row.label) ?? order.size,
+        }))
+        .sort((a, b) => a.position - b.position);
+});
+const removing = ref<number>();
+const visible = computed(
+    () => form.measures.filter((row) => !row.hidden).length,
+);
+const added = ref<number[]>([]);
+const newLabel = ref<HTMLInputElement>();
+function captureLabel(el: unknown) {
+    if (el instanceof HTMLInputElement) {
+        newLabel.value = el;
+    }
+}
+function addMetric() {
+    if (visible.value >= props.capacity) {
+        return;
+    }
+
+    added.value.push(form.measures.length);
+    form.measures.push({
+        label: '',
+        currency: false,
+        current: 0,
+        target: 1,
+        hidden: false,
+    });
+    nextTick(() => newLabel.value?.focus());
+}
+function removeMetric(index: number) {
+    if (visible.value <= 1) {
+        return;
+    }
+
+    if (index < 2) {
+        form.measures[index].hidden = true;
+    } else {
+        form.measures.splice(index, 1);
+        added.value = added.value
+            .filter((i) => i !== index)
+            .map((i) => (i > index ? i - 1 : i));
+    }
+
+    removing.value = undefined;
+}
 const receipt = ref<number | ''>('');
 const funding = computed(() => form.measures[1]);
 const money = (amount: number) => '$' + amount.toLocaleString('en-US');
@@ -56,7 +113,13 @@ function close() {
     }
 }
 function save() {
-    if (!form.isDirty || form.processing || invalid.value || receipt.value) {
+    if (
+        removing.value !== undefined ||
+        !form.isDirty ||
+        form.processing ||
+        invalid.value ||
+        receipt.value
+    ) {
         return;
     }
 
@@ -165,24 +228,54 @@ defineExpose({ canClose, close });
                     </p>
                 </div>
                 <div class="flex gap-4 text-xs text-slate-600">
-                    <span>Measures</span
+                    <span class="font-semibold"
+                        >Metrics {{ visible }}/{{ capacity }}</span
+                    ><button
+                        type="button"
+                        class="font-semibold text-teal-800 disabled:text-slate-400"
+                        :disabled="
+                            visible >= capacity ||
+                            removing !== undefined ||
+                            form.processing
+                        "
+                        @click="addMetric"
+                    >
+                        + Add metric</button
                     ><span class="ml-auto"
                         ><i class="bg-green-400"></i> Current</span
                     ><span><i class="bg-green-700"></i> Target</span>
                 </div>
                 <div class="space-y-2">
                     <fieldset
-                        v-for="(row, i) in form.measures"
+                        v-for="{ row, i } in orderedMeasures"
                         :key="i"
                         class="rounded-lg border p-3"
                         :class="
-                            i === index
+                            row.label === selectedLabel
                                 ? 'border-teal-500 bg-teal-50/60'
                                 : 'border-slate-200'
                         "
                     >
+                        <div v-if="added.includes(i)" class="mb-2 flex gap-2">
+                            <input
+                                :ref="captureLabel"
+                                aria-label="Metric name"
+                                required
+                                maxlength="18"
+                                placeholder="Metric name"
+                                v-model="row.label"
+                            />
+                            <select
+                                aria-label="Metric unit"
+                                class="rounded-md border border-slate-300 px-2"
+                                v-model="row.currency"
+                            >
+                                <option :value="false">Count</option>
+                                <option :value="true">USD</option>
+                            </select>
+                        </div>
                         <div class="flex justify-between font-semibold">
-                            {{ dashboard[i].label
+                            {{ row.label || 'New metric'
                             }}<span class="text-teal-800">{{
                                 percent(row.current, row.target)
                             }}</span>
@@ -215,20 +308,78 @@ defineExpose({ canClose, close });
                             <label
                                 v-for="field in ['current', 'target'] as const"
                                 :key="field"
-                                class="flex items-center gap-1 text-xs text-slate-600 whitespace-nowrap capitalize"
+                                class="flex items-center gap-1 text-xs whitespace-nowrap text-slate-600 capitalize"
                                 >{{ field }}
-                                {{ dashboard[i].currency ? '$' : '' }}
+                                {{ row.currency ? '$' : '' }}
                                 <input
                                     type="number"
                                     required
-                                    :aria-label="
-                                        dashboard[i].label + ' ' + field
-                                    "
+                                    :aria-label="row.label + ' ' + field"
                                     :min="field === 'current' ? 0 : 1"
                                     max="999999999"
                                     step="1"
                                     v-model.number="row[field]"
                             /></label>
+                        </div>
+                        <div class="mt-2 text-xs">
+                            <div
+                                v-if="removing === i"
+                                class="space-y-2 rounded-md bg-red-50 p-2"
+                            >
+                                <p>
+                                    Remove {{ row.label || 'this metric' }} from
+                                    the dashboard?
+                                    {{
+                                        i < 2
+                                            ? 'Funding figures will remain available for the forecast.'
+                                            : 'Its values will be removed when you apply changes.'
+                                    }}
+                                </p>
+                                <div class="flex justify-between">
+                                    <button
+                                        type="button"
+                                        @click="removing = undefined"
+                                    >
+                                        Keep metric</button
+                                    ><button
+                                        type="button"
+                                        class="font-semibold text-red-800"
+                                        @click="removeMetric(i)"
+                                    >
+                                        Confirm removal
+                                    </button>
+                                </div>
+                            </div>
+                            <div
+                                v-else-if="row.hidden"
+                                class="flex justify-between text-slate-500"
+                            >
+                                Forecast only<button
+                                    type="button"
+                                    class="font-semibold text-teal-800"
+                                    :disabled="
+                                        visible >= capacity ||
+                                        removing !== undefined
+                                    "
+                                    @click="row.hidden = false"
+                                >
+                                    Restore metric
+                                </button>
+                            </div>
+                            <button
+                                v-else
+                                type="button"
+                                :aria-label="'Remove ' + row.label"
+                                class="font-medium text-red-700 disabled:opacity-40"
+                                :disabled="
+                                    visible <= 1 ||
+                                    removing !== undefined ||
+                                    form.processing
+                                "
+                                @click="removing = i"
+                            >
+                                Remove metric
+                            </button>
                         </div>
                     </fieldset>
                 </div>
@@ -261,6 +412,7 @@ defineExpose({ canClose, close });
                         type="submit"
                         :disabled="
                             form.processing ||
+                            removing !== undefined ||
                             !form.isDirty ||
                             invalid ||
                             !!receipt

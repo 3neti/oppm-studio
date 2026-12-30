@@ -263,7 +263,10 @@ export function useGridInspection(
         if (x >= 350.25 && x < 715.5 && y >= 460.125 && y < 529) {
             const index = Math.max(
                 0,
-                Math.floor((y - dashboardTop) / dashboardPitch),
+                Math.min(
+                    data.dashboard.length - 1,
+                    Math.floor((y - dashboardTop) / dashboardPitch),
+                ),
             );
 
             return {
@@ -428,6 +431,7 @@ export function useGridInspection(
         dashboardIndex,
         dashboardY,
         dashboardPitch,
+        dashboardTop,
         riskY,
         riskPitch,
         riskTop,

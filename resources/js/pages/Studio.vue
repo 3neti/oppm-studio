@@ -27,6 +27,7 @@ import type { GridData } from '@/composables/useGridInspection';
 import {
     reorderObjective,
     reorderRole,
+    reorderMetric,
     reorderPeriod,
     reorderRisk,
     reorderTask,
@@ -61,6 +62,8 @@ const props = defineProps<
         objectiveCapacity: number;
         roleCapacity: number;
         periodCapacity: number;
+        metricCapacity: number;
+        measures: (GridData['dashboard'][number] & { hidden: boolean })[];
         availableObjective: string | null;
         riskCapacity: number;
         availableRisk: { id: string; slot: number; forecast: boolean } | null;
@@ -208,6 +211,7 @@ const {
     dashboardIndex,
     dashboardY,
     dashboardPitch,
+    dashboardTop,
     riskY,
     riskPitch,
     riskTop,
@@ -248,6 +252,7 @@ watch(
         () => props.risks.length,
         () => props.groups.length,
         () => props.roles.length,
+        () => props.dashboard.length,
         () => props.days,
     ],
     () => {
@@ -415,6 +420,10 @@ const dropX = computed(() => {
 
 const handles = computed(() => [
     ...props.rows.map((task, i) => ({
+        left: 36,
+        grip: 93.4,
+        gripWidth: 14,
+        url: reorderTask.url(),
         label: 'Task ' + (i + 1),
         title: task.title,
         y: top + i * pitch.value,
@@ -423,12 +432,28 @@ const handles = computed(() => [
         count: props.tasks,
     })),
     ...props.risks.map((risk, i) => ({
+        left: 36,
+        grip: 93.4,
+        gripWidth: 14,
+        url: reorderRisk.url(),
         label: 'Risk ' + risk.id,
         title: risk.title,
         y: riskTop + i * riskPitch,
         h: riskPitch,
         offset: props.tasks,
         count: props.risks.length,
+    })),
+    ...props.dashboard.map((metric, i) => ({
+        left: 350.25,
+        grip: 350.25,
+        gripWidth: 81,
+        url: reorderMetric.url(),
+        label: 'Metric ' + (i + 1),
+        title: metric.label,
+        y: dashboardTop + i * dashboardPitch,
+        h: dashboardPitch,
+        offset: props.tasks + props.risks.length,
+        count: props.dashboard.length,
     })),
 ]);
 const highlightedHandle = computed(
@@ -485,9 +510,9 @@ function trackMove(event: PointerEvent) {
     move.x = event.clientX;
     move.y = event.clientY;
 
+    move.dragged ||= Math.hypot(move.x - move.startX, move.y - move.startY) > 4;
+
     if (move.column) {
-        move.dragged ||=
-            Math.hypot(move.x - move.startX, move.y - move.startY) > 4;
         const { left, width, count, bottom, offset } =
             columnHandles.value[move.from];
         const target = Math.floor((point.x - left) / width);
@@ -506,7 +531,11 @@ function trackMove(event: PointerEvent) {
     const { offset, h, count } = handles.value[move.from];
     const index = Math.floor((point.y - handles.value[offset].y) / h);
     move.to =
-        point.x < 36 || point.x > 715.5 || index < 0 || index >= count
+        !move.dragged ||
+        point.x < handles.value[move.from].left ||
+        point.x > 715.5 ||
+        index < 0 ||
+        index >= count
             ? move.from
             : offset + index;
 }
@@ -529,11 +558,7 @@ function moveItem(from: number, to: number, column = false) {
     saving.value = true;
     message.value = '';
     router.patch(
-        column
-            ? columnHandles.value[from].url
-            : offset
-              ? reorderRisk.url()
-              : reorderTask.url(),
+        column ? columnHandles.value[from].url : handles.value[from].url,
         { from: from - offset + 1, to: to - offset + 1 },
         {
             preserveScroll: true,
@@ -650,6 +675,12 @@ function endPan(event: PointerEvent) {
 
         if (column && !dragged) {
             selected.value = columnHandles.value[from].selection;
+        } else if (
+            !column &&
+            !dragged &&
+            from >= props.tasks + props.risks.length
+        ) {
+            selected.value = { row: from, col: props.groups.length };
         } else {
             moveItem(from, to, column);
         }
@@ -1071,9 +1102,9 @@ function onScroll() {
                                 riskY === undefined
                             "
                             pointer-events="none"
-                            x="36"
+                            :x="highlightedHandle.left"
                             :y="highlightedHandle.y"
-                            width="679.5"
+                            :width="715.5 - highlightedHandle.left"
                             :height="highlightedHandle.h"
                             fill="#14b8a6"
                             fill-opacity=".2"
@@ -1092,7 +1123,9 @@ function onScroll() {
                                 'Move ' + row.label + ' · ' + row.title
                             "
                             aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                            :transform="'translate(93.4 ' + row.y + ')'"
+                            :transform="
+                                'translate(' + row.grip + ' ' + row.y + ')'
+                            "
                             @keydown.stop="keyboardMove($event, i)"
                             @pointerdown.stop.prevent="startMove($event, i)"
                             @pointermove.stop="hover = undefined"
@@ -1102,12 +1135,15 @@ function onScroll() {
                                 Drag {{ row.label }} or use Alt + ↑ / ↓
                             </title>
                             <rect
-                                width="14"
+                                :width="row.gripWidth"
                                 :height="row.h"
                                 fill="transparent"
                             />
                             <g
                                 class="grip-icon"
+                                :transform="
+                                    'translate(' + (row.gripWidth - 14) + ' 0)'
+                                "
                                 pointer-events="none"
                                 :class="{
                                     visibleGrip:
@@ -1246,9 +1282,12 @@ function onScroll() {
                                 fill="#00766b"
                             />
                         </g>
-                        <g v-if="dropY !== undefined" pointer-events="none">
+                        <g
+                            v-if="dropY !== undefined && highlightedHandle"
+                            pointer-events="none"
+                        >
                             <line
-                                x1="36"
+                                :x1="highlightedHandle.left"
                                 :y1="dropY"
                                 x2="715.5"
                                 :y2="dropY"
@@ -1256,7 +1295,7 @@ function onScroll() {
                                 stroke-width="3"
                             />
                             <line
-                                x1="36"
+                                :x1="highlightedHandle.left"
                                 :y1="dropY"
                                 x2="715.5"
                                 :y2="dropY"
@@ -1264,7 +1303,7 @@ function onScroll() {
                                 stroke-width="1.7"
                             />
                             <circle
-                                cx="36"
+                                :cx="highlightedHandle.left"
                                 :cy="dropY"
                                 r="2.5"
                                 fill="#00766b"
@@ -1539,8 +1578,10 @@ function onScroll() {
             <DashboardInspector
                 v-else-if="inspecting && dashboardIndex >= 0"
                 ref="inspector"
+                :measures="measures"
                 :dashboard="dashboard"
-                :index="dashboardIndex"
+                :capacity="metricCapacity"
+                :selected-label="dashboard[dashboardIndex]?.label"
                 @close="closeInspector"
             />
             <RiskInspector

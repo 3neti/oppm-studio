@@ -770,5 +770,67 @@ it('moves an inserted blank day past the reporting day and shifts task ranges', 
     $this->withoutVite();
     $this->patch(route('studio.changePeriod'), ['day' => 21, 'days' => 21, 'action' => 'after'])->assertSessionHasNoErrors();
     $this->patch(route('studio.reorderPeriod'), ['from' => 22, 'to' => 1])->assertSessionHasNoErrors();
-    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('header.day', 4)->where('milestones.3', 'DATA/AI')->where('rows.0.start_month', 2)->where('rows.0.end_month', 2)->where('rows.0.completed_months',[2]));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('header.day', 4)->where('milestones.3', 'DATA/AI')->where('rows.0.start_month', 2)->where('rows.0.end_month', 2)->where('rows.0.completed_months', [2]));
+});
+
+it('removes and adds dashboard metrics with PDF output and reversible values', function (): void {
+    $this->withoutVite();
+    $url = route('studio.updateDashboard');
+    $measures = $this->get(route('studio'))->inertiaProps('measures');
+    $new = ['label' => 'Rehearsals', 'currency' => false, 'current' => 1, 'target' => 2, 'hidden' => false];
+    $this->patch($url, ['measures' => [...$measures, $new]])->assertSessionHasErrors('measures');
+    array_pop($measures);
+    $this->patch($url, compact('measures'))->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('dashboard', 3));
+    $measures[] = $new;
+    $this->patch($url, compact('measures'))->assertSessionHasNoErrors();
+    $check = fn (Assert $page) => $page->where('dashboard.3.label', 'Rehearsals')->where('dashboard.3.current', 1)->where('dashboard.3.target', 2);
+    $this->get(route('studio'))->assertInertia($check);
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $page))->toContain('Rehearsals')->not->toContain('Demo packages');
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('dashboard', 3));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia($check);
+    $measures[3]['label'] = 'qualified KITS';
+    $this->patch($url, compact('measures'))->assertSessionHasErrors('measures.3.label');
+});
+
+it('retains hidden funding amounts for forecasts and keeps one visible metric', function (): void {
+    $this->withoutVite();
+    $url = route('studio.updateDashboard');
+    $measures = $this->get(route('studio'))->inertiaProps('measures');
+    $measures[0]['hidden'] = $measures[1]['hidden'] = true;
+    $measures[1]['current'] = 75000;
+    $this->patch($url, compact('measures'))->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('dashboard', 2)->where('dashboard.0.label', 'Qualified kits')->where('summary.0.automatic', fn ($text) => str_contains($text, '$75,000')));
+    $this->patch($url, ['measures' => array_slice($measures, 0, 2)])->assertSessionHasErrors('measures');
+    $measures[1]['hidden'] = false;
+    $this->patch($url, compact('measures'))->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('dashboard.0.current', 75000));
+});
+
+it('reorders visible dashboard metrics independently of funding and preserves order in the PDF', function (): void {
+    $this->withoutVite();
+    $url = route('studio.reorderMetric');
+    $this->patch($url, ['from' => 2, 'to' => 5])->assertSessionHasErrors('to');
+    $this->patch($url, ['from' => 2, 'to' => 4])->assertSessionHasNoErrors();
+    $moved = fn (Assert $page) => $page->where('dashboard.3.label', 'Total received')->where('dashboard.3.target', 200000)->where('dashboard.3.current', 50000)->where('dashboard.1.label', 'Qualified kits')->where('undoLabel', 'Move Total received to position 4');
+    $this->get(route('studio'))->assertInertia($moved);
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('dashboard.1.label', 'Total received'));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia($moved);
+    $measures = $this->get(route('studio'))->inertiaProps('measures');
+    $measures[1]['current'] += 25000;
+    $this->patch(route('studio.updateDashboard'), compact('measures'))->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('dashboard.3.current', 75000)->where('summary.0.automatic', fn ($text) => str_contains($text, '37.5%')));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $page))->toMatch('/Qualified kits.*Demo packages.*Total received.*\$75,000.*\$200,000/s');
+    $measures[0]['hidden'] = true;
+    $this->patch(route('studio.updateDashboard'), compact('measures'))->assertSessionHasNoErrors();
+    $this->patch($url, ['from' => 3, 'to' => 1])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('dashboard', 3)->where('dashboard.0.current', 75000)->where('measures.0.hidden', true));
 });

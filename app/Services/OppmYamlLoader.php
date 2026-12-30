@@ -10,6 +10,8 @@ use Symfony\Component\Yaml\Yaml;
 
 class OppmYamlLoader
 {
+    public const MAX_METRICS = 4;
+
     public const MAX_PERIODS = 36;
 
     public const MAX_ROLES = 8;
@@ -115,7 +117,7 @@ class OppmYamlLoader
         }
         $ids = array_column($root['key_results'], 'id');
         $labels = array_column($root['dashboard'], 'label');
-        if (count($root['presentation']['measures'] ?? $labels) > 4) {
+        if (count($root['presentation']['measures'] ?? $labels) > self::MAX_METRICS) {
             throw new InvalidArgumentException('The chart fits four measures. Group dashboard values using presentation.measures.');
         }
         foreach ($root['presentation']['measures'] ?? [] as $measure) {
