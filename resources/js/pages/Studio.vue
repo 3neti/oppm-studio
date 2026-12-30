@@ -11,7 +11,6 @@ import {
     Maximize,
     Minus,
     Plus,
-    ArrowUpRight,
     Check,
     RotateCcw,
     Undo2,
@@ -27,6 +26,7 @@ import RiskInspector from '@/components/RiskInspector.vue';
 import RolesInspector from '@/components/RolesInspector.vue';
 import StudioAiReview from '@/components/StudioAiReview.vue';
 import StudioAiUpdate from '@/components/StudioAiUpdate.vue';
+import StudioPdf from '@/components/StudioPdf.vue';
 import StudioYaml from '@/components/StudioYaml.vue';
 import SummaryInspector from '@/components/SummaryInspector.vue';
 import TaskInspector from '@/components/TaskInspector.vue';
@@ -44,7 +44,6 @@ import {
     reorderPeriod,
     reorderRisk,
     reorderTask,
-    pdf,
     progress,
     reset,
     undo,
@@ -62,6 +61,7 @@ const props = defineProps<
     GridData & {
         paper: [number, number, number, number];
         project: string;
+        pdfName: string;
         milestones: string[];
         header: {
             project: string;
@@ -921,13 +921,12 @@ function onScroll() {
                     >{{ health.urgent.length }} urgent</span
                 >
             </button>
-            <a
-                :href="pdf.url()"
-                target="_blank"
-                rel="noopener"
-                class="ml-auto flex shrink-0 items-center gap-2 rounded-lg bg-[#096758] px-3.5 py-2 font-semibold text-white hover:bg-teal-900 sm:ml-0"
-                >View PDF <ArrowUpRight :size="15"
-            /></a>
+            <StudioPdf
+                :project="project"
+                :name="pdfName"
+                :revision="revision"
+                :disabled="saving || !!moving"
+            />
         </header>
         <nav
             aria-label="Document view"

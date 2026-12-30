@@ -370,7 +370,7 @@ it('edits the project header and PDF without rescheduling work or changing the f
         ->where('rows.11.start_month', 5)->where('rows.11.end_month', 10)
         ->where('summary.3.note', 'Review scanner rules.')->where('undoLabel', 'Edit project header'));
     $pdf = $this->get(route('studio.pdf'))->assertOk()
-        ->assertHeader('Content-Disposition', 'inline; filename="task-7-day-4.pdf"')->getContent();
+        ->assertHeader('Content-Disposition', 'inline; filename="fastrac-pilot-review-day-4-A4-color.pdf"')->getContent();
     $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
     expect(str_replace("\0", '', $page))->toContain($header['project'], $header['project_leader'], 'Day 4 of 21', $header['objective']);
     foreach (['day' => 22, 'objective' => str_repeat('a', 181), 'project' => '', 'project_leader' => ''] as $field => $value) {
@@ -1195,4 +1195,35 @@ it('previews without writes and approves a reversible AI progress batch against 
     $this->post(route('studio.undo'));
     $this->post($apply, ['approved' => ['metric-2', 'risk-3']] + $payload)->assertSessionHasNoErrors();
     $this->get(route('studio'))->assertInertia(fn (Assert $p) => $p->where('currentStats.complete', 3)->where('dashboard.1.current', 75000)->where('risks.2.status', 'resolved'));
+});
+
+it('previews and downloads the current session as a single landscape PDF', function (string $size, string $appearance): void {
+    $this->withoutVite();
+    $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 5, 'scope' => 'entire', 'complete' => true])->assertSessionHasNoErrors();
+    $studio = $this->get(route('studio'));
+    $query = compact('size', 'appearance') + ['revision' => $studio->inertiaProps('revision')];
+    $name = "fastrac-task-7-simulation-day-3-$size-$appearance.pdf";
+    $streams = [];
+    foreach ([0 => 'inline', 1 => 'attachment'] as $download => $disposition) {
+        $pdf = $this->get(route('studio.pdf', $query + compact('download')))->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('Content-Disposition', $disposition.'; filename="'.$name.'"')->getContent();
+        expect(preg_match_all('~/Type\s*/Page\b~', $pdf))->toBe(1)
+            ->and($pdf)->toContain('/MediaBox [0.000000 0.000000 '.($size === 'A3' ? '1190.55' : '841.8'));
+        $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+        expect(str_replace("\0", '', $page))->toContain('4 of 22 tasks complete', 'Lester Hurtado', 'Immediate attention')
+            ->and((bool) preg_match('/\s(?:rg|RG)\b/', $page))->toBe($appearance === 'color');
+        $streams[] = $page;
+    }
+    expect($streams[0])->toBe($streams[1]);
+})->with(['A4', 'A3'])->with(['color', 'monochrome']);
+
+it('uses safe project names and rejects invalid PDF options and stale revisions', function (): void {
+    $this->withoutVite();
+    $revision = $this->get(route('studio'))->inertiaProps('revision');
+    $this->post(route('studio.importYaml'), ['yaml' => file_get_contents(resource_path('oppm/studio_example.yaml'))])->assertSessionHasNoErrors();
+    $this->get(route('studio.pdf', compact('revision')))->assertStatus(409);
+    $this->get(route('studio.pdf', ['download' => 1]))->assertDownload('community-library-launch-day-4-A4-color.pdf');
+    $this->get(route('studio.pdf', ['download' => 1, 'filename' => 'Board copy']))->assertDownload('Board copy.pdf');
+    foreach (['size' => 'A2', 'appearance' => 'blue', 'download' => 'unknown', 'filename' => '../bad'] as $field => $value) {
+        $this->get(route('studio.pdf', [$field => $value]))->assertSessionHasErrors($field);
+    }
 });

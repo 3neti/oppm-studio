@@ -14,6 +14,7 @@ use App\Http\Requests\StudioDraftRequest;
 use App\Http\Requests\StudioForecastRequest;
 use App\Http\Requests\StudioHeaderRequest;
 use App\Http\Requests\StudioObjectiveRequest;
+use App\Http\Requests\StudioPdfRequest;
 use App\Http\Requests\StudioPeriodRequest;
 use App\Http\Requests\StudioProgressRequest;
 use App\Http\Requests\StudioRemoveObjectiveRequest;
@@ -42,6 +43,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -213,6 +215,7 @@ class StudioController extends Controller
 
         return Inertia::render('Studio', [
             'independent' => isset($draft['source']),
+            'pdfName' => $this->pdfName($plan),
             'starterYaml' => file_get_contents(resource_path('oppm/studio_example.yaml')),
             'snapshot' => $draft ? Crypt::encryptString($payload) : null,
             'revision' => hash('sha256', $payload),
@@ -1377,15 +1380,29 @@ class StudioController extends Controller
         return to_route('studio');
     }
 
-    public function pdf(): Response
+    private function pdfName(OppmData $plan): string
     {
-        $plan = $this->sample();
+        $project = Str::slug(preg_replace('/\bDay\s+\d+\s+simulation$/i', 'simulation', $plan->project())) ?: 'oppm';
         $day = $this->headerFields($plan)['day'];
 
-        return response($this->renderer->render($plan), 200, [
+        return Str::limit($project, 80, '')."-day-{$day}";
+    }
+
+    public function pdf(StudioPdfRequest $request): Response
+    {
+        if ($request->has('revision') && $request->validated('revision') !== hash('sha256', $this->draftPayload())) {
+            abort(409, 'The session changed. Refresh Studio before exporting.');
+        }
+        $plan = $this->sample();
+        $size = $request->validated('size', 'A4');
+        $appearance = $request->validated('appearance', 'color');
+        $filename = $request->validated('filename', $this->pdfName($plan).'-'.$size.'-'.$appearance);
+        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
+        return response($this->renderer->render($plan, $size === 'A3', $appearance === 'monochrome'), 200, [
             'Content-Type' => 'application/pdf',
             'Cache-Control' => 'private, no-store',
-            'Content-Disposition' => 'inline; filename="task-7-day-'.$day.'.pdf"',
+            'Content-Disposition' => $disposition.'; filename="'.$filename.'.pdf"',
         ]);
     }
 }

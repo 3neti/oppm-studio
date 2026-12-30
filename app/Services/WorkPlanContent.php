@@ -16,7 +16,22 @@ class WorkPlanContent
         'not_started' => ['Not started', [140, 148, 155]],
     ];
 
-    public function __construct(private TCPDF|SvgCanvas $pdf, private string $font, private float $dashboardTop) {}
+    public function __construct(private TCPDF|SvgCanvas $pdf, private string $font, private float $dashboardTop, private bool $monochrome = false) {}
+
+    /** @return list<int> */
+    private function statusColor(string $status): array
+    {
+        if (! $this->monochrome) {
+            return self::STATUS[$status][1];
+        }
+
+        return [match ($status) {
+            'complete' => 125,
+            'in_progress' => 165,
+            'on_hold' => 42,
+            'not_started' => 196,
+        }];
+    }
 
     private function label(float $x, float $y, string $text, float $width, float $size = 7.5, string $style = '', int $gray = 0, bool $center = false, bool $vertical = false): void
     {
@@ -94,15 +109,17 @@ class WorkPlanContent
             $y = 96.75 + ($i + 0.5) * $height;
             $this->label(94, $y + 2.7, (string) ($i + 1), 13, center: true);
             if ($colorTasks) {
-                [$status, $color] = self::STATUS[$task->status()];
+                $status = self::STATUS[$task->status()][0];
+                $color = $this->statusColor($task->status());
                 $pdf->StartTransform();
                 $this->label(110, $y + 2.7, $task->title, $badgeX - 114);
                 $tint = array_map(fn (int $channel): int => (int) round(255 - (255 - $channel) * 0.18), $color);
                 $pdf->Rect($badgeX, $y - $badgeHeight / 2, $badgeWidth, $badgeHeight, 'F', [], $tint);
                 $pdf->Rect($badgeX, $y - $badgeHeight / 2, 2.25, $badgeHeight, 'F', [], $color);
                 $this->label($badgeX + 2.25, $y + 2.3, $status, $badgeWidth - 2.25, $hasReferences ? 6 : 6.75, 'B', 35, true);
-                $pdf->SetDrawColor(...$color);
-                $pdf->SetFillColor(...$color);
+                $marker = $this->monochrome ? [min(90, $color[0])] : $color;
+                $pdf->SetDrawColor(...$marker);
+                $pdf->SetFillColor(...$marker);
                 $pdf->SetLineWidth(0.85);
             } else {
                 $this->label(110, $y + 2.7, ($task->on_hold ? 'Hold | ' : '').$task->title, $task->tor_references === [] ? 149 : 143);
@@ -181,14 +198,15 @@ class WorkPlanContent
             $highlight = $palette !== null;
             $urgent = $palette === 'on_hold';
             if ($highlight) {
-                $color = self::STATUS[$palette][1];
+                $color = $this->statusColor($palette);
                 $tint = array_map(fn (int $channel): int => (int) round(255 - (255 - $channel) * 0.18), $color);
                 $pdf->StartTransform();
                 $pdf->Rect(108, $y - 7.5, 241.5, 9, 'F', [], $tint);
                 $pdf->Rect(265, $y - 7.5, 2.25, 9, 'F', [], $color);
                 $this->label(271, $y, $caption, 76, 7, 'B');
-                $pdf->SetDrawColor(...$color);
-                $pdf->SetFillColor(...$color);
+                $marker = $this->monochrome ? [min(90, $color[0])] : $color;
+                $pdf->SetDrawColor(...$marker);
+                $pdf->SetFillColor(...$marker);
                 $pdf->SetLineWidth(0.85);
             }
             foreach ($objectives as $j => $result) {
@@ -274,7 +292,7 @@ class WorkPlanContent
                 $y = 537.25 + 9.75 * $i;
                 $status = $data->presentation['summary_status'][$heading] ?? null;
                 if ($status !== null) {
-                    $color = self::STATUS[$status][1];
+                    $color = $this->statusColor($status);
                     $tint = array_map(fn (int $channel): int => (int) round(255 - (255 - $channel) * 0.18), $color);
                     $this->pdf->StartTransform();
                     $this->pdf->Rect(94, $y - 7.5, 620, 9, 'F', [], $tint);
@@ -371,8 +389,8 @@ class WorkPlanContent
         $pdf = $this->pdf;
         $pdf->StartTransform();
         $pdf->SetLineWidth(0.4);
-        $currentColor = [78, 226, 87];
-        $targetColor = [31, 183, 20];
+        $currentColor = $this->monochrome ? [165] : [78, 226, 87];
+        $targetColor = $this->monochrome ? [55] : [31, 183, 20];
         $this->label(355, $headerY, 'Measure', 70, 7, 'B');
         $planned = collect($rows)->every(fn (array $row): bool => $row['current'] === null);
         $sharedScale = ($data->presentation['chart_scale'] ?? '') === 'shared';
@@ -398,7 +416,7 @@ class WorkPlanContent
             $targetValue = DashboardItemData::amount($target);
             $scale = 134 / max($maximum, $actualValue, $targetValue, 1);
             if (! $planned) {
-                $pdf->Rect(432, $y, 134, 5, 'DF', [], [247, 247, 247]);
+                $pdf->Rect(432, $y, 134, 5, 'DF', [], [247]);
             }
             if ($actualValue > 0) {
                 $pdf->Rect(432, $y, $actualValue * $scale, 5, 'DF', [], $currentColor);
@@ -435,13 +453,14 @@ class WorkPlanContent
             unset($rows['not_started']);
         }
         $this->pdf->SetLineWidth(0.35);
-        foreach ($rows as $key => [$label, $color]) {
+        foreach ($rows as $key => [$label]) {
+            $color = $this->statusColor($key);
             $numbers = $groups[$key] ?? [];
             $count = count($numbers);
             $fraction = $count / $total;
             $y += 51 / count($rows);
             $this->label(355, $y, $label, 70);
-            $this->pdf->Rect(430, $y - 7, 128, 8, 'DF', [], [245, 245, 245]);
+            $this->pdf->Rect(430, $y - 7, 128, 8, 'DF', [], [245]);
             if ($count > 0) {
                 $this->pdf->Rect(430, $y - 7, 128 * $fraction, 8, 'DF', [], $color);
             }

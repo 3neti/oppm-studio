@@ -17,7 +17,7 @@ class WorkPlanRenderer
      * Fixture coordinates are PDF points from the Excel export, measured from the top left.
      * Label widths preserve Excel spacing across different font versions.
      */
-    public function render(?OppmData $data = null, bool $a3 = false): string
+    public function render(?OppmData $data = null, bool $a3 = false, bool $monochrome = false): string
     {
         $pdf = new TCPDF('L', 'pt', $a3 ? 'A3' : self::PAGE_SIZE);
         $pdf->setPrintHeader(false);
@@ -35,7 +35,7 @@ class WorkPlanRenderer
         $diagonalWidth = $data?->presentation['diagonal_width'] ?? 1.0;
         $this->grid($pdf, $data, $diagonalWidth);
         if ($data) {
-            (new WorkPlanContent($pdf, $hasOfficeFonts ? 'arial' : 'helvetica', self::PANEL_CENTER))->draw($data);
+            (new WorkPlanContent($pdf, $hasOfficeFonts ? 'arial' : 'helvetica', self::PANEL_CENTER, $monochrome))->draw($data);
         } else {
             $this->drawReference($pdf, $hasOfficeFonts);
         }
