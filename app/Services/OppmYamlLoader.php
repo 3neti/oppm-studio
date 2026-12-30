@@ -10,6 +10,8 @@ use Symfony\Component\Yaml\Yaml;
 
 class OppmYamlLoader
 {
+    public const MAX_PERIODS = 36;
+
     public const MAX_ROLES = 8;
 
     public const MAX_TASKS = 22;
@@ -57,7 +59,7 @@ class OppmYamlLoader
         $validation = Validator::make($root, [
             'header.project' => 'required|string',
             'header.wig.text' => 'required|string',
-            'timeline.horizon_months' => 'required|integer|between:1,36',
+            'timeline.horizon_months' => 'required|integer|between:1,'.self::MAX_PERIODS,
             'timeline.unit' => 'in:day,week,month',
             'timeline.relative' => 'boolean|prohibited_unless:timeline.unit,day',
             'timeline.start_date' => ($root['timeline']['relative'] ?? false)

@@ -27,6 +27,7 @@ import type { GridData } from '@/composables/useGridInspection';
 import {
     reorderObjective,
     reorderRole,
+    reorderPeriod,
     reorderRisk,
     reorderTask,
     pdf,
@@ -59,6 +60,7 @@ const props = defineProps<
         capacity: number;
         objectiveCapacity: number;
         roleCapacity: number;
+        periodCapacity: number;
         availableObjective: string | null;
         riskCapacity: number;
         availableRisk: { id: string; slot: number; forecast: boolean } | null;
@@ -246,6 +248,7 @@ watch(
         () => props.risks.length,
         () => props.groups.length,
         () => props.roles.length,
+        () => props.days,
     ],
     () => {
         clear();
@@ -350,6 +353,8 @@ const movedRow = ref<number>();
 const movedColumn = ref<number>();
 const columnHandles = computed(() => [
     ...props.groups.map((group, index) => ({
+        kind: 'objective',
+        url: reorderObjective.url(),
         label: group.id,
         title: group.short_label,
         index,
@@ -360,11 +365,26 @@ const columnHandles = computed(() => [
         bottom: 569.25,
         selection: { row: -1, col: index },
     })),
+    ...props.milestones.map((label, index) => ({
+        kind: 'period',
+        url: reorderPeriod.url(),
+        label: 'Day ' + (index + 1),
+        title: label || 'Timeline period',
+        index,
+        offset: props.groups.length,
+        count: props.days,
+        left: 350.625,
+        width: 270 / props.days,
+        bottom: 460.125,
+        selection: { row: -4, col: dayStart.value + index },
+    })),
     ...props.roles.map((role, index) => ({
+        kind: 'role',
+        url: reorderRole.url(),
         label: role.code,
         title: role.name,
         index,
-        offset: props.groups.length,
+        offset: props.groups.length + props.days,
         count: props.roles.length,
         left: 620.625,
         width: 93.75 / props.roles.length,
@@ -510,9 +530,7 @@ function moveItem(from: number, to: number, column = false) {
     message.value = '';
     router.patch(
         column
-            ? offset
-                ? reorderRole.url()
-                : reorderObjective.url()
+            ? columnHandles.value[from].url
             : offset
               ? reorderRisk.url()
               : reorderTask.url(),
@@ -1136,11 +1154,18 @@ function onScroll() {
                             v-for="(handle, i) in columnHandles"
                             :key="'column-handle' + i"
                             :data-column-handle="i"
+                            :data-period-handle="
+                                handle.kind === 'period'
+                                    ? handle.index
+                                    : undefined
+                            "
                             :data-objective-handle="
                                 handle.offset ? undefined : i
                             "
                             :data-role-handle="
-                                handle.offset ? handle.index : undefined
+                                handle.kind === 'role'
+                                    ? handle.index
+                                    : undefined
                             "
                             class="row-grip"
                             role="button"
@@ -1274,7 +1299,10 @@ function onScroll() {
                                 moving.to === moving.from
                                     ? '· Drag to reorder'
                                     : moving.column
-                                      ? '→ Column ' +
+                                      ? (columnHandles[moving.from].kind ===
+                                        'period'
+                                            ? '→ Day '
+                                            : '→ Column ') +
                                         (columnHandles[moving.to].index + 1)
                                       : '→ Position ' +
                                         (moving.to -
@@ -1451,6 +1479,7 @@ function onScroll() {
                 v-if="selected?.row === -4"
                 ref="inspector"
                 :milestones="milestones"
+                :capacity="periodCapacity"
                 :rows="rows"
                 :report-day="header.day"
                 :day="selected.col - dayStart + 1"

@@ -719,3 +719,56 @@ it('reorders role columns without detaching task or risk assignments', function 
     $this->post(route('studio.undo'));
     $this->get(route('studio'))->assertInertia($moved);
 });
+
+it('inserts and removes days with milestones, recorded work and reversible schedules', function (): void {
+    $this->withoutVite();
+    $url = route('studio.changePeriod');
+    $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 10, 'complete' => true])->assertSessionHasNoErrors();
+    $this->patch($url, ['day' => 10, 'days' => 21, 'action' => 'before'])->assertSessionHasNoErrors();
+    $inserted = fn (Assert $page) => $page->where('days', 22)->where('milestones.9', '')->where('milestones.10', 'PILOT')->where('milestones.21', 'PROOF')->where('rows.11.start_month', 5)->where('rows.11.end_month', 11)->where('rows.11.completed_months', [11]);
+    $this->get(route('studio'))->assertInertia($inserted);
+    $this->get(route('studio.pdf'))->assertOk();
+    $this->patch($url, ['day' => 10, 'days' => 22, 'action' => 'remove'])->assertSessionHasNoErrors();
+    $original = fn (Assert $page) => $page->where('days', 21)->where('milestones.9', 'PILOT')->where('rows.11.end_month', 10)->where('rows.11.completed_months', [10]);
+    $this->get(route('studio'))->assertInertia($original);
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia($inserted);
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia($original);
+});
+
+it('protects milestones and recorded work and shifts the reporting day', function (): void {
+    $this->withoutVite();
+    $url = route('studio.changePeriod');
+    foreach ([1, 2, 10, 22] as $day) {
+        $this->patch($url, ['day' => $day, 'days' => 21, 'action' => 'remove'])->assertSessionHasErrors('day');
+    }
+    $this->patch($url, ['day' => 1, 'days' => 21, 'action' => 'after'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('header.day', 4)->where('milestones.3', 'DATA/AI')->where('rows.11.start_month', 6));
+    $this->patch($url, ['day' => 2, 'days' => 21, 'action' => 'remove'])->assertSessionHasErrors('day');
+});
+
+it('moves a timeline milestone and its completed work together while preventing split schedules', function (): void {
+    $this->withoutVite();
+    $url = route('studio.reorderPeriod');
+    $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 10, 'complete' => true])->assertSessionHasNoErrors();
+    $this->patch($url, ['from' => 10, 'to' => 22])->assertSessionHasErrors('to');
+    $this->patch($url, ['from' => 10, 'to' => 8])->assertSessionHasErrors('to');
+    $original = fn (Assert $page) => $page->where('milestones.9', 'PILOT')->where('rows.11.completed_months', [10]);
+    $this->get(route('studio'))->assertInertia($original);
+    $this->patch($url, ['from' => 10, 'to' => 9])->assertSessionHasNoErrors();
+    $moved = fn (Assert $page) => $page->where('days', 21)->where('milestones.8', 'PILOT')->where('milestones.9', '')->where('rows.11.completed_months', [9])->where('rows.11.end_month', 10)->where('undoLabel', 'Move Day 10 to Day 9');
+    $this->get(route('studio'))->assertInertia($moved);
+    $this->get(route('studio.pdf'))->assertOk();
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia($original);
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia($moved);
+});
+
+it('moves an inserted blank day past the reporting day and shifts task ranges', function (): void {
+    $this->withoutVite();
+    $this->patch(route('studio.changePeriod'), ['day' => 21, 'days' => 21, 'action' => 'after'])->assertSessionHasNoErrors();
+    $this->patch(route('studio.reorderPeriod'), ['from' => 22, 'to' => 1])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('header.day', 4)->where('milestones.3', 'DATA/AI')->where('rows.0.start_month', 2)->where('rows.0.end_month', 2)->where('rows.0.completed_months',[2]));
+});

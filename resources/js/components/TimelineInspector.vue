@@ -4,12 +4,13 @@ import { X, Check, SlidersHorizontal } from '@lucide/vue';
 import { onMounted, onUnmounted, ref, computed } from 'vue';
 
 import type { GridData } from '@/composables/useGridInspection';
-import { updateTimeline } from '@/routes/studio';
+import { changePeriod, updateTimeline } from '@/routes/studio';
 
 const props = defineProps<
     Pick<GridData, 'rows'> & {
         day: number;
         reportDay: number;
+        capacity: number;
         milestones: string[];
     }
 >();
@@ -35,12 +36,61 @@ const scheduled = computed(() =>
 const completed = computed(
     () => scheduled.value.filter((row) => row.done).length,
 );
+const action = ref<'before' | 'after' | 'remove'>();
+const removing = computed(() => action.value === 'remove');
+const position = computed(() => props.day + Number(action.value === 'after'));
+const removalBlock = computed(() => {
+    if (props.milestones.length === 1) {
+        return 'Keep at least one day.';
+    }
+
+    if (completed.value) {
+        return 'Reopen recorded work before removing this day.';
+    }
+
+    if (
+        scheduled.value.some(({ task }) => task.start_month === task.end_month)
+    ) {
+        return 'Reschedule single-day tasks before removing this day.';
+    }
+
+    if (props.milestones[props.day - 1]) {
+        return 'Move or clear the milestone before removing this day.';
+    }
+
+    return '';
+});
+const spanning = computed(
+    () =>
+        props.rows.filter(
+            (task) =>
+                task.start_month < position.value &&
+                task.end_month >= position.value,
+        ).length,
+);
+function applyPeriod() {
+    if (!action.value || form.processing || form.isDirty) {
+        return;
+    }
+
+    form.transform(() => ({
+        day: props.day,
+        days: props.milestones.length,
+        action: action.value,
+    })).patch(changePeriod.url(), {
+        preserveScroll: true,
+        onSuccess: () => emit('close'),
+        onError: () => {
+            action.value = undefined;
+        },
+    });
+}
 function move(event: Event) {
     const destination = Number((event.target as HTMLSelectElement).value);
 
     if (destination === props.day || form.milestones[destination - 1]) {
-return;
-}
+        return;
+    }
 
     form.milestones[destination - 1] = form.milestones[props.day - 1];
     form.milestones[props.day - 1] = '';
@@ -48,8 +98,8 @@ return;
 }
 function inspect(index: number) {
     if (canClose()) {
-emit('inspect', index);
-}
+        emit('inspect', index);
+    }
 }
 function canClose() {
     return (
@@ -67,7 +117,7 @@ function save() {
         return;
     }
 
-    form.patch(updateTimeline.url(), {
+    form.transform((data) => data).patch(updateTimeline.url(), {
         preserveScroll: true,
         onSuccess: () => emit('close'),
     });
@@ -129,7 +179,10 @@ defineExpose({ canClose, close });
                             :aria-pressed="day === i + 1"
                             :aria-label="'Day ' + (i + 1)"
                             :title="label"
-                            @click="emit('choose', i + 1)"
+                            @click="
+                                action = undefined;
+                                emit('choose', i + 1);
+                            "
                             class="flex h-12 flex-col items-center justify-center rounded-md border"
                             :class="
                                 i + 1 === day
@@ -146,6 +199,92 @@ defineExpose({ canClose, close });
                                 >{{ label }}</span
                             >
                         </button>
+                    </div>
+                </section>
+                <section class="rounded-lg border border-slate-200 p-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="font-semibold">Timeline periods</h3>
+                        <span class="text-xs text-slate-500"
+                            >{{ milestones.length }} / {{ capacity }} days</span
+                        >
+                    </div>
+                    <div v-if="!action" class="mt-2 space-y-2">
+                        <div class="flex gap-2 text-xs font-semibold">
+                            <button
+                                v-for="side in ['before', 'after'] as const"
+                                :key="side"
+                                type="button"
+                                class="flex-1 rounded-md bg-teal-50 py-2 text-teal-900 disabled:opacity-40"
+                                :disabled="
+                                    form.isDirty ||
+                                    form.processing ||
+                                    milestones.length >= capacity
+                                "
+                                @click="action = side"
+                            >
+                                Insert {{ side }}
+                            </button>
+                            <button
+                                type="button"
+                                class="rounded-md px-2 text-red-700 disabled:opacity-40"
+                                :disabled="
+                                    !!removalBlock ||
+                                    form.isDirty ||
+                                    form.processing
+                                "
+                                @click="action = 'remove'"
+                            >
+                                Remove day
+                            </button>
+                        </div>
+                        <p class="text-xs text-slate-500">
+                            {{
+                                form.isDirty
+                                    ? 'Apply milestone changes first.'
+                                    : removalBlock
+                            }}
+                        </p>
+                    </div>
+                    <div v-else class="mt-2 space-y-2 text-xs leading-5">
+                        <p class="font-semibold">
+                            {{ removing ? 'Remove' : 'Insert' }} Day
+                            {{ position }} · {{ milestones.length }} →
+                            {{ milestones.length + (removing ? -1 : 1) }} days
+                        </p>
+                        <p v-if="removing">
+                            This clears {{ scheduled.length }} scheduled
+                            squares. Later work and milestones move one day
+                            earlier.
+                        </p>
+                        <p v-else>
+                            Later work and milestones move one day forward.
+                            Tasks spanning the new day gain an open square ({{
+                                spanning
+                            }}).
+                        </p>
+                        <p class="text-amber-800">
+                            Review dates in notes and risk descriptions. They
+                            stay as written.
+                        </p>
+                        <div class="flex justify-between">
+                            <button
+                                type="button"
+                                :disabled="form.processing"
+                                @click="action = undefined"
+                            >
+                                Back</button
+                            ><button
+                                type="button"
+                                :disabled="form.processing || form.isDirty"
+                                class="rounded-md px-3 py-2 font-semibold text-white"
+                                :class="removing ? 'bg-red-700' : 'bg-teal-800'"
+                                @click="applyPeriod"
+                            >
+                                {{
+                                    removing ? 'Confirm removal' : 'Insert day'
+                                }}
+                            </button>
+                        </div>
                     </div>
                 </section>
                 <section class="rounded-lg border border-slate-200 p-3">

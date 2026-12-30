@@ -12,6 +12,7 @@ use App\Data\StakeholderData;
 use App\Http\Requests\StudioDashboardRequest;
 use App\Http\Requests\StudioHeaderRequest;
 use App\Http\Requests\StudioObjectiveRequest;
+use App\Http\Requests\StudioPeriodRequest;
 use App\Http\Requests\StudioProgressRequest;
 use App\Http\Requests\StudioRemoveObjectiveRequest;
 use App\Http\Requests\StudioRemoveRiskRequest;
@@ -106,6 +107,9 @@ class StudioController extends Controller
         foreach ($plan->stakeholders as $role) {
             $role->name = $draft['names'][$role->code] ?? $role->name;
         }
+        if (isset($draft['milestones'])) {
+            $plan->timeline->horizon_months = count($draft['milestones']);
+        }
         if (isset($draft['header'])) {
             $header = $draft['header'];
             $plan->header->project = $header['project'];
@@ -164,6 +168,7 @@ class StudioController extends Controller
             'availableObjective' => array_values($this->removedObjectives())[0] ?? null,
             'riskCapacity' => OppmYamlLoader::MAX_RISKS,
             'availableRisk' => $this->availableRisk(),
+            'periodCapacity' => OppmYamlLoader::MAX_PERIODS,
             'days' => $plan->timeline->horizon_months,
             'objectives' => $plan->key_results->count(),
             'edited' => array_filter(session(self::DRAFT, [])) !== [],
@@ -207,6 +212,106 @@ class StudioController extends Controller
         }
 
         return $labels;
+    }
+
+    public function reorderPeriod(StudioReorderRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $from = $request->integer('from');
+        $to = $request->integer('to');
+        $days = $plan->timeline->horizon_months;
+        if (max($from, $to) > $days) {
+            throw ValidationException::withMessages(['to' => 'Choose an existing day.']);
+        }
+        if ($from === $to) {
+            return to_route('studio');
+        }
+
+        $periods = range(1, $days);
+        $positions = array_combine($this->moveVisibleSlot($periods, $periods, $from, $to), $periods);
+        $labels = $this->milestones($plan);
+        $header = $this->headerFields($plan);
+        $header['day'] = $positions[$header['day']];
+        $changes = ['milestones' => $this->moveVisibleSlot($labels, $labels, $from, $to), 'header' => $header];
+        $order = $this->taskOrder($plan);
+        foreach ($plan->initiatives as $index => $task) {
+            $schedule = array_map(fn (int $day): int => $positions[$day], range($task->start_month, $task->end_month));
+            $start = min($schedule);
+            $end = max($schedule);
+            if ($end - $start + 1 !== count($schedule)) {
+                throw ValidationException::withMessages(['to' => 'This move would split Task '.($index + 1).'. Keep its days together or move just the milestone in the inspector.']);
+            }
+            $completed = array_map(fn (int $day): int => $positions[$day], $task->completed_months);
+            sort($completed);
+            if ($start === $task->start_month && $end === $task->end_month && $completed === $task->completed_months) {
+                continue;
+            }
+            $key = $order[$index];
+            $draft = session(self::DRAFT.'.'.$key, []);
+            $draft['plan']['start_month'] = $start;
+            $draft['plan']['end_month'] = $end;
+            $draft['days'] = $completed;
+            $changes[$key] = $draft;
+        }
+
+        $this->remember(self::UNDO, array_keys($changes), "Move Day {$from} to Day {$to}");
+        session()->forget(self::REDO);
+        foreach ($changes as $key => $value) {
+            session()->put(self::DRAFT.'.'.$key, $value);
+        }
+
+        return to_route('studio');
+    }
+
+    public function changePeriod(StudioPeriodRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $labels = $this->milestones($plan);
+        $day = $request->integer('day');
+        $action = $request->validated('action');
+        $remove = $action === 'remove';
+        if ($request->integer('days') !== count($labels) || $day > count($labels)) {
+            throw ValidationException::withMessages(['day' => 'Select a day on the current timeline.']);
+        }
+        if ($remove && (count($labels) === 1 || $labels[$day - 1] !== '')) {
+            throw ValidationException::withMessages(['day' => 'Keep at least one day and move or clear any milestone first.']);
+        }
+        if (! $remove && count($labels) >= OppmYamlLoader::MAX_PERIODS) {
+            throw ValidationException::withMessages(['day' => 'The timeline is full.']);
+        }
+
+        $position = $day + (int) ($action === 'after');
+        array_splice($labels, $position - 1, $remove ? 1 : 0, $remove ? [] : ['']);
+        $shift = static fn (int $date): int => $remove
+            ? $date - (int) ($date > $position)
+            : $date + (int) ($date >= $position);
+        $header = $this->headerFields($plan);
+        $header['day'] = min(count($labels), $shift($header['day']));
+        $changes = ['milestones' => $labels, 'header' => $header];
+        $order = $this->taskOrder($plan);
+        foreach ($plan->initiatives as $index => $task) {
+            if ($task->end_month < $position) {
+                continue;
+            }
+            if ($remove && (in_array($position, $task->completed_months, true)
+                || ($task->start_month === $position && $task->end_month === $position))) {
+                throw ValidationException::withMessages(['day' => 'Reopen recorded work and reschedule single-day tasks first.']);
+            }
+            $key = $order[$index];
+            $draft = session(self::DRAFT.'.'.$key, []);
+            $draft['plan']['start_month'] = $shift($task->start_month);
+            $draft['plan']['end_month'] = $task->end_month + ($remove ? -1 : 1);
+            $draft['days'] = array_map($shift, $task->completed_months);
+            $changes[$key] = $draft;
+        }
+
+        $this->remember(self::UNDO, array_keys($changes), ($remove ? 'Remove' : 'Insert').' Day '.$position);
+        session()->forget(self::REDO);
+        foreach ($changes as $key => $value) {
+            session()->put(self::DRAFT.'.'.$key, $value);
+        }
+
+        return to_route('studio');
     }
 
     public function updateTimeline(StudioTimelineRequest $request): RedirectResponse

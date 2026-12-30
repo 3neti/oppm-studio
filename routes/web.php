@@ -8,6 +8,8 @@ Route::inertia('/', 'Welcome')->name('home');
 Route::prefix('studio')->controller(StudioController::class)->group(function (): void {
     Route::get('/', '__invoke')->name('studio');
     Route::get('pdf', 'pdf')->name('studio.pdf');
+    Route::patch('timeline/order', 'reorderPeriod')->name('studio.reorderPeriod');
+    Route::patch('timeline/period', 'changePeriod')->name('studio.changePeriod');
     Route::patch('timeline', 'updateTimeline')->name('studio.updateTimeline');
     Route::patch('header', 'updateHeader')->name('studio.updateHeader');
     Route::post('roles', 'addRole')->name('studio.addRole');
