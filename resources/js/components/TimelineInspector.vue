@@ -8,7 +8,7 @@ import type { GridData } from '@/composables/useGridInspection';
 import { changePeriod, updateTimeline } from '@/routes/studio';
 
 const props = defineProps<
-    Pick<GridData, 'rows'> & {
+    Pick<GridData, 'rows' | 'risks'> & {
         day: number;
         reportDay: number;
         capacity: number;
@@ -321,6 +321,21 @@ defineExpose({ canClose, close });
                                 />I understand these status changes</label
                             >
                         </div>
+                        <p
+                            v-if="
+                                removing &&
+                                risks.some((risk) => risk.review_day === day)
+                            "
+                            class="font-semibold text-amber-900"
+                        >
+                            Removing this day clears the review date for
+                            {{
+                                risks
+                                    .filter((risk) => risk.review_day === day)
+                                    .map((risk) => 'Risk ' + risk.id)
+                                    .join(', ')
+                            }}.
+                        </p>
                         <p class="text-amber-800">
                             Review dates in notes and risk descriptions. They
                             stay as written.

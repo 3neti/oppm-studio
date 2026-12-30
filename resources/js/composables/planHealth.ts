@@ -51,6 +51,15 @@ export function planHealth(plan: GridData) {
             problems.push('Review which objectives this risk affects.');
         }
 
+        if (
+            risk.summary !== null &&
+            !risk.manual_forecast &&
+            risk.status !== 'resolved' &&
+            risk.review_day === null
+        ) {
+            problems.push('Set a forecast review deadline.');
+        }
+
         const date = dateWarning(risk.target_or_threshold);
 
         if (date) {
@@ -77,13 +86,21 @@ export function planHealth(plan: GridData) {
         }
     });
     plan.summary.forEach((entry, index) => {
-        const reason = dateWarning(entry.note);
+        if (entry.commentary && !entry.manual_forecast) {
+            return;
+        }
+
+        const reason = [...entry.note_warnings, dateWarning(entry.note)]
+            .filter(Boolean)
+            .join(' ');
 
         if (reason) {
             warnings.push({
                 kind: 'forecast',
                 index,
-                label: 'Forecast',
+                label: entry.note_warnings.length
+                    ? 'Review written note'
+                    : 'Forecast',
                 title: entry.heading,
                 reason,
             });

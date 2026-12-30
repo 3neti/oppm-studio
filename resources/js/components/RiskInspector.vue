@@ -10,6 +10,7 @@ const props = defineProps<
     Pick<GridData, 'roles' | 'groups'> & {
         risk: GridData['risks'][number];
         index: number;
+        days: number;
         creating?: boolean;
         editing?: boolean;
     }
@@ -22,6 +23,8 @@ const form = useForm({
     risk: props.index + 1,
     title: risk.title,
     status: risk.status,
+    review_day: risk.review_day,
+    manual_forecast: risk.manual_forecast,
     target_or_threshold: risk.target_or_threshold,
     summary: risk.summary ?? undefined,
     objective_impact: Object.fromEntries(
@@ -166,6 +169,20 @@ defineExpose({ canClose, close });
                         v-model="form.target_or_threshold"
                     />
                 </label>
+                <label
+                    class="flex items-center justify-between gap-3 font-semibold"
+                    >Review deadline
+                    <select
+                        v-model="form.review_day"
+                        :disabled="!editing && !creating"
+                        class="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs disabled:bg-slate-100"
+                    >
+                        <option :value="null">Unassigned</option>
+                        <option v-for="day in days" :key="day" :value="day">
+                            Day {{ day }}
+                        </option>
+                    </select></label
+                >
                 <fieldset :disabled="!editing && !creating">
                     <legend>Objective impact</legend>
                     <div
@@ -195,15 +212,36 @@ defineExpose({ canClose, close });
                         >
                     </div>
                 </fieldset>
-                <label v-if="risk.summary !== null" class="block font-semibold"
-                    >Summary &amp; Forecast<textarea
-                        class="field mt-1 block text-xs"
-                        required
-                        maxlength="160"
-                        rows="3"
-                        v-model="form.summary"
-                    />
-                </label>
+                <div
+                    v-if="risk.summary !== null"
+                    class="space-y-2 rounded-lg bg-slate-50 p-3"
+                >
+                    <label class="flex items-center gap-2 font-semibold"
+                        ><input
+                            type="checkbox"
+                            class="accent-teal-700"
+                            v-model="form.manual_forecast"
+                        />Use written note in forecast</label
+                    >
+                    <p class="text-xs text-slate-600">
+                        {{
+                            form.manual_forecast
+                                ? 'The written note replaces live commentary.'
+                                : 'Live commentary follows status, deadline, action and RACI. The written note is saved separately.'
+                        }}
+                    </p>
+                    <label
+                        v-if="form.manual_forecast || creating"
+                        class="block font-semibold"
+                        >Written note<textarea
+                            class="field mt-1 block text-xs"
+                            required
+                            maxlength="160"
+                            rows="3"
+                            v-model="form.summary"
+                        />
+                    </label>
+                </div>
                 <fieldset :disabled="!editing && !creating">
                     <RoleAssignments v-model="form.raci" :roles="roles" />
                 </fieldset>

@@ -10,6 +10,8 @@ class StudioRiskRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'review_day' => 'sometimes|nullable|integer|min:1',
+            'manual_forecast' => 'sometimes|boolean',
             'risk' => 'required|integer|min:1',
             'title' => 'required|string|max:65',
             'status' => 'required|in:resolved,pending,immediate',

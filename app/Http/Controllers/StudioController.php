@@ -26,6 +26,8 @@ use App\Http\Requests\StudioSummaryRequest;
 use App\Http\Requests\StudioTaskRequest;
 use App\Http\Requests\StudioTimelineRequest;
 use App\Services\OppmYamlLoader;
+use App\Services\RiskCommentary;
+use App\Services\RiskNoteReview;
 use App\Services\WorkPlanContent;
 use App\Services\WorkPlanRenderer;
 use Illuminate\Http\RedirectResponse;
@@ -43,7 +45,7 @@ class StudioController extends Controller
 
     private const REDO = self::DRAFT.'_redo';
 
-    public function __construct(private OppmYamlLoader $loader, private WorkPlanRenderer $renderer)
+    public function __construct(private OppmYamlLoader $loader, private WorkPlanRenderer $renderer, private RiskCommentary $commentary, private RiskNoteReview $noteReview)
     {
         abort_unless(app()->environment('local', 'testing'), 404);
     }
@@ -53,18 +55,27 @@ class StudioController extends Controller
         $plan = $this->loader->load(resource_path('oppm/fastrac_task_7_partial_progress.yaml'));
         $draft = session(self::DRAFT, []);
         $risks = [];
+        $contexts = [];
         foreach ($this->riskOrder() as $index) {
             $risk = $plan->risks[$index];
             $fields = $draft['risks'][$index] ?? [];
             $heading = 'Risk '.$risk->id;
+            if (preg_match('/^By Day (\d+),/', $plan->summary[$heading] ?? '', $match)) {
+                $risk->review_day = (int) $match[1];
+            }
             if (isset($fields['removed'])) {
                 unset($plan->summary[$heading], $plan->presentation['summary_status'][$heading]);
 
                 continue;
             }
+            $contexts[$heading] = $fields['note_context'] ?? $this->noteReview->context($risk->toArray(), $plan);
+            unset($fields['note_context']);
             $risks[] = $risk;
             if (isset($fields['summary'])) {
                 $plan->summary[$heading] = $fields['summary'];
+            }
+            if (isset($fields['summary']) && ! isset($fields['manual_forecast'])) {
+                $risk->manual_forecast = true;
             }
             unset($fields['summary']);
             foreach ($fields as $field => $value) {
@@ -154,6 +165,21 @@ class StudioController extends Controller
         }
         $plan->initiatives = new DataCollection(InitiativeData::class, $tasks);
 
+        $today = $this->headerFields($plan)['day'];
+        foreach ($plan->risks as $risk) {
+            $heading = 'Risk '.$risk->id;
+            if (isset($plan->summary[$heading])) {
+                $plan->presentation['note_warnings'][$heading] = $this->noteReview->warnings(
+                    $plan->summary[$heading], $contexts[$heading], $this->noteReview->context($risk->toArray(), $plan), $plan->stakeholders()
+                );
+                $line = $this->commentary->forecastLine($risk, $plan, $today);
+                $plan->presentation['risk_commentary'][$heading] = $line;
+                if (! $risk->manual_forecast) {
+                    $plan->presentation['live_forecasts'][$heading] = $line;
+                }
+            }
+        }
+
         return $plan;
     }
 
@@ -200,14 +226,18 @@ class StudioController extends Controller
         $rows = [];
         foreach (WorkPlanContent::forecast($plan) as [$heading, $entries]) {
             $text = $entries[0];
+            $commentary = $plan->presentation['risk_commentary'][$heading] ?? null;
             $note = match ($heading) {
                 'Startup' => session(self::DRAFT.'.notes.Startup', ''),
                 'Progress' => explode('. ', $text, 2)[1] ?? '',
-                default => $text,
+                default => $commentary ? $plan->summary[$heading] : $text,
             };
             $rows[] = [
                 'heading' => $heading,
-                'automatic' => $note === '' ? $text : rtrim(mb_substr($text, 0, -mb_strlen($note))),
+                'commentary' => $commentary,
+                'note_warnings' => $plan->presentation['note_warnings'][$heading] ?? [],
+                'manual_forecast' => $commentary !== null && ! isset($plan->presentation['live_forecasts'][$heading]),
+                'automatic' => $commentary ? '' : ($note === '' ? $text : rtrim(mb_substr($text, 0, -mb_strlen($note)))),
                 'note' => $note,
                 'status' => $plan->presentation['summary_status'][$heading],
                 'limit' => match ($heading) {
@@ -232,6 +262,20 @@ class StudioController extends Controller
         return $labels;
     }
 
+    private function reviewDayChanges(OppmData $plan, callable $map): array
+    {
+        $changes = [];
+        foreach ($plan->risks as $index => $risk) {
+            if ($risk->review_day !== null && $map($risk->review_day) !== $risk->review_day) {
+                $key = $this->riskKey($index);
+                $changes[$key] = session(self::DRAFT.'.'.$key, []);
+                $changes[$key]['review_day'] = $map($risk->review_day);
+            }
+        }
+
+        return $changes;
+    }
+
     public function reorderPeriod(StudioReorderRequest $request): RedirectResponse
     {
         $plan = $this->sample();
@@ -251,6 +295,7 @@ class StudioController extends Controller
         $header = $this->headerFields($plan);
         $header['day'] = $positions[$header['day']];
         $changes = ['milestones' => $this->moveVisibleSlot($labels, $labels, $from, $to), 'header' => $header];
+        $changes += $this->reviewDayChanges($plan, fn (int $day): int => $positions[$day]);
         $order = $this->taskOrder($plan);
         foreach ($plan->initiatives as $index => $task) {
             $schedule = array_map(fn (int $day): int => $positions[$day], range($task->start_month, $task->end_month));
@@ -306,6 +351,7 @@ class StudioController extends Controller
         $header = $this->headerFields($plan);
         $header['day'] = min(count($labels), $shift($header['day']));
         $changes = ['milestones' => $labels, 'header' => $header];
+        $changes += $this->reviewDayChanges($plan, fn (int $day): ?int => $remove && $day === $position ? null : $shift($day));
         $order = $this->taskOrder($plan);
         foreach ($plan->initiatives as $index => $task) {
             if ($task->end_month < $position) {
@@ -683,6 +729,7 @@ class StudioController extends Controller
                 $key = $this->riskKey($index);
                 $value = session(self::DRAFT.'.'.$key, []);
                 $value['summary'] = $request->validated('note');
+                $value['note_context'] = $this->noteReview->context($plan->risks[$index]->toArray(), $plan);
                 break;
             default:
                 if (preg_match('/^risk /i', $heading) || in_array(strtolower($heading), array_map('strtolower', [...array_keys($plan->summary), ...$hidden]), true)) {
@@ -722,7 +769,8 @@ class StudioController extends Controller
 
             return to_route('studio');
         }
-        if ($row['note'] === $note) {
+        $manual = $request->boolean('manual_forecast', true);
+        if ($row['note'] === $note && (! $row['commentary'] || $manual === $row['manual_forecast'])) {
             return to_route('studio');
         }
 
@@ -731,6 +779,12 @@ class StudioController extends Controller
         $this->remember(self::UNDO, $key, 'Edit '.$heading.' forecast');
         session()->forget(self::REDO);
         session()->put(self::DRAFT.'.'.$key.($index === false ? '' : '.summary'), $note);
+        if ($index !== false) {
+            session()->put(self::DRAFT.'.'.$key.'.manual_forecast', $manual);
+            if ($row['note'] !== $note) {
+                session()->put(self::DRAFT.'.'.$key.'.note_context', $this->noteReview->context($plan->risks[$index]->toArray(), $plan));
+            }
+        }
 
         return to_route('studio');
     }
@@ -997,6 +1051,12 @@ class StudioController extends Controller
     private function riskFields(StudioRiskRequest $request, OppmData $plan): array
     {
         $fields = $request->safe()->except('risk');
+        if (isset($fields['review_day'])) {
+            $fields['review_day'] = $request->integer('review_day');
+            if ($fields['review_day'] > $plan->timeline->horizon_months) {
+                throw ValidationException::withMessages(['review_day' => 'Choose a day within the project timeline.']);
+            }
+        }
         if (array_diff(array_keys($fields['objective_impact']), array_column($plan->keyResults(), 'id'))) {
             throw ValidationException::withMessages(['objective_impact' => 'Select objectives from this plan.']);
         }
@@ -1020,7 +1080,9 @@ class StudioController extends Controller
         if ($slot['forecast'] && count($plan->summary) >= OppmYamlLoader::MAX_FORECASTS && ! in_array('Risk '.$slot['id'], session(self::DRAFT.'.hiddenForecasts', []), true)) {
             throw ValidationException::withMessages(['summary' => 'Free a forecast row before restoring this linked risk.']);
         }
+        $fields += ['review_day' => null, 'manual_forecast' => isset($fields['summary'])];
         $key = 'risks.'.($request->integer('risk') - 1);
+        $fields['note_context'] = $this->noteReview->context($fields, $plan);
         $this->remember(self::UNDO, $key, 'Add Risk '.$slot['id']);
         session()->forget(self::REDO);
         session()->put(self::DRAFT.'.'.$key, $fields);
@@ -1060,6 +1122,7 @@ class StudioController extends Controller
         $fields = $this->riskFields($request, $plan);
         $heading = 'Risk '.$risk->id;
         $current = $risk->toArray() + ['summary' => $this->sample(true)->summary[$heading] ?? null];
+        $fields += ['review_day' => $risk->review_day, 'manual_forecast' => isset($fields['summary']) && $fields['summary'] !== $current['summary'] ? true : $risk->manual_forecast];
         if (isset($fields['summary']) && $current['summary'] === null) {
             throw ValidationException::withMessages(['summary' => 'This risk has no forecast entry.']);
         }
@@ -1067,6 +1130,9 @@ class StudioController extends Controller
             $key = $this->riskKey($index);
             $this->remember(self::UNDO, $key, 'Edit '.$heading);
             session()->forget(self::REDO);
+            $fields['note_context'] = isset($fields['summary']) && $fields['summary'] !== $current['summary']
+                ? $this->noteReview->context($fields, $plan)
+                : session(self::DRAFT.'.'.$key.'.note_context');
             session()->put(self::DRAFT.'.'.$key, $fields + ['summary' => $current['summary']]);
         }
 

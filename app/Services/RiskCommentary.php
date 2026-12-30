@@ -8,6 +8,35 @@ use App\Data\RiskData;
 
 class RiskCommentary
 {
+    public function forecastLine(RiskData $risk, OppmData $plan, int $today): string
+    {
+        $names = array_column($plan->stakeholders(), 'name', 'code');
+        $owners = [];
+        $codes = [];
+        foreach (['R', 'A'] as $role) {
+            $assigned = array_keys(array_filter($risk->raci, fn (string $value): bool => in_array($role, explode('/', $value), true)));
+            $namesForRole = array_map(fn (string $code): string => $names[$code] ?? $code, $assigned);
+            $owners[] = ($assigned ? implode(', ', $namesForRole) : 'Unassigned')." ({$role})";
+            $codes[] = ($assigned ? implode('/', $assigned) : 'Unassigned')." ({$role})";
+        }
+        if ($risk->status === 'resolved') {
+            return 'Resolved · '.implode(' · ', $owners).'.';
+        }
+        $day = $risk->review_day;
+        $timing = match (true) {
+            $day === null => 'Date unassigned',
+            $day < $today => "Overdue since Day {$day}",
+            $day === $today => "Due today (Day {$day})",
+            default => "By Day {$day}",
+        };
+        $status = $risk->status === 'immediate' ? 'Urgent' : 'Pending';
+        $action = trim($risk->target_or_threshold ?: $risk->title);
+        $prefix = "{$status} · {$timing} · ";
+        $line = $prefix.implode(' · ', $owners).' — '.$action;
+
+        return mb_strlen($line) <= 155 ? $line : $prefix.implode(' · ', $codes).' — '.$action;
+    }
+
     public function describe(OppmData $data): string
     {
         $brief = $this->brief($data);

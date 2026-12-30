@@ -343,6 +343,11 @@ class WorkPlanContent
         }
         $rows = [];
         foreach ($data->summary ?: ['Progress' => '{complete} of {total} initiatives complete.', 'Performance' => '{status}', 'Actions' => '{actions}', 'Forecast' => '{exposure}'] as $heading => $text) {
+            if (isset($data->presentation['live_forecasts'][$heading])) {
+                $rows[] = [$heading, [$data->presentation['live_forecasts'][$heading]]];
+
+                continue;
+            }
             $rows[] = [$heading, $text === '{actions}' ? $brief['actions'] : [trim(strtr($text, $values))]];
         }
 

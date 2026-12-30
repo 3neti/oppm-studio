@@ -921,5 +921,81 @@ it('derives completion after shortening or extending a schedule without recordin
     $this->patch(route('studio.changePeriod'), ['action' => 'remove', 'day' => 4, 'days' => 21])->assertSessionHasNoErrors();
     $check(3, ['G1', 'G6']);
     $this->patch(route('studio.changePeriod'), ['action' => 'before', 'day' => 2, 'days' => 20])->assertSessionHasNoErrors();
-    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('rows.2.completed_months', [1, 3, 4])->where('rows.2.completed_key_results',[]));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('rows.2.completed_months', [1, 3, 4])->where('rows.2.completed_key_results', []));
+});
+
+it('keeps risk action, owners and review timing live until the written note is selected', function (): void {
+    $this->withoutVite();
+    $page = $this->get(route('studio'));
+    $note = $page->inertiaProps('summary.3.note');
+    expect($page->inertiaProps('summary.2.commentary'))->toContain('Due today (Day 3)', 'Software lead, QA and docs (R)', 'Project lead (A)');
+    $risk = array_intersect_key($page->inertiaProps('risks.2'), array_flip(['title', 'status', 'objective_impact', 'raci', 'target_or_threshold', 'summary', 'manual_forecast'])) + ['risk' => 3, 'review_day' => 6];
+    $risk['raci']['SE'] = 'R';
+    $risk['raci']['QD'] = 'C';
+    $risk['target_or_threshold'] = 'Check the test ballot criteria.';
+    $this->patch(route('studio.updateRisk'), ['review_day' => 22] + $risk)->assertSessionHasErrors('review_day');
+    $this->patch(route('studio.updateRisk'), $risk)->assertSessionHasNoErrors();
+    $line = $this->get(route('studio'))->inertiaProps('summary.3.commentary');
+    expect($line)->toContain('Urgent', 'By Day 6', 'Software lead (R)', 'Project lead (A)', $risk['target_or_threshold']);
+    $pdf = function (): string {
+        $bytes = $this->get(route('studio.pdf'))->assertOk()->getContent();
+
+        return str_replace("\0", '', gzuncompress(explode('endstream', explode("stream\n", $bytes, 2)[1], 2)[0]));
+    };
+    expect($pdf())->toContain('By Day 6', 'Software lead \(R\)')->not->toContain($note);
+    $this->patch(route('studio.updateSummary'), ['heading' => 'Risk C', 'manual_forecast' => true, 'note' => $note])->assertSessionHasNoErrors();
+    expect($pdf())->toContain($note)->not->toContain('By Day 6');
+    $this->post(route('studio.undo'));
+    $this->patch(route('studio.updateRisk'), ['status' => 'resolved'] + $risk)->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.3.status', 'complete')->where('summary.3.note', $note)->where('summary.3.commentary', fn ($value) => str_starts_with($value, 'Resolved') && ! str_contains($value, 'Day 6')));
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.3.commentary', $line));
+});
+
+it('moves linked risk deadlines with days and clears a removed deadline', function (): void {
+    $this->withoutVite();
+    $url = route('studio.changePeriod');
+    $this->patch($url, ['days' => 21, 'action' => 'before', 'day' => 4])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('risks.2.review_day', 5)->where('risks.5.review_day', 3));
+    $this->patch(route('studio.reorderPeriod'), ['from' => 5, 'to' => 4])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('risks.5.review_day', 3)->where('risks.2.review_day', 4));
+    $this->patch($url, ['days' => 22, 'action' => 'remove', 'day' => 4])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('risks.2.review_day', null)->where('summary.3.commentary', fn ($value) => str_contains($value, 'Date unassigned')));
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('risks.2.review_day', 4));
+});
+
+it('reviews a written forecast against risk changes without rewriting it', function (): void {
+    $this->withoutVite();
+    $page = $this->get(route('studio'));
+    $note = $page->inertiaProps('summary.3.note');
+    expect($page->inertiaProps('summary.3.note_warnings'))->toBeEmpty()
+        ->and($page->inertiaProps('summary.2.note_warnings'))->toBeEmpty();
+    $risk = array_intersect_key($page->inertiaProps('risks.2'), array_flip(['title', 'status', 'objective_impact', 'raci', 'target_or_threshold', 'summary'])) + ['risk' => 3, 'review_day' => 6, 'manual_forecast' => true];
+    $risk['raci']['SE'] = 'R';
+    $risk['raci']['QD'] = 'C';
+    $this->patch(route('studio.updateRisk'), $risk)->assertSessionHasNoErrors();
+    $changed = fn (Assert $page) => $page->where('summary.3.note', $note)->where('summary.3.note_warnings', [
+        'Deadline changed from Day 4 to Day 6.',
+        'Responsible role changed from QA and docs to Software lead.',
+    ]);
+    $this->get(route('studio'))->assertInertia($changed);
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.3.note_warnings', []));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia($changed);
+    $url = route('studio.updateSummary');
+    $this->patch($url, ['heading' => 'Risk C', 'manual_forecast' => false, 'note' => $note])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.3.manual_forecast', false)->where('summary.3.note', $note)->has('summary.3.note_warnings', 2));
+    $this->patch($url, ['heading' => 'Risk C', 'note' => 'By Day 6, QA drafts the questions.'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('summary.3.note_warnings', 1)->where('summary.3.note_warnings.0', fn ($text) => str_contains($text, 'Software lead')));
+    $risk['summary'] = 'By Day 6, Software lead drafts the questions.';
+    $this->patch($url, ['heading' => 'Risk C', 'note' => $risk['summary']])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.3.note_warnings', []));
+    $risk['raci']['PL'] = 'C';
+    $risk['raci']['CE'] = 'A';
+    $risk['status'] = 'resolved';
+    $risk['target_or_threshold'] = 'Archive the response.';
+    $this->patch(route('studio.updateRisk'), $risk)->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('summary.3.note_warnings', 3)->where('summary.3.note_warnings.0', 'Status changed from urgent to resolved.')->where('summary.3.note_warnings.1','Accountable role changed from Project lead to Hardware.'));
 });

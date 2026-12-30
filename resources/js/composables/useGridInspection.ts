@@ -18,6 +18,9 @@ export type GridData = {
     summary: {
         heading: string;
         automatic: string;
+        commentary: string | null;
+        note_warnings: string[];
+        manual_forecast: boolean;
         note: string;
         limit: number;
         status: string;
@@ -36,6 +39,8 @@ export type GridData = {
         objective_impact: Record<string, string>;
         raci: Record<string, string>;
         summary: string | null;
+        review_day: number | null;
+        manual_forecast: boolean;
     }[];
     groups: { id: string; short_label: string; target: string }[];
     roles: { code: string; name: string }[];

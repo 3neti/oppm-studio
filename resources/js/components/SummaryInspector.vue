@@ -21,6 +21,7 @@ const mode = ref<'edit' | 'add' | 'remove'>('edit');
 const form = useForm({
     heading: row.heading,
     note: row.note,
+    manual_forecast: row.manual_forecast,
     status: row.status,
     source: '',
 });
@@ -213,11 +214,20 @@ defineExpose({ canClose, close });
                         </span>
                         <span
                             class="mt-1.5 block text-xs leading-4.5 break-words"
-                            >{{ item.automatic }}
-                            {{
-                                i === index && mode !== 'add'
-                                    ? form.note
-                                    : item.note
+                            >{{
+                                item.commentary &&
+                                !(i === index && mode === 'edit'
+                                    ? form.manual_forecast
+                                    : item.manual_forecast)
+                                    ? item.commentary
+                                    : [
+                                          item.automatic,
+                                          i === index && mode !== 'add'
+                                              ? form.note
+                                              : item.note,
+                                      ]
+                                          .filter(Boolean)
+                                          .join(' ')
                             }}</span
                         >
                     </button>
@@ -288,13 +298,75 @@ defineExpose({ canClose, close });
                         the page.
                     </p>
                     <template v-else>
+                        <div
+                            v-if="mode === 'edit' && row.commentary"
+                            class="space-y-2 rounded-lg bg-teal-50 p-3 text-teal-950"
+                        >
+                            <h3 class="font-semibold">Live risk commentary</h3>
+                            <p class="text-xs leading-5">
+                                {{ row.commentary }}
+                            </p>
+                            <p class="text-xs">
+                                R = Responsible · A = Accountable
+                            </p>
+                            <label class="flex items-center gap-2 font-semibold"
+                                ><input
+                                    type="checkbox"
+                                    v-model="form.manual_forecast"
+                                    class="accent-teal-700"
+                                />Use written note instead</label
+                            >
+                        </div>
+                        <div
+                            v-if="mode === 'edit' && row.note_warnings.length"
+                            class="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-950"
+                            role="status"
+                        >
+                            <h3 class="font-semibold">
+                                {{
+                                    form.manual_forecast
+                                        ? 'Review written note'
+                                        : 'Saved note needs review'
+                                }}
+                            </h3>
+                            <ul class="list-disc pl-4">
+                                <li
+                                    v-for="warning in row.note_warnings"
+                                    :key="warning"
+                                >
+                                    {{ warning }}
+                                </li>
+                            </ul>
+                            <p
+                                v-if="
+                                    form.manual_forecast &&
+                                    form.note !== row.note
+                                "
+                            >
+                                Changes will be checked when you apply them.
+                            </p>
+                            <button
+                                v-else-if="form.manual_forecast"
+                                class="rounded-md border border-amber-300 bg-white px-2.5 py-1.5 font-semibold"
+                                type="button"
+                                @click="form.manual_forecast = false"
+                            >
+                                Use live commentary
+                            </button>
+                            <p v-else>
+                                The page uses live commentary. Your written note
+                                stays saved.
+                            </p>
+                        </div>
                         <div class="flex justify-between">
                             <label for="forecast-note" class="font-semibold">{{
                                 mode === 'add'
                                     ? 'Forecast note'
-                                    : row.heading === 'Startup'
-                                      ? 'Startup note (optional)'
-                                      : row.heading + ' forecast'
+                                    : row.commentary
+                                      ? 'Written note'
+                                      : row.heading === 'Startup'
+                                        ? 'Startup note (optional)'
+                                        : row.heading + ' forecast'
                             }}</label
                             ><span class="text-xs text-slate-500"
                                 >{{ form.note.length }} / {{ limit }}</span
@@ -302,6 +374,17 @@ defineExpose({ canClose, close });
                         </div>
                         <textarea
                             id="forecast-note"
+                            :readonly="
+                                mode === 'edit' &&
+                                !!row.commentary &&
+                                !form.manual_forecast
+                            "
+                            :class="{
+                                'bg-slate-50 text-slate-500':
+                                    mode === 'edit' &&
+                                    row.commentary &&
+                                    !form.manual_forecast,
+                            }"
                             v-model="form.note"
                             :required="
                                 mode === 'add' || row.heading !== 'Startup'
@@ -320,7 +403,7 @@ defineExpose({ canClose, close });
                                     ? 'Funding figures update from the dashboard. Your note follows them.'
                                     : row.heading === 'Progress'
                                       ? 'Task counts update from the timeline. Edit the outlook here.'
-                                      : 'This note is shared with the risk inspector. Review the owner and deadline when the risk changes.'
+                                      : 'Edit the action, deadline and responsibilities in the risk inspector. Written notes stay as entered.'
                             }}
                         </p>
                     </template>

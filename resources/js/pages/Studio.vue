@@ -1684,6 +1684,7 @@ function onScroll() {
                 v-else-if="selected?.row === -4"
                 ref="inspector"
                 :milestones="milestones"
+                :risks="risks"
                 :capacity="periodCapacity"
                 :rows="rows"
                 :report-day="header.day"
@@ -1756,11 +1757,14 @@ function onScroll() {
                 @close="closeInspector"
             />
             <RiskInspector
+                :days="days"
                 v-else-if="selected?.row === -6 && availableRisk"
                 ref="inspector"
                 creating
                 :risk="{
                     id: availableRisk.id,
+                    review_day: null,
+                    manual_forecast: false,
                     title: '',
                     status: 'pending',
                     objective_impact: {},
@@ -1774,6 +1778,7 @@ function onScroll() {
                 @close="closeInspector"
             />
             <RiskInspector
+                :days="days"
                 v-else-if="inspecting && riskIndex >= 0"
                 :key="riskIndex"
                 ref="inspector"
