@@ -24,7 +24,7 @@ import TaskInspector from '@/components/TaskInspector.vue';
 import TimelineInspector from '@/components/TimelineInspector.vue';
 import { useGridInspection } from '@/composables/useGridInspection';
 import type { GridData } from '@/composables/useGridInspection';
-import { reorderTask, pdf, progress, reset, undo, redo } from '@/routes/studio';
+import { reorderRisk, reorderTask, pdf, progress, reset, undo, redo } from '@/routes/studio';
 
 type Primitive = {
     tag: 'line' | 'rect' | 'text' | 'circle';
@@ -47,6 +47,8 @@ const props = defineProps<
         elements: Primitive[];
         tasks: number;
         capacity: number;
+        riskCapacity: number;
+        availableRisk: { id: string; slot: number; forecast: boolean } | null;
         objectives: number;
         edited: boolean;
         undoLabel: string | null;
@@ -192,6 +194,7 @@ const {
     dashboardPitch,
     riskY,
     riskPitch,
+    riskTop,
     riskIndex,
     hover,
     selected,
@@ -223,6 +226,12 @@ const inspecting = computed(
     () =>
         (selected.value?.row ?? 0) < 0 ||
         selected.value?.col === props.groups.length,
+);
+watch(
+    () => props.risks.length,
+    () => {
+        clear();
+    },
 );
 function closeInspector() {
     clear();
@@ -315,6 +324,27 @@ const moving = ref<{
     y: number;
 }>();
 const movedRow = ref<number>();
+const handles = computed(() => [
+    ...props.rows.map((task, i) => ({
+        label: 'Task ' + (i + 1),
+        title: task.title,
+        y: top + i * pitch.value,
+        h: pitch.value,
+        offset: 0,
+        count: props.tasks,
+    })),
+    ...props.risks.map((risk, i) => ({
+        label: 'Risk ' + risk.id,
+        title: risk.title,
+        y: riskTop + i * riskPitch,
+        h: riskPitch,
+        offset: props.tasks,
+        count: props.risks.length,
+    })),
+]);
+const highlightedHandle = computed(
+    () => handles.value[moving.value?.from ?? movedRow.value ?? -1],
+);
 const dropY = computed(() => {
     const move = moving.value;
 
@@ -322,7 +352,9 @@ const dropY = computed(() => {
         return;
     }
 
-    return top + pitch.value * (move.to + (move.to > move.from ? 1 : 0));
+    const target = handles.value[move.to];
+
+    return target.y + (move.to > move.from ? target.h : 0);
 });
 function startMove(event: PointerEvent, from: number) {
     if (
@@ -358,19 +390,20 @@ function trackMove(event: PointerEvent) {
     );
     move.x = event.clientX;
     move.y = event.clientY;
+    const { offset, h, count } = handles.value[move.from];
+    const index = Math.floor((point.y - handles.value[offset].y) / h);
     move.to =
-        point.x < 36 ||
-        point.x > 715.5 ||
-        point.y < top ||
-        point.y >= top + height
+        point.x < 36 || point.x > 715.5 || index < 0 || index >= count
             ? move.from
-            : Math.floor((point.y - top) / pitch.value);
+            : offset + index;
 }
-function moveTask(from: number, to: number) {
+function moveRow(from: number, to: number) {
+    const { offset, count } = handles.value[from];
+
     if (
         from === to ||
-        to < 0 ||
-        to >= props.tasks ||
+        to < offset ||
+        to >= offset + count ||
         saving.value ||
         inspecting.value
     ) {
@@ -381,8 +414,8 @@ function moveTask(from: number, to: number) {
     saving.value = true;
     message.value = '';
     router.patch(
-        reorderTask.url(),
-        { from: from + 1, to: to + 1 },
+        offset ? reorderRisk.url() : reorderTask.url(),
+        { from: from - offset + 1, to: to - offset + 1 },
         {
             preserveScroll: true,
             onSuccess: () => {
@@ -391,7 +424,7 @@ function moveTask(from: number, to: number) {
             },
             onError: (errors) => {
                 message.value =
-                    Object.values(errors)[0] || 'Could not move the task.';
+                    Object.values(errors)[0] || 'Could not move the row.';
             },
             onFinish: () => {
                 saving.value = false;
@@ -414,8 +447,10 @@ function keyboardMove(event: KeyboardEvent, index: number) {
         event.preventDefault();
         const to = index + (event.key === 'ArrowUp' ? -1 : 1);
 
-        if (to >= 0 && to < props.tasks) {
-            moveTask(index, to);
+        const { offset, count } = handles.value[index];
+
+        if (to >= offset && to < offset + count) {
+            moveRow(index, to);
             sheet.value
                 ?.querySelector<SVGElement>('[data-handle="' + to + '"]')
                 ?.focus();
@@ -475,7 +510,7 @@ function endPan(event: PointerEvent) {
         trackMove(event);
         const { from, to } = moving.value;
         moving.value = undefined;
-        moveTask(from, to);
+        moveRow(from, to);
 
         return;
     }
@@ -577,6 +612,25 @@ function onScroll() {
                     {{ tasks >= capacity ? '· Full' : '' }}</span
                 >
             </div>
+            <div class="flex items-center gap-1">
+                <button
+                    aria-label="Add risk"
+                    :disabled="inspecting || saving || !availableRisk"
+                    @click="selected = { row: -6, col: groups.length }"
+                >
+                    <Plus :size="15" />Add risk
+                </button>
+                <span
+                    class="text-xs text-slate-500"
+                    :title="
+                        availableRisk
+                            ? 'Available risk row'
+                            : 'Open a risk to remove it and free a row.'
+                    "
+                    >{{ risks.length }}/{{ riskCapacity }}
+                    {{ availableRisk ? '' : '· Full' }}</span
+                >
+            </div>
             <div class="flex items-center gap-0.5">
                 <button
                     aria-label="Undo"
@@ -641,7 +695,7 @@ function onScroll() {
             <section
                 ref="viewport"
                 tabindex="0"
-                aria-label="Work plan. Enter to select, arrow keys to inspect, Escape to clear. Drag to pan."
+                aria-label="Work plan. Enter to select, arrow keys to inspect, Escape to clear. Drag a task number or risk letter to reorder. Drag elsewhere to pan."
                 class="workspace flex min-h-0 flex-1 touch-auto overflow-auto select-none focus-visible:outline-teal-700"
                 :class="
                     moving || drag?.moved
@@ -832,44 +886,47 @@ function onScroll() {
                             rx="1"
                         />
                     </g>
-                    <g class="print:hidden" v-if="!inspecting && tasks > 1">
+                    <g class="print:hidden" v-if="!inspecting">
                         <rect
-                            v-if="moving || (movedRow !== undefined && !detail)"
+                            v-if="
+                                highlightedHandle &&
+                                !detail &&
+                                riskY === undefined
+                            "
                             pointer-events="none"
                             x="36"
-                            :y="top + (moving?.from ?? movedRow ?? 0) * pitch"
+                            :y="highlightedHandle.y"
                             width="679.5"
-                            :height="pitch"
+                            :height="highlightedHandle.h"
                             fill="#14b8a6"
                             fill-opacity=".2"
                             stroke="#00796b"
                             stroke-width=".85"
                         />
                         <g
-                            v-for="(row, i) in rows"
+                            v-for="(row, i) in handles"
+                            v-show="row.count > 1"
                             :key="'handle' + i"
                             :data-handle="i"
                             class="row-grip"
                             role="button"
                             tabindex="0"
                             :aria-label="
-                                'Move Task ' + (i + 1) + ' · ' + row.title
+                                'Move ' + row.label + ' · ' + row.title
                             "
                             aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                            :transform="
-                                'translate(93.4 ' + (top + i * pitch) + ')'
-                            "
+                            :transform="'translate(93.4 ' + row.y + ')'"
                             @keydown.stop="keyboardMove($event, i)"
                             @pointerdown.stop.prevent="startMove($event, i)"
                             @pointermove.stop="hover = undefined"
                             @pointerenter="hover = undefined"
                         >
                             <title>
-                                Drag Task {{ i + 1 }} or use Alt + ↑ / ↓
+                                Drag {{ row.label }} or use Alt + ↑ / ↓
                             </title>
                             <rect
                                 width="14"
-                                :height="pitch"
+                                :height="row.h"
                                 fill="transparent"
                             />
                             <g
@@ -879,7 +936,7 @@ function onScroll() {
                             >
                                 <rect
                                     width="14"
-                                    :height="pitch"
+                                    :height="row.h"
                                     fill="#00766b"
                                 />
                                 <g v-for="dx in [5.5, 8.5]" :key="dx">
@@ -887,7 +944,7 @@ function onScroll() {
                                         v-for="dy in [-2.5, 0, 2.5]"
                                         :key="dy"
                                         :cx="dx"
-                                        :cy="pitch / 2 + dy"
+                                        :cy="row.h / 2 + dy"
                                         r=".85"
                                         fill="white"
                                     />
@@ -938,15 +995,18 @@ function onScroll() {
                     <GripVertical :size="16" class="shrink-0 text-teal-700" />
                     <div>
                         <strong class="text-teal-800"
-                            >Task {{ moving.from + 1 }}
+                            >{{ handles[moving.from].label }}
                             {{
                                 moving.to === moving.from
                                     ? '· Drag to reorder'
-                                    : '→ Position ' + (moving.to + 1)
+                                    : '→ Position ' +
+                                      (moving.to -
+                                          handles[moving.from].offset +
+                                          1)
                             }}</strong
                         >
                         <div class="font-medium">
-                            {{ rows[moving.from].title }}
+                            {{ handles[moving.from].title }}
                         </div>
                     </div>
                 </div>
@@ -1163,6 +1223,24 @@ function onScroll() {
                 @close="closeInspector"
             />
             <RiskInspector
+                v-else-if="selected?.row === -6 && availableRisk"
+                ref="inspector"
+                creating
+                :risk="{
+                    id: availableRisk.id,
+                    title: '',
+                    status: 'pending',
+                    objective_impact: {},
+                    raci: {},
+                    target_or_threshold: '',
+                    summary: availableRisk.forecast ? '' : null,
+                }"
+                :index="availableRisk.slot - 1"
+                :roles="roles"
+                :groups="groups"
+                @close="closeInspector"
+            />
+            <RiskInspector
                 v-else-if="inspecting && riskIndex >= 0"
                 :key="riskIndex"
                 ref="inspector"
@@ -1211,26 +1289,28 @@ function onScroll() {
             ><span>{{ days }} days</span>
             <span class="ml-auto hidden sm:inline">{{
                 inspecting
-                    ? timelineColumn
-                        ? 'Editing timeline · Esc to close'
-                        : headerActive
-                          ? 'Editing project header · Esc to close'
-                          : roleColumn
-                            ? 'Editing roles · Esc to close'
-                            : objectiveColumn
-                              ? 'Editing objective · Esc to close'
-                              : summaryIndex >= 0
-                                ? 'Editing forecast · Esc to close'
-                                : dashboardIndex >= 0
-                                  ? 'Editing dashboard · Esc to close'
-                                  : riskIndex >= 0
-                                    ? 'Editing risk · Esc to close'
-                                    : 'Editing task · Esc to close'
+                    ? selected?.row === -6
+                        ? 'Adding risk · Esc to close'
+                        : timelineColumn
+                          ? 'Editing timeline · Esc to close'
+                          : headerActive
+                            ? 'Editing project header · Esc to close'
+                            : roleColumn
+                              ? 'Editing roles · Esc to close'
+                              : objectiveColumn
+                                ? 'Editing objective · Esc to close'
+                                : summaryIndex >= 0
+                                  ? 'Editing forecast · Esc to close'
+                                  : dashboardIndex >= 0
+                                    ? 'Editing dashboard · Esc to close'
+                                    : riskIndex >= 0
+                                      ? 'Editing risk · Esc to close'
+                                      : 'Editing task · Esc to close'
                     : selected
                       ? 'Click again or press Esc to clear'
                       : tasks >= capacity
-                        ? 'Drag a task number to reorder · Remove a task to free a row.'
-                        : 'Drag a task number to reorder · Click a label to edit'
+                        ? 'Drag a task number or risk letter to reorder · Remove a task or risk to free its row.'
+                        : 'Drag a task number or risk letter to reorder · Click a label to edit'
             }}</span>
         </footer>
     </main>

@@ -5,11 +5,13 @@ namespace App\Http\Controllers;
 use App\Data\DashboardItemData;
 use App\Data\InitiativeData;
 use App\Data\OppmData;
+use App\Data\RiskData;
 use App\Data\StageBandData;
 use App\Http\Requests\StudioDashboardRequest;
 use App\Http\Requests\StudioHeaderRequest;
 use App\Http\Requests\StudioObjectiveRequest;
 use App\Http\Requests\StudioProgressRequest;
+use App\Http\Requests\StudioRemoveRiskRequest;
 use App\Http\Requests\StudioRemoveTaskRequest;
 use App\Http\Requests\StudioReorderRequest;
 use App\Http\Requests\StudioRiskRequest;
@@ -44,13 +46,21 @@ class StudioController extends Controller
     {
         $plan = $this->loader->load(resource_path('oppm/fastrac_task_7_partial_progress.yaml'));
         $draft = session(self::DRAFT, []);
-        foreach ($draft['risks'] ?? [] as $index => $fields) {
+        $risks = [];
+        foreach ($this->riskOrder() as $index) {
             $risk = $plan->risks[$index];
+            $fields = $draft['risks'][$index] ?? [];
             $heading = 'Risk '.$risk->id;
+            if (isset($fields['removed'])) {
+                unset($plan->summary[$heading], $plan->presentation['summary_status'][$heading]);
+
+                continue;
+            }
+            $risks[] = $risk;
             if (isset($fields['summary'])) {
                 $plan->summary[$heading] = $fields['summary'];
-                unset($fields['summary']);
             }
+            unset($fields['summary']);
             foreach ($fields as $field => $value) {
                 $risk->{$field} = $value;
             }
@@ -62,6 +72,7 @@ class StudioController extends Controller
                 };
             }
         }
+        $plan->risks = new DataCollection(RiskData::class, $risks);
         if (isset($draft['dashboard'])) {
             $this->applyDashboard($plan, $draft['dashboard']);
         }
@@ -132,6 +143,8 @@ class StudioController extends Controller
             'roles' => $plan->stakeholders(),
             'tasks' => $plan->initiatives->count(),
             'capacity' => OppmYamlLoader::MAX_TASKS,
+            'riskCapacity' => OppmYamlLoader::MAX_RISKS,
+            'availableRisk' => $this->availableRisk(),
             'days' => $plan->timeline->horizon_months,
             'objectives' => $plan->key_results->count(),
             'edited' => array_filter(session(self::DRAFT, [])) !== [],
@@ -239,7 +252,7 @@ class StudioController extends Controller
             foreach ($rows as $index => $row) {
                 $assignments = $this->validateRoles($plan, $matrix[$index]);
                 if ($assignments != $row->raci) {
-                    $path = $section === 'tasks' ? (string) $this->taskOrder($plan)[$index] : 'risks.'.$index;
+                    $path = $section === 'tasks' ? (string) $this->taskOrder($plan)[$index] : $this->riskKey($index);
                     $paths[] = $path;
                     $key = $path.($section === 'tasks' ? '.plan.raci' : '.raci');
                     $changes[$key] = $assignments;
@@ -292,7 +305,7 @@ class StudioController extends Controller
         }
 
         $index = array_search($heading, array_map(fn (array $risk): string => 'Risk '.$risk['id'], $plan->risks()), true);
-        $key = $index === false ? 'notes.'.$heading : 'risks.'.$index;
+        $key = $index === false ? 'notes.'.$heading : $this->riskKey($index);
         $this->remember(self::UNDO, $key, 'Edit '.$heading.' forecast');
         session()->forget(self::REDO);
         session()->put(self::DRAFT.'.'.$key.($index === false ? '' : '.summary'), $note);
@@ -458,6 +471,107 @@ class StudioController extends Controller
         return array_filter($raci, fn ($value) => $value !== null && $value !== '');
     }
 
+    /** @return list<int> All slots, including temporarily removed risks. */
+    private function riskOrder(): array
+    {
+        return session(self::DRAFT.'.riskOrder', range(0, OppmYamlLoader::MAX_RISKS - 1));
+    }
+
+    /** @return array<int,int> Display positions mapped to stable draft slots. */
+    private function visibleRiskSlots(): array
+    {
+        $draft = session(self::DRAFT.'.risks', []);
+
+        return array_filter($this->riskOrder(), fn (int $slot): bool => ! isset($draft[$slot]['removed']));
+    }
+
+    private function riskKey(int $index): string
+    {
+        return 'risks.'.array_values($this->visibleRiskSlots())[$index];
+    }
+
+    public function reorderRisk(StudioReorderRequest $request): RedirectResponse
+    {
+        $slots = $this->visibleRiskSlots();
+        $from = $request->integer('from');
+        $to = $request->integer('to');
+        if (max($from, $to) > count($slots)) {
+            throw ValidationException::withMessages(['to' => 'Choose a position within the risk register.']);
+        }
+        if ($from !== $to) {
+            $order = array_values($slots);
+            $risk = $this->sample()->risks[$from - 1];
+            $this->remember(self::UNDO, 'riskOrder', "Move Risk {$risk->id} to {$to}");
+            $moved = array_splice($order, $from - 1, 1);
+            array_splice($order, $to - 1, 0, $moved);
+            $positions = array_combine(array_keys($slots), $order);
+            session()->forget(self::REDO);
+            session()->put(self::DRAFT.'.riskOrder', array_replace($this->riskOrder(), $positions));
+        }
+
+        return to_route('studio');
+    }
+
+    private function availableRisk(): ?array
+    {
+        foreach (session(self::DRAFT.'.risks', []) as $index => $fields) {
+            if (isset($fields['removed'])) {
+                return ['slot' => $index + 1, 'id' => $fields['removed'], 'forecast' => $fields['forecast']];
+            }
+        }
+
+        return null;
+    }
+
+    private function riskFields(StudioRiskRequest $request, OppmData $plan): array
+    {
+        $fields = $request->safe()->except('risk');
+        if (array_diff(array_keys($fields['objective_impact']), array_column($plan->keyResults(), 'id'))) {
+            throw ValidationException::withMessages(['objective_impact' => 'Select objectives from this plan.']);
+        }
+        $fields['objective_impact'] = array_filter($fields['objective_impact']);
+        $fields['raci'] = $this->validateRoles($plan, $fields['raci']);
+
+        return $fields;
+    }
+
+    public function addRisk(StudioRiskRequest $request): RedirectResponse
+    {
+        $slot = $this->availableRisk();
+        $plan = $this->sample();
+        if (! $slot || $plan->risks->count() >= OppmYamlLoader::MAX_RISKS || $request->integer('risk') !== $slot['slot']) {
+            throw ValidationException::withMessages(['risk' => 'Choose an available risk row.']);
+        }
+        $fields = $this->riskFields($request, $plan);
+        if ($slot['forecast'] !== isset($fields['summary'])) {
+            throw ValidationException::withMessages(['summary' => 'Include a fresh note only for a linked forecast row.']);
+        }
+        $key = 'risks.'.($request->integer('risk') - 1);
+        $this->remember(self::UNDO, $key, 'Add Risk '.$slot['id']);
+        session()->forget(self::REDO);
+        session()->put(self::DRAFT.'.'.$key, $fields);
+
+        return to_route('studio');
+    }
+
+    public function removeRisk(StudioRemoveRiskRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $risk = $plan->risks[$request->integer('risk') - 1] ?? null;
+        if (! $risk || $risk->id !== $request->validated('id')) {
+            throw ValidationException::withMessages(['risk' => 'Select an existing risk.']);
+        }
+        $key = $this->riskKey($request->integer('risk') - 1);
+        $this->remember(self::UNDO, $key, 'Remove Risk '.$risk->id);
+        session()->forget(self::REDO);
+        session()->put(self::DRAFT.'.'.$key, [
+            'removed' => $risk->id,
+            'forecast' => isset($plan->summary['Risk '.$risk->id]),
+        ]);
+
+        return to_route('studio');
+    }
+
     public function updateRisk(StudioRiskRequest $request): RedirectResponse
     {
         $plan = $this->sample();
@@ -466,19 +580,14 @@ class StudioController extends Controller
         if (! $risk) {
             throw ValidationException::withMessages(['risk' => 'Select an existing risk.']);
         }
-        $fields = $request->safe()->except('risk');
-        if (array_diff(array_keys($fields['objective_impact']), array_column($plan->keyResults(), 'id'))) {
-            throw ValidationException::withMessages(['objective_impact' => 'Select objectives from this plan.']);
-        }
-        $fields['objective_impact'] = array_filter($fields['objective_impact']);
-        $fields['raci'] = $this->validateRoles($plan, $fields['raci']);
+        $fields = $this->riskFields($request, $plan);
         $heading = 'Risk '.$risk->id;
         $current = $risk->toArray() + ['summary' => $plan->summary[$heading] ?? null];
         if (isset($fields['summary']) && $current['summary'] === null) {
             throw ValidationException::withMessages(['summary' => 'This risk has no forecast entry.']);
         }
         if ($fields != array_intersect_key($current, $fields)) {
-            $key = 'risks.'.$index;
+            $key = $this->riskKey($index);
             $this->remember(self::UNDO, $key, 'Edit '.$heading);
             session()->forget(self::REDO);
             session()->put(self::DRAFT.'.'.$key, $fields + ['summary' => $current['summary']]);

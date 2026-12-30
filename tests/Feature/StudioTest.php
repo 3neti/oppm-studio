@@ -492,3 +492,98 @@ it('reorders whole tasks and keeps subsequent timeline edits attached through un
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
         ->where('rows.12.title', $title)->where('rows.12.completed_months', [2, 3]));
 });
+
+it('replaces a risk and its forecast without changing the identities of other risks', function (): void {
+    $this->withoutVite();
+    $add = route('studio.addRisk');
+    $remove = route('studio.removeRisk');
+    $risk = [
+        'risk' => 3, 'title' => 'Pilot kit fails final acceptance', 'status' => 'pending',
+        'target_or_threshold' => 'Run the checklist.', 'summary' => 'Hardware and QA test the kit.',
+        'objective_impact' => ['G3' => 'direct', 'G5' => 'indirect'],
+        'raci' => ['INV' => null, 'PL' => 'A', 'SE' => 'C', 'DO' => null, 'CE' => 'R', 'QD' => 'R'],
+    ];
+    $this->post($add, $risk)->assertSessionHasErrors('risk');
+    $this->delete($remove, ['risk' => 3, 'id' => 'C'])->assertSessionHasNoErrors();
+    $this->delete($remove, ['risk' => 3, 'id' => 'C'])->assertSessionHasErrors('risk');
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->has('risks', 5)->where('risks.2.id', 'D')->where('availableRisk.id', 'C')
+        ->has('summary', 3)->where('summary.2.heading', 'Risk F'));
+    $this->patch(route('studio.updateSummary'), ['heading' => 'Risk F', 'note' => 'Review the gap.'])->assertSessionHasNoErrors();
+    $this->post($add, array_diff_key($risk, ['summary' => true]))->assertSessionHasErrors('summary');
+    $this->post($add, $risk)->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->has('risks', 6)->where('availableRisk', null)->where('risks.2.title', $risk['title'])
+        ->where('risks.2.raci.CE', 'R')->missing('risks.2.raci.INV')
+        ->where('risks.2.objective_impact', $risk['objective_impact'])
+        ->where('summary.3.note', $risk['summary'])->where('summary.3.status', 'in_progress')
+        ->where('risks.5.summary', 'Review the gap.'));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $stream = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $stream))->toContain($risk['title'], $risk['summary'], 'Review the gap.')->not->toContain('DRE and OMR applicability unresolved');
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('risks', 5)->has('summary', 3));
+    $this->post(route('studio.undo'));
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('edited', false)
+        ->where('risks.2.title', 'DRE and OMR applicability unresolved')->where('risks.2.raci.CE', 'C'));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('availableRisk.id', 'C'));
+});
+
+it('can clear the register and add a risk with no forecast entry', function (): void {
+    $this->withoutVite();
+    foreach (range('A', 'F') as $id) {
+        $this->delete(route('studio.removeRisk'), ['risk' => 1, 'id' => $id])->assertSessionHasNoErrors();
+    }
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('risks', 0)->has('summary', 2));
+    $this->post(route('studio.addRisk'), [
+        'risk' => 1, 'title' => 'Payment delay', 'status' => 'pending', 'target_or_threshold' => 'Review receipts.',
+        'objective_impact' => ['G6' => 'direct'],
+        'raci' => ['INV' => 'A', 'PL' => 'R', 'SE' => null, 'DO' => null, 'CE' => null, 'QD' => null],
+    ])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->has('risks', 1)->where('risks.0.title', 'Payment delay')->where('risks.0.summary', null)->has('summary', 2));
+    $this->delete(route('studio.reset'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('risks', 6)->has('summary', 4));
+});
+
+it('moves risk rows with their identities, impact, assignments and forecast links', function (): void {
+    $this->withoutVite();
+    $url = route('studio.reorderRisk');
+    $move = ['from' => 3, 'to' => 1];
+    $this->patch($url, $move)->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('risks.0.id', 'C')->where('risks.1.id', 'A')->where('risks.2.id', 'B')
+        ->where('risks.0.status', 'immediate')->where('risks.0.raci.PL', 'A')->where('risks.0.raci.QD', 'R')
+        ->where('risks.0.objective_impact.G3', 'direct')->where('risks.0.objective_impact.G2', 'indirect')
+        ->where('summary.3.heading', 'Risk C')->where('undoLabel', 'Move Risk C to 1'));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $page = str_replace("\0", '', gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]));
+    $first = 'DRE and OMR applicability unresolved';
+    $second = 'Startup funding received on Day 1';
+    expect($page)->toContain($first, $second);
+    expect(strpos($page, $first))->toBeLessThan(strpos($page, $second));
+    $this->post(route('studio.undo'));
+    $this->patch($url, ['from' => 2, 'to' => 2])->assertSessionHasNoErrors();
+    $this->patch($url, ['from' => 1, 'to' => 7])->assertSessionHasErrors('to');
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('risks.2.id', 'C')->where('edited', false)->where('redoLabel', 'Move Risk C to 1'));
+    $this->post(route('studio.redo'));
+    $this->patch(route('studio.updateSummary'), ['heading' => 'Risk C', 'note' => 'Check scanner rules.'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('risks.0.summary', 'Check scanner rules.'));
+    $this->delete(route('studio.removeRisk'), ['risk' => 2, 'id' => 'A'])->assertSessionHasNoErrors();
+    $this->patch($url, ['from' => 1, 'to' => 5])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('risks.4.id', 'C')->where('risks.4.summary', 'Check scanner rules.')->where('availableRisk.id', 'A'));
+    $this->post(route('studio.addRisk'), [
+        'risk' => 1, 'title' => 'Funding delay', 'status' => 'pending', 'target_or_threshold' => 'Review receipts.',
+        'objective_impact' => ['G6' => 'direct'],
+        'raci' => ['INV' => 'A', 'PL' => 'R', 'SE' => null, 'DO' => null, 'CE' => null, 'QD' => null],
+    ])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('risks.1.id', 'A')->where('risks.1.title', 'Funding delay')->where('risks.5.id', 'C')
+        ->where('risks.5.summary', 'Check scanner rules.'));
+    $this->delete(route('studio.reset'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('risks.0.id', 'A')->where('risks.2.id', 'C'));
+});

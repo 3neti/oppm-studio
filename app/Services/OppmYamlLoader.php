@@ -12,6 +12,8 @@ class OppmYamlLoader
 {
     public const MAX_TASKS = 22;
 
+    public const MAX_RISKS = 6;
+
     public function load(string $path): OppmData
     {
         if (! file_exists($path)) {
@@ -76,7 +78,7 @@ class OppmYamlLoader
             'initiatives.*.title' => 'required|string',
             'initiatives.*.start_month' => 'required|integer|min:1',
             'initiatives.*.end_month' => 'required|integer|gte:initiatives.*.start_month|lte:timeline.horizon_months',
-            'risks' => 'list|max:6',
+            'risks' => 'list|max:'.self::MAX_RISKS,
             'risks.*.status' => 'in:resolved,pending,immediate',
             'risks.*.dependency' => 'required_with:risks.*.dependency_role|string|max:16',
             'risks.*.dependency_role' => 'required_with:risks.*.dependency|in:blocker,watch',

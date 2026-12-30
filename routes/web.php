@@ -14,6 +14,9 @@ Route::prefix('studio')->controller(StudioController::class)->group(function ():
     Route::patch('objective', 'updateObjective')->name('studio.updateObjective');
     Route::patch('summary', 'updateSummary')->name('studio.updateSummary');
     Route::patch('dashboard', 'updateDashboard')->name('studio.updateDashboard');
+    Route::patch('risk/order', 'reorderRisk')->name('studio.reorderRisk');
+    Route::post('risk', 'addRisk')->name('studio.addRisk');
+    Route::delete('risk', 'removeRisk')->name('studio.removeRisk');
     Route::patch('risk', 'updateRisk')->name('studio.updateRisk');
     Route::patch('task/order', 'reorderTask')->name('studio.reorderTask');
     Route::post('task', 'addTask')->name('studio.addTask');

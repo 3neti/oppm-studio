@@ -15,7 +15,7 @@ class StudioRolesRequest extends FormRequest
             'tasks' => 'required|list',
             'tasks.*' => 'required|array',
             'tasks.*.*' => 'nullable|string|in:R,A,A/R,C,I',
-            'risks' => 'required|list',
+            'risks' => 'present|list',
             'risks.*' => 'required|array',
             'risks.*.*' => 'nullable|string|in:R,A,A/R,C,I',
         ];

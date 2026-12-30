@@ -430,6 +430,7 @@ export function useGridInspection(
         dashboardPitch,
         riskY,
         riskPitch,
+        riskTop,
         riskIndex,
         hover,
         selected,
