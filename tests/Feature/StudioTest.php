@@ -997,5 +997,42 @@ it('reviews a written forecast against risk changes without rewriting it', funct
     $risk['status'] = 'resolved';
     $risk['target_or_threshold'] = 'Archive the response.';
     $this->patch(route('studio.updateRisk'), $risk)->assertSessionHasNoErrors();
-    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('summary.3.note_warnings', 3)->where('summary.3.note_warnings.0', 'Status changed from urgent to resolved.')->where('summary.3.note_warnings.1','Accountable role changed from Project lead to Hardware.'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('summary.3.note_warnings', 3)->where('summary.3.note_warnings.0', 'Status changed from urgent to resolved.')->where('summary.3.note_warnings.1', 'Accountable role changed from Project lead to Hardware.'));
+});
+
+it('compares written funding figures with total receipts even with hidden funding bars', function (): void {
+    $this->withoutVite();
+    $note = '$50,000 received. 25% funded.';
+    $url = route('studio.updateSummary');
+    $this->patch($url, ['heading' => 'Startup', 'note' => $note])->assertSessionHasNoErrors();
+    $page = $this->get(route('studio'));
+    expect($page->inertiaProps('summary.0.note_warnings'))->toBeEmpty();
+    $measures = $page->inertiaProps('measures');
+    $measures[0]['hidden'] = $measures[1]['hidden'] = true;
+    $measures[1]['current'] = 75000;
+    $this->patch(route('studio.updateDashboard'), compact('measures'))->assertSessionHasNoErrors();
+    $check = fn (Assert $page) => $page->where('summary.0.note', $note)->has('summary.0.note_warnings', 2)->where('summary.0.suggestion', '$75,000 received. 37.5% funded.');
+    $this->get(route('studio'))->assertInertia($check);
+    $this->patch($url, ['heading' => 'Startup', 'note' => '$75,000 received. 37.5% funded.'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.0.note_warnings', [])->where('summary.0.suggestion', null));
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia($check);
+    $this->patch($url, ['heading' => 'Startup', 'note' => 'Startup cash $50,000. $150,000 remaining'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('summary.0.note_warnings', 1)->where('summary.0.suggestion', 'Startup cash $50,000. $125,000 remaining'));
+});
+
+it('reviews counts and milestone claims without rewriting forecasts or assuming a target is an actual', function (): void {
+    $this->withoutVite();
+    $milestones = $this->get(route('studio'))->inertiaProps('milestones');
+    $milestones[9] = '';
+    $milestones[10] = 'PILOT';
+    $this->patch(route('studio.updateTimeline'), compact('milestones'))->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('summary.1.note_warnings', 1)->where('summary.1.suggestion', null));
+    $note = '3 of 22 tasks complete. PILOT by Day 10. Target 8 tasks complete by Day 12.';
+    $this->patch(route('studio.updateSummary'), ['heading' => 'Progress', 'note' => $note])->assertSessionHasNoErrors();
+    $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 5, 'scope' => 'entire', 'complete' => true])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.1.note', $note)->has('summary.1.note_warnings', 2)->where('summary.1.suggestion', '4 of 22 tasks complete. PILOT by Day 11. Target 8 tasks complete by Day 12.'));
+    $this->patch(route('studio.updateSummary'), ['heading' => 'Progress', 'note' => 'Project ends on Day 21.'])->assertSessionHasNoErrors();
+    $this->patch(route('studio.changePeriod'), ['days' => 21, 'action' => 'after', 'day' => 21])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.1.suggestion','Project ends on Day 22.'));
 });

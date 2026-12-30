@@ -106,8 +106,8 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
                 class="border-t border-slate-200 pt-3 text-xs leading-5 text-slate-500"
             >
                 Checks cover RACI assignments, objective links, dates and
-                changes affecting written risk forecasts. Select a row to review
-                it.
+                written claims about funding, task progress and risks. Select a
+                row to review it.
             </p>
         </div>
     </aside>

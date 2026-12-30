@@ -324,7 +324,7 @@ defineExpose({ canClose, close });
                         >
                             <h3 class="font-semibold">
                                 {{
-                                    form.manual_forecast
+                                    !row.commentary || form.manual_forecast
                                         ? 'Review written note'
                                         : 'Saved note needs review'
                                 }}
@@ -339,12 +339,36 @@ defineExpose({ canClose, close });
                             </ul>
                             <p
                                 v-if="
-                                    form.manual_forecast &&
+                                    (!row.commentary || form.manual_forecast) &&
                                     form.note !== row.note
                                 "
                             >
                                 Changes will be checked when you apply them.
                             </p>
+                            <template v-else-if="!row.commentary">
+                                <template
+                                    v-if="
+                                        row.suggestion &&
+                                        row.suggestion.length <= row.limit
+                                    "
+                                >
+                                    <p class="font-semibold">
+                                        Suggested wording
+                                    </p>
+                                    <p>{{ row.suggestion }}</p>
+                                    <button
+                                        type="button"
+                                        class="rounded-md border border-amber-300 bg-white px-2.5 py-1.5 font-semibold"
+                                        @click="form.note = row.suggestion"
+                                    >
+                                        Use suggested wording
+                                    </button>
+                                </template>
+                                <p v-else>
+                                    Review the written note below against the
+                                    current plan.
+                                </p>
+                            </template>
                             <button
                                 v-else-if="form.manual_forecast"
                                 class="rounded-md border border-amber-300 bg-white px-2.5 py-1.5 font-semibold"

@@ -20,6 +20,7 @@ export type GridData = {
         automatic: string;
         commentary: string | null;
         note_warnings: string[];
+        suggestion: string | null;
         manual_forecast: boolean;
         note: string;
         limit: number;

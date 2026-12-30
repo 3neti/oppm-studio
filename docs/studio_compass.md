@@ -35,3 +35,4 @@ Does the change make the next project decision easier to see on one page? Can th
 - Show the effect of a schedule change before applying it. Require acknowledgment if it completes or reopens a task. Preserve recorded work and keep undo available.
 - Keep plan warnings separate from urgent project risks. Each finding should lead directly to the relevant inspector. A sound plan can have urgent risks.
 - Generate risk commentary from linked facts. Keep manual notes editable and separate. Show missing ownership or deadlines explicitly. Never invent a date or assume a planned action happened. Keep the browser and printed report consistent.
+- Flag discrepancies in explicit claims against live facts. Keep suggestions optional and preserve authored text until the user accepts a change.

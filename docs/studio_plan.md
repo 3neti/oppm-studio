@@ -18,13 +18,13 @@ Update Progress, Edit Plan and Preview work in both Paper and Focus. Schedule ch
 
 Closure checks passed in both views with the Day 3 simulation. The regression suite passed 94 tests with 2,604 assertions. Edits still live in a server session. Portable drafts belong to Milestone 5.
 
-## 4. Dashboard and risks — in progress
+## 4. Dashboard and risks — closed
 
 - Completed early. Dashboard actuals, targets and receipts are linked. A simulated additional $25,000 keeps startup at 100%, raises total funding to $75,000 (37.5%) and leaves $125,000. Risk notes and status colors follow linked forecast rows.
 - First delivery. Generate linked risk commentary from the action, status, Responsible and Accountable roles and an explicit timeline deadline. Verify reassignment, deadline changes, resolution and undo in Paper, Focus and the PDF. Preserve authored notes.
-- Remaining work. Flag potentially stale manual statements after changes to schedules, responsibilities, funding and risk status. Review discrepancies before editing prose.
+- Plan Health flags stale risk ownership, deadlines, status, funding and progress claims. Authors review suggested corrections. Verified in Paper and Focus with 99 regression tests passing.
 
-## 5. Portability and persistence
+## 5. Portability and persistence — in progress
 
 Save local drafts in IndexedDB with reset and deletion controls. Compare with baseline. Validate pasted and uploaded YAML, export YAML, and generate A4/A3 TCPDF after disclosing server processing. Verify an export and reimport preserves all edits.
 

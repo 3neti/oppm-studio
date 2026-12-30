@@ -26,6 +26,7 @@ use App\Http\Requests\StudioSummaryRequest;
 use App\Http\Requests\StudioTaskRequest;
 use App\Http\Requests\StudioTimelineRequest;
 use App\Services\OppmYamlLoader;
+use App\Services\ProjectNoteReview;
 use App\Services\RiskCommentary;
 use App\Services\RiskNoteReview;
 use App\Services\WorkPlanContent;
@@ -45,7 +46,7 @@ class StudioController extends Controller
 
     private const REDO = self::DRAFT.'_redo';
 
-    public function __construct(private OppmYamlLoader $loader, private WorkPlanRenderer $renderer, private RiskCommentary $commentary, private RiskNoteReview $noteReview)
+    public function __construct(private OppmYamlLoader $loader, private WorkPlanRenderer $renderer, private RiskCommentary $commentary, private RiskNoteReview $noteReview, private ProjectNoteReview $projectReview)
     {
         abort_unless(app()->environment('local', 'testing'), 404);
     }
@@ -53,6 +54,7 @@ class StudioController extends Controller
     private function sample(bool $includeHidden = false): OppmData
     {
         $plan = $this->loader->load(resource_path('oppm/fastrac_task_7_partial_progress.yaml'));
+        $plan->presentation['baseline_milestones'] = $this->milestones($plan);
         $draft = session(self::DRAFT, []);
         $risks = [];
         $contexts = [];
@@ -224,6 +226,8 @@ class StudioController extends Controller
     private function summaryRows(OppmData $plan): array
     {
         $rows = [];
+        $measures = $this->editorMeasures($plan);
+        $milestones = $this->milestones($plan);
         foreach (WorkPlanContent::forecast($plan) as [$heading, $entries]) {
             $text = $entries[0];
             $commentary = $plan->presentation['risk_commentary'][$heading] ?? null;
@@ -232,10 +236,15 @@ class StudioController extends Controller
                 'Progress' => explode('. ', $text, 2)[1] ?? '',
                 default => $commentary ? $plan->summary[$heading] : $text,
             };
+            $review = $commentary || $note === '' ? null : $this->projectReview->review(
+                $note, $plan, $measures, $milestones,
+                session(self::DRAFT.'.noteMilestones.'.$heading, $heading === 'Progress' ? $plan->presentation['baseline_milestones'] : [])
+            );
             $rows[] = [
                 'heading' => $heading,
                 'commentary' => $commentary,
-                'note_warnings' => $plan->presentation['note_warnings'][$heading] ?? [],
+                'note_warnings' => $review['warnings'] ?? $plan->presentation['note_warnings'][$heading] ?? [],
+                'suggestion' => $review['suggestion'] ?? null,
                 'manual_forecast' => $commentary !== null && ! isset($plan->presentation['live_forecasts'][$heading]),
                 'automatic' => $commentary ? '' : ($note === '' ? $text : rtrim(mb_substr($text, 0, -mb_strlen($note)))),
                 'note' => $note,
@@ -739,7 +748,16 @@ class StudioController extends Controller
                 $value = $custom;
                 $value[$heading] = $request->safe()->only(['note', 'status']);
         }
-        $this->remember(self::UNDO, $key, ucfirst($action).' '.$heading.' forecast');
+        if ($key === 'customForecasts') {
+            $this->remember(self::UNDO, [$key, 'noteMilestones'], ucfirst($action).' '.$heading.' forecast');
+            if ($action === 'add') {
+                session()->put(self::DRAFT.'.noteMilestones.'.$heading, $this->milestones($plan));
+            } else {
+                session()->forget(self::DRAFT.'.noteMilestones.'.$heading);
+            }
+        } else {
+            $this->remember(self::UNDO, $key, ucfirst($action).' '.$heading.' forecast');
+        }
         session()->forget(self::REDO);
         session()->put(self::DRAFT.'.'.$key, $value);
 
@@ -762,7 +780,10 @@ class StudioController extends Controller
         if (isset($custom[$heading])) {
             $entry = ['note' => $note, 'status' => $request->validated('status', $row['status'])];
             if ($custom[$heading] != $entry) {
-                $this->remember(self::UNDO, 'customForecasts', 'Edit '.$heading.' forecast');
+                $this->remember(self::UNDO, ['customForecasts', 'noteMilestones'], 'Edit '.$heading.' forecast');
+                if ($note !== $row['note']) {
+                    session()->put(self::DRAFT.'.noteMilestones.'.$heading, $this->milestones($plan));
+                }
                 session()->forget(self::REDO);
                 session()->put(self::DRAFT.'.customForecasts.'.$heading, $entry);
             }
@@ -776,7 +797,10 @@ class StudioController extends Controller
 
         $index = array_search($heading, array_map(fn (array $risk): string => 'Risk '.$risk['id'], $plan->risks()), true);
         $key = $index === false ? 'notes.'.$heading : $this->riskKey($index);
-        $this->remember(self::UNDO, $key, 'Edit '.$heading.' forecast');
+        $this->remember(self::UNDO, $index === false ? [$key, 'noteMilestones'] : $key, 'Edit '.$heading.' forecast');
+        if ($index === false) {
+            session()->put(self::DRAFT.'.noteMilestones.'.$heading, $this->milestones($plan));
+        }
         session()->forget(self::REDO);
         session()->put(self::DRAFT.'.'.$key.($index === false ? '' : '.summary'), $note);
         if ($index !== false) {
