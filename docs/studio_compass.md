@@ -36,3 +36,10 @@ Does the change make the next project decision easier to see on one page? Can th
 - Keep plan warnings separate from urgent project risks. Each finding should lead directly to the relevant inspector. A sound plan can have urgent risks.
 - Generate risk commentary from linked facts. Keep manual notes editable and separate. Show missing ownership or deadlines explicitly. Never invent a date or assume a planned action happened. Keep the browser and printed report consistent.
 - Flag discrepancies in explicit claims against live facts. Keep suggestions optional and preserve authored text until the user accepts a change.
+
+## Hybrid AI strategy
+
+- Keep the one-page plan usable without AI. Offer a free, provider-independent copy-and-paste path for Create, Review and Update. Users keep their AI credentials with their chosen provider.
+- Create uses a fictional example. Review and Update show the exact project context before copying. Explain what goes to Studio for validation and what users choose to share externally. Never send a project to a provider automatically.
+- AI can interview, draft, critique and propose. Studio validates the data and calculates progress. People approve changes. Keep review findings advisory and show before and after values for updates. Reject stale proposals and make an approved batch reversible.
+- Use the same domain rules in the browser, future REST endpoints and MCP tools. Give agents scoped, revocable access to projects only with the owner's authorization. Keep hosted AI and provider API keys optional and demand-led.

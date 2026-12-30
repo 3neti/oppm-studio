@@ -1158,3 +1158,41 @@ YAML;
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('dashboard.0.current', 10));
     $this->get(route('studio.pdf'))->assertOk();
 });
+
+it('previews without writes and approves a reversible AI progress batch against the same revision', function (): void {
+    $this->withoutVite();
+    $preview = route('studio.previewUpdate');
+    $apply = route('studio.applyUpdate');
+    $base = $this->get(route('studio'));
+    $proposal = ['revision' => substr($base->inertiaProps('revision'), 0, 16), 'changes' => [
+        ['ref' => 'metric-2', 'value' => 75000],
+        ['ref' => 'task-12', 'value' => range(5, 10)],
+        ['ref' => 'risk-3', 'value' => 'resolved'],
+    ]];
+    $response = $this->postJson($preview, compact('proposal'))->assertOk()->assertJsonCount(3, 'rows')->assertJsonPath('rows.2.before', 'Immediate');
+    expect($response->json('rows.0.after'))->toContain('37.5% funded')->and($response->json('rows.1.warning'))->toContain('Day 3');
+    $approved = ['metric-2', 'task-12', 'risk-3'];
+    $proof = $response->json('proof');
+    $payload = compact('proposal', 'proof', 'approved');
+    $this->post($apply, ['approved' => []] + $payload)->assertSessionHasErrors('approved');
+    $this->post($apply, ['proof' => str_repeat('0', 64)] + $payload)->assertSessionHasErrors('proposal');
+    $tampered = $payload;
+    $tampered['proposal']['changes'][0]['value'] = 99999;
+    $this->post($apply, $tampered)->assertSessionHasErrors('proposal');
+    foreach ([['task-12', [4]], ['risk-7', 'resolved'], ['metric-1', 30000], ['metric-2', -1], ['task-12', [5, 5]], ['risk-3', 'bogus']] as [$ref,$value]) {
+        $bad = $proposal;
+        $bad['changes'] = [compact('ref', 'value')];
+        $this->postJson($preview, ['proposal' => $bad])->assertUnprocessable();
+    }
+    expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($base->inertiaProps('revision'));
+    $this->post($apply, $payload)->assertSessionHasNoErrors();
+    $edited = $this->get(route('studio'))->assertInertia(fn (Assert $p) => $p->where('dashboard.1.current', 75000)->where('dashboard.0.current', 50000)->where('risks.2.status', 'resolved')->where('currentStats.complete', 4)->where('rows.11.completed_key_results', ['G3', 'G5', 'G6'])->where('undoLabel', 'AI Update'));
+    $this->post($apply, $payload)->assertSessionHasErrors('proposal');
+    $this->post(route('studio.undo'));
+    expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($base->inertiaProps('revision'));
+    $this->post(route('studio.redo'));
+    expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($edited->inertiaProps('revision'));
+    $this->post(route('studio.undo'));
+    $this->post($apply, ['approved' => ['metric-2', 'risk-3']] + $payload)->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $p) => $p->where('currentStats.complete', 3)->where('dashboard.1.current', 75000)->where('risks.2.status', 'resolved'));
+});

@@ -151,5 +151,5 @@ ${JSON.stringify(sheet, null, 2)}`;
         );
     }
 
-    return { prompt, parse };
+    return { prompt, parse, sheet };
 }

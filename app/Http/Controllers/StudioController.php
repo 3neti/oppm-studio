@@ -26,16 +26,19 @@ use App\Http\Requests\StudioRolesRequest;
 use App\Http\Requests\StudioSummaryRequest;
 use App\Http\Requests\StudioTaskRequest;
 use App\Http\Requests\StudioTimelineRequest;
+use App\Http\Requests\StudioUpdateRequest;
 use App\Http\Requests\StudioYamlRequest;
 use App\Services\OppmYamlLoader;
 use App\Services\ProjectNoteReview;
 use App\Services\RiskCommentary;
 use App\Services\RiskNoteReview;
 use App\Services\StudioPlanSchema;
+use App\Services\StudioUpdate;
 use App\Services\StudioYaml;
 use App\Services\WorkPlanContent;
 use App\Services\WorkPlanRenderer;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Crypt;
@@ -205,7 +208,7 @@ class StudioController extends Controller
         $plan = $this->sample();
 
         $draft = array_filter(session(self::DRAFT, [])) !== [] ? session(self::DRAFT) : [];
-        $payload = json_encode(['version' => $this->draftVersion(), 'changes' => $draft], JSON_THROW_ON_ERROR);
+        $payload = $this->draftPayload();
         $baseline = $this->baseline();
 
         return Inertia::render('Studio', [
@@ -1191,6 +1194,44 @@ class StudioController extends Controller
                 : session(self::DRAFT.'.'.$key.'.note_context');
             session()->put(self::DRAFT.'.'.$key, $fields + ['summary' => $current['summary']]);
         }
+
+        return to_route('studio');
+    }
+
+    private function draftPayload(): string
+    {
+        $draft = session(self::DRAFT, []);
+
+        return json_encode(['version' => $this->draftVersion(), 'changes' => array_filter($draft) ? $draft : []], JSON_THROW_ON_ERROR);
+    }
+
+    public function updateProposal(StudioUpdateRequest $request, StudioUpdate $service): JsonResponse|RedirectResponse
+    {
+        $proposal = $request->validated('proposal');
+        if ($proposal['revision'] !== substr(hash('sha256', $this->draftPayload()), 0, 16)) {
+            throw ValidationException::withMessages(['proposal' => 'The plan has changed. Copy a fresh prompt.']);
+        }
+        $proof = $service->proof($proposal);
+        $changes = $proposal['changes'];
+        $apply = $request->routeIs('studio.applyUpdate');
+        if ($apply) {
+            $approved = $request->validated('approved');
+            if (! hash_equals($proof, $request->validated('proof')) || array_diff($approved, array_column($changes, 'ref'))) {
+                throw ValidationException::withMessages(['proposal' => 'Preview these changes again before approval.']);
+            }
+            $changes = array_values(array_filter($changes, fn (array $change) => in_array($change['ref'], $approved, true)));
+        }
+        $plan = $this->sample();
+        $update = $service->prepare($plan, $changes, $this->editorMeasures($plan), $this->taskOrder($plan), array_values($this->visibleRiskSlots()), $this->headerFields($plan)['day'], ! session()->has(self::DRAFT.'.source'));
+        if (! $apply) {
+            return response()->json(['rows' => $update['rows'], 'proof' => $proof]);
+        }
+        $roots = array_map(fn (string $path) => explode('.', $path, 2)[0], array_keys($update['writes']));
+        $this->remember(self::UNDO, array_values(array_unique($roots)), 'AI Update');
+        foreach ($update['writes'] as $path => $value) {
+            session()->put(self::DRAFT.'.'.$path, $value);
+        }
+        session()->forget(self::REDO);
 
         return to_route('studio');
     }

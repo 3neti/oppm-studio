@@ -26,8 +26,26 @@ Closure checks passed in both views with the Day 3 simulation. The regression su
 
 ## 5. Portability and persistence — in progress
 
-Save local drafts in IndexedDB with reset and deletion controls. Compare with baseline. Validate pasted and uploaded YAML, export YAML, and generate A4/A3 TCPDF after disclosing server processing. Verify an export and reimport preserves all edits.
+### Delivered and verified
+
+- **Local recovery.** Save one encrypted IndexedDB copy per browser profile and site. Restore it after session loss, reset the session independently or delete the saved copy. Compare task count, completed tasks and filled squares against the baseline and saved copy. This is a progress comparison, not a field-by-field history.
+- **YAML.** Upload or paste an independent relative-day plan matching the [starter](../resources/oppm/studio_example.yaml). Preserve the open plan on validation errors. Signed Studio exports retain editor state, including hidden entries. Reimport requires an unchanged export, the same installation key and a compatible baseline. Undo history starts fresh. Task 7 round trips matched all 821 sheet elements in both views, the PDF page content and the re-exported YAML.
+- **Bring your own AI.** [Create, Review and Update](interactive_oppm.md#bring-your-own-ai) work through clipboard exchange. The Task 7 simulation exercised preview, discard, selective and full approval, undo and redo in Paper and Focus. Tests used simulated replies. Live provider behavior remains unverified.
+- **PDF.** View PDF renders the current session as A4. Artisan can also render A3 from a file.
+
+### Remaining acceptance checks
+
+1. **Next delivery — PDF export from the editor.** Offer A4 and A3 in Paper, Focus and Preview, disclose server rendering before export, and derive the filename from the active project. Preserve the approved landscape geometry and one-page layout.
+2. **Close the loop.** Apply the Task 7 simulation, save a local copy, export YAML, reset and reimport. Verify the same visible content in both PDF sizes and both browser views. Repeat on the fictional starter to catch Task 7 assumptions. Check that hidden entries stay out of the printed page.
+3. **Check recovery before replacement.** Make the distinction between an independent starter, a signed backup and a browser copy clear. Confirm what will change before replacing a session and verify that malformed input leaves it intact. Decide whether progress totals meet the baseline comparison goal before closing the milestone.
 
 ## 6. Polish and acceptance
 
-Test keyboard, touch, responsive layout, visual regression, unsaved changes and recovery from malformed input. Rehearse Task 12 progress for three days, an additional receipt, resolving hardware risk, reassignment, forecast review, undo, A3 export and YAML round trip. Defer Projects, billing, collaboration and AI integration.
+Test keyboard, touch, responsive layout, visual regression, unsaved changes and recovery from malformed input. Rehearse Task 12 progress for three days, an additional receipt, resolving hardware risk, reassignment, forecast review, undo, A3 export and YAML round trip. Defer Projects, billing, collaboration and hosted AI integration.
+
+## Hybrid AI roadmap
+
+1. **Bring your own AI, Milestone 5.** Keep prompt exchange available without provider integration. Create through validated YAML and Review through revision-bound findings are in place. Update accepts structured proposals against the current revision. Preview individual changes, approve selected items, refresh derived values and undo the batch. Keep invalid, stale and rejected proposals in regression coverage for both views.
+2. **Studio as a service.** Establish persistent project ownership, access controls, version history and expiring draft links. Publish schema, examples, validation, draft and rendering endpoints backed by shared application services.
+3. **Agent access.** Expose those services as MCP tools. Add OAuth and least-privilege permissions for reading a specific plan, creating drafts, checking health, proposing changes and rendering PDFs. Require human approval before applying updates. A copied prompt alone grants no access.
+4. **Optional integrated AI.** Evaluate hosted inference or user-supplied provider API keys only if demand justifies the cost, credential handling and privacy obligations. Keep subscription value focused on planning, history, collaboration, reporting and automation.

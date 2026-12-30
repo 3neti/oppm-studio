@@ -26,6 +26,7 @@ import PlanHealth from '@/components/PlanHealth.vue';
 import RiskInspector from '@/components/RiskInspector.vue';
 import RolesInspector from '@/components/RolesInspector.vue';
 import StudioAiReview from '@/components/StudioAiReview.vue';
+import StudioAiUpdate from '@/components/StudioAiUpdate.vue';
 import StudioYaml from '@/components/StudioYaml.vue';
 import SummaryInspector from '@/components/SummaryInspector.vue';
 import TaskInspector from '@/components/TaskInspector.vue';
@@ -1851,6 +1852,13 @@ function onScroll() {
                 :starter="starterYaml"
                 :disabled="saving || inspecting || !!moving"
                 @imported="closeInspector"
+            />
+            <StudioAiUpdate
+                v-if="updating"
+                :key="revision"
+                :plan="props"
+                :disabled="saving || inspecting || !!moving"
+                @applied="closeInspector"
             />
             <LocalDraft
                 :disabled="saving || inspecting || !!moving"
