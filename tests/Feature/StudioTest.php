@@ -1115,11 +1115,12 @@ it('round trips Task 7 editor state, rendered content and funding through YAML',
 
 it('imports an unsigned independent plan and retains edits through export and recovery', function (): void {
     $this->withoutVite();
-    $yaml = file_get_contents(resource_path('oppm/studio_example.yaml'));
+    $yaml = $this->get(route('studio'))->inertiaProps('starterYaml');
+    expect($yaml)->toBe(file_get_contents(resource_path('oppm/studio_example.yaml')));
     $url = route('studio.importYaml');
     $this->post($url, compact('yaml'))->assertSessionHasNoErrors();
     $page = $this->get(route('studio'))->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->where('independent', true)->where('project', 'Community Library Launch')->where('tasks', 7)->where('days', 12)
+        ->where('independent', true)->where('starterYaml', $yaml)->where('project', 'Community Library Launch')->where('tasks', 7)->where('days', 12)
         ->where('rows.0.completed_key_results', ['G3'])->where('rows.2.completed_key_results', [])
         ->has('roles', 3)->has('groups', 3)->has('risks', 2)->has('dashboard', 3)->has('summary', 2));
     $measures = $page->inertiaProps('measures');

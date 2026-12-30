@@ -2,10 +2,12 @@
 import { router } from '@inertiajs/vue3';
 import { FileDown, FileUp } from '@lucide/vue';
 import { ref } from 'vue';
+import StudioAiPrompt from '@/components/StudioAiPrompt.vue';
 import { exportYaml, importYaml } from '@/routes/studio';
 
 const props = defineProps<{ disabled: boolean; starter: string }>();
 const emit = defineEmits<{ imported: [] }>();
+const opened = ref(false);
 const modal = ref<HTMLDialogElement>();
 const picker = ref<HTMLInputElement>();
 const yaml = ref('');
@@ -19,6 +21,7 @@ function open() {
 
     yaml.value = '';
     error.value = '';
+    opened.value = true;
     modal.value?.showModal();
 }
 async function choose(event: Event) {
@@ -113,6 +116,7 @@ function submit() {
             ref="modal"
             aria-labelledby="yaml-title"
             class="m-auto w-[510px] max-w-[94vw] rounded-xl p-6 text-sm text-slate-800 shadow-xl backdrop:bg-slate-950/30"
+            @close="opened = false"
             @keydown.stop
             @cancel="busy && $event.preventDefault()"
         >
@@ -139,12 +143,13 @@ function submit() {
                 download
                 ><FileDown :size="15" />Export YAML</a
             >
+            <StudioAiPrompt v-if="opened" :starter="starter" />
             <div class="mt-5 border-t border-slate-200 pt-4">
                 <label for="yaml-file" class="font-semibold">Open a plan</label>
                 <p class="mt-1 text-xs text-slate-600">
-                    Write your own or ask your AI to follow the starter format.
-                    You can also open an unchanged Studio export. Import sends
-                    up to 1 MB to the server for validation.
+                    Paste YAML or choose a file. You can also open an unchanged
+                    Studio export. Import sends up to 1 MB to the server for
+                    validation.
                 </p>
                 <button
                     class="mt-3 text-xs font-semibold text-teal-800"
