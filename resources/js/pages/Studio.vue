@@ -29,6 +29,7 @@ import RolesInspector from '@/components/RolesInspector.vue';
 import StudioAiReview from '@/components/StudioAiReview.vue';
 import StudioAiUpdate from '@/components/StudioAiUpdate.vue';
 import StudioPdf from '@/components/StudioPdf.vue';
+import StudioStart from '@/components/StudioStart.vue';
 import StudioYaml from '@/components/StudioYaml.vue';
 import SummaryInspector from '@/components/SummaryInspector.vue';
 import TaskInspector from '@/components/TaskInspector.vue';
@@ -73,6 +74,7 @@ const props = defineProps<
             objective: string;
         };
         elements: Primitive[];
+        blankElements: Primitive[];
         tasks: number;
         capacity: number;
         objectiveCapacity: number;
@@ -99,6 +101,15 @@ const props = defineProps<
     }
 >();
 
+const startDialog = ref<InstanceType<typeof StudioStart>>();
+const yamlDialog = ref<InstanceType<typeof StudioYaml>>();
+const localDialog = ref<InstanceType<typeof LocalDraft>>();
+function openedPlan(edit = false) {
+    startDialog.value?.close();
+    closeInspector();
+    switchMode(edit ? 'Edit Plan' : 'Update Progress');
+    fit();
+}
 const workModes = [
     { name: 'Update Progress', icon: ListChecks },
     { name: 'Edit Plan', icon: PencilRuler },
@@ -168,6 +179,9 @@ function visitDraft(
         return;
     }
 
+    const keyboardAction =
+        viewport.value?.contains(document.activeElement) &&
+        document.activeElement?.matches(':focus-visible');
     message.value = '';
     saving.value = true;
     const route = history
@@ -213,6 +227,10 @@ function visitDraft(
         },
         onFinish: () => {
             saving.value = false;
+
+            if (keyboardAction && document.activeElement === document.body) {
+                viewport.value?.focus({ preventScroll: true });
+            }
         },
     });
 }
@@ -372,6 +390,33 @@ function reviewFinding(item: HealthFinding | ReviewFinding, urgent: boolean) {
         col: props.groups.length,
     };
 }
+const jumpPanel = ref<HTMLElement>();
+const destinations = computed(() => [
+    ...props.rows.map((task, i) => 'Task ' + (i + 1) + ' · ' + task.title),
+    ...props.risks.map((risk) => 'Risk ' + risk.id + ' · ' + risk.title),
+    ...props.dashboard.map((metric) => 'Dashboard · ' + metric.label),
+    ...props.summary.map((entry) => 'Forecast · ' + entry.heading),
+]);
+function jumpTo(row: number) {
+    jumpPanel.value?.hidePopover();
+    viewport.value?.focus({ preventScroll: true });
+    const task = props.rows[row];
+    selected.value = {
+        row,
+        col:
+            task && updating.value
+                ? dayStart.value + task.start_month - 1
+                : props.groups.length,
+    };
+
+    if (task && updating.value) {
+        nextTick(() =>
+            sheet.value
+                ?.querySelector('[data-cell]')
+                ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+        );
+    }
+}
 function closeInspector() {
     clear();
     viewport.value?.focus({ preventScroll: true });
@@ -398,7 +443,8 @@ function openInspector() {
 const available = ref({ width: 0, height: 0 });
 const zoom = ref(1);
 
-const grid = [31, 41, 690, 533];
+// End below the grid border at 569.25 pt, before the page footer.
+const grid = [31, 41, 690, 531];
 const box = computed(() => (focus.value ? grid : props.paper));
 const width = computed(() => {
     const { width: w, height: h } = available.value;
@@ -859,6 +905,27 @@ function onScroll() {
                 </svg>
                 OPPM Studio
             </div>
+            <StudioStart
+                v-if="!preview"
+                ref="startDialog"
+                :edited="edited || !!redoLabel"
+                :disabled="saving || inspecting || !!moving"
+                :starter="starterYaml"
+                :focus="focus"
+                :grid="grid"
+                :paper="paper"
+                :elements="blankElements"
+                :capacity="capacity"
+                :period-capacity="periodCapacity"
+                :forecast-capacity="forecastCapacity"
+                :risk-capacity="riskCapacity"
+                :role-capacity="roleCapacity"
+                :objective-capacity="objectiveCapacity"
+                @view="fit"
+                @created="openedPlan"
+                @yaml="yamlDialog?.open($event)"
+                @local="localDialog?.open()"
+            />
             <button
                 type="button"
                 v-if="editing"
@@ -944,6 +1011,31 @@ function onScroll() {
                 >
                     <component :is="mode.icon" :size="15" />{{ mode.name }}
                 </button>
+            </div>
+            <div v-if="!preview">
+                <button
+                    popovertarget="sheet-jump"
+                    :disabled="inspecting || saving || !!moving"
+                >
+                    Jump to…
+                </button>
+                <div
+                    id="sheet-jump"
+                    ref="jumpPanel"
+                    popover="auto"
+                    class="m-auto max-h-[65dvh] w-96 max-w-[94vw] overflow-auto rounded-xl border border-slate-300 bg-white p-3 text-slate-900 shadow-xl backdrop:bg-slate-900/20"
+                    @keydown.esc.stop
+                >
+                    <strong class="block p-2">Jump to a sheet entry</strong>
+                    <button
+                        v-for="(destination, index) in destinations"
+                        :key="index"
+                        class="w-full justify-start! text-left focus-visible:bg-teal-100"
+                        @click="jumpTo(index)"
+                    >
+                        {{ destination }}
+                    </button>
+                </div>
             </div>
             <template v-if="editing">
                 <div class="flex items-center gap-1">
@@ -1088,7 +1180,7 @@ function onScroll() {
                         ? 'Work plan preview. Drag to pan.'
                         : editing
                           ? 'Edit plan. Drag labels to reorder or click to edit.'
-                          : 'Update progress. Select a timeline square to record work.'
+                          : 'Update progress. Enter to select, arrow keys to navigate, Tab for actions, Escape to close.'
                 "
                 class="workspace flex min-h-0 flex-1 touch-auto overflow-auto select-none focus-visible:outline-teal-700"
                 :class="
@@ -1120,8 +1212,10 @@ function onScroll() {
                 @keydown.-.prevent="scale(-0.25)"
                 @keydown.0="fit()"
             >
+                <!-- Pointerup opens the inspector. Suppress the follow-up tap on newly displayed actions. -->
                 <svg
                     ref="sheet"
+                    @touchend.prevent
                     role="group"
                     :aria-label="project"
                     :viewBox="box.join(' ')"
@@ -1851,9 +1945,10 @@ function onScroll() {
                 {{ edited ? 'Session draft' : 'Day 3 sample' }}</span
             >
             <StudioYaml
+                ref="yamlDialog"
                 :starter="starterYaml"
                 :disabled="saving || inspecting || !!moving"
-                @imported="closeInspector"
+                @imported="openedPlan()"
             />
             <StudioAiUpdate
                 v-if="updating"
@@ -1872,12 +1967,13 @@ function onScroll() {
                 "
             />
             <LocalDraft
+                ref="localDialog"
                 :disabled="saving || inspecting || !!moving"
                 :snapshot="snapshot"
                 :revision="revision"
                 :current="currentStats"
                 :baseline="baselineStats"
-                @restored="closeInspector"
+                @restored="openedPlan()"
             />
             <button
                 v-if="edited || redoLabel"
@@ -1918,9 +2014,9 @@ function onScroll() {
                                             ? 'Editing risk · Esc to close'
                                             : 'Editing task · Esc to close'
                     : selected
-                      ? 'Click again or press Esc to clear'
+                      ? 'Arrows to move · Tab for actions · Esc to clear'
                       : updating
-                        ? 'Select a square to record work · Open a risk, metric or forecast to update it'
+                        ? 'Enter to select · Arrows to move · Tab for actions'
                         : tasks >= capacity
                           ? 'Drag task numbers, risk letters or objective labels to reorder · Open an item to remove it.'
                           : 'Drag task numbers, risk letters or objective labels to reorder · Click a label to edit'

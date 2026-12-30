@@ -8,7 +8,7 @@ use App\Data\RiskData;
 
 class RiskCommentary
 {
-    public function forecastLine(RiskData $risk, OppmData $plan, int $today): string
+    public function forecastLine(RiskData $risk, OppmData $plan, int $today, bool $includeImpact = false): string
     {
         $names = array_column($plan->stakeholders(), 'name', 'code');
         $owners = [];
@@ -19,8 +19,16 @@ class RiskCommentary
             $owners[] = ($assigned ? implode(', ', $namesForRole) : 'Unassigned')." ({$role})";
             $codes[] = ($assigned ? implode('/', $assigned) : 'Unassigned')." ({$role})";
         }
+        $impacts = [];
+        foreach (['direct', 'indirect'] as $impact) {
+            $ids = array_keys($risk->objective_impact ?? [], $impact);
+            if ($ids) {
+                $impacts[] = ucfirst($impact).': '.implode(', ', $ids);
+            }
+        }
+        $exposure = $includeImpact ? ($impacts ? implode(' · ', $impacts) : 'Impact unassigned').' · ' : '';
         if ($risk->status === 'resolved') {
-            return 'Resolved · '.implode(' · ', $owners).'.';
+            return 'Resolved · '.$exposure.implode(' · ', $owners).'.';
         }
         $day = $risk->review_day;
         $timing = match (true) {
@@ -31,7 +39,7 @@ class RiskCommentary
         };
         $status = $risk->status === 'immediate' ? 'Urgent' : 'Pending';
         $action = trim($risk->target_or_threshold ?: $risk->title);
-        $prefix = "{$status} · {$timing} · ";
+        $prefix = "{$status} · {$timing} · {$exposure}";
         $line = $prefix.implode(' · ', $owners).' — '.$action;
 
         return mb_strlen($line) <= 155 ? $line : $prefix.implode(' · ', $codes).' — '.$action;

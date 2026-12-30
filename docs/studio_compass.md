@@ -16,6 +16,17 @@ Anyone who needs to organize a project should be able to make a useful, printabl
 - Keep YAML portable. Allow manual entry and bring-your-own AI through a documented prompt and validated YAML. Review imported changes before applying them. No AI service is required for core functionality.
 - Tell users where their data lives and when it leaves their device. An account should be optional for first use.
 
+## First use and recovery
+
+- A visitor can start blank, open YAML, use a prompt or explore the fictional Community Library. Keep the blank printable template available without an account.
+- The sheet must remain usable with setup collapsed. Support direct editing, keyboard scheduling and touch. Preserve the same work when switching between Paper and Focus.
+- Separate temporary recovery, the active session, an explicitly saved local draft and a downloaded YAML backup. The temporary copy of an unfinished sheet lives in session storage in that tab. Warn when storage fails or an editor has unapplied changes. Confirm discard and clear the temporary copy on discard or creation.
+- Keep the current plan and undo history intact when validation fails. Show the error where the user can correct it. Explain that signed YAML includes hidden entries and requires a compatible installation.
+
+## Public release direction
+
+Milestone 6 established the local workflow. The proposed next test is a hosted guest utility with a blank sheet and a fictional example. Judge it by first print and successful return to update the plan. Keep real project data out of public defaults, reset paths and examples. Pricing, account requirements for saved projects and a public launch date remain open.
+
 ## Work and objective completion
 
 - A filled timeline square records the accomplishment of the work scheduled for that period. Elapsed time never fills a square.

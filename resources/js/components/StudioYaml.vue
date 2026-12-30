@@ -14,7 +14,12 @@ const yaml = ref('');
 const error = ref('');
 const busy = ref(false);
 const limit = 1048576;
-function open() {
+defineExpose({ open });
+type Purpose = 'manage' | 'ai' | 'import';
+const purpose = ref<Purpose>('manage');
+function open(mode: Purpose = 'manage') {
+    purpose.value = mode;
+
     if (picker.value) {
         picker.value.value = '';
     }
@@ -108,7 +113,7 @@ function submit() {
         <button
             class="flex items-center gap-1.5 font-medium text-teal-800 disabled:opacity-40"
             :disabled="disabled || busy"
-            @click="open"
+            @click="open()"
         >
             <FileUp :size="15" />YAML
         </button>
@@ -122,7 +127,13 @@ function submit() {
         >
             <div class="flex items-center justify-between">
                 <h2 id="yaml-title" class="text-lg font-semibold">
-                    OPPM · YAML
+                    {{
+                        purpose === 'ai'
+                            ? 'Create with AI'
+                            : purpose === 'import'
+                              ? 'Import YAML'
+                              : 'OPPM · YAML'
+                    }}
                 </h2>
                 <button
                     class="text-xs font-medium text-teal-800"
@@ -132,18 +143,26 @@ function submit() {
                     Close
                 </button>
             </div>
-            <p class="mt-2 text-slate-600">
-                Download the current plan and editor state, including hidden
-                notes and metrics. Keep the file private and unchanged for
-                reimport.
+            <p v-if="purpose === 'ai'" class="mt-2 text-slate-600">
+                Copy the prompt into your AI assistant, describe your project
+                and paste the resulting YAML below.
             </p>
-            <a
-                class="mt-4 inline-flex items-center gap-2 rounded-md bg-teal-800 px-3 py-2 text-xs font-semibold text-white"
-                :href="exportYaml.url()"
-                download
-                ><FileDown :size="15" />Export YAML</a
-            >
-            <StudioAiPrompt v-if="opened" :starter="starter" />
+            <template v-if="purpose === 'manage'"
+                ><p class="mt-2 text-slate-600">
+                    Download the current plan and editor state, including hidden
+                    notes and metrics. Keep the file private and unchanged for
+                    reimport.
+                </p>
+                <a
+                    class="mt-4 inline-flex items-center gap-2 rounded-md bg-teal-800 px-3 py-2 text-xs font-semibold text-white"
+                    :href="exportYaml.url()"
+                    download
+                    ><FileDown :size="15" />Export YAML</a
+                > </template
+            ><StudioAiPrompt
+                v-if="opened && purpose !== 'import'"
+                :starter="starter"
+            />
             <div class="mt-5 border-t border-slate-200 pt-4">
                 <label for="yaml-file" class="font-semibold">Open a plan</label>
                 <p class="mt-1 text-xs text-slate-600">

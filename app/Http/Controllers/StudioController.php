@@ -9,6 +9,7 @@ use App\Data\OppmData;
 use App\Data\RiskData;
 use App\Data\StageBandData;
 use App\Data\StakeholderData;
+use App\Http\Requests\StudioCreateRequest;
 use App\Http\Requests\StudioDashboardRequest;
 use App\Http\Requests\StudioDraftRequest;
 use App\Http\Requests\StudioForecastRequest;
@@ -74,12 +75,16 @@ class StudioController extends Controller
 
     private function sample(bool $includeHidden = false): OppmData
     {
-        $plan = $this->baseline();
+        return $this->renderDraft($this->baseline(), session(self::DRAFT, []), $includeHidden);
+    }
+
+    /** @param array<string,mixed> $draft */
+    private function renderDraft(OppmData $plan, array $draft, bool $includeHidden = false): OppmData
+    {
         $plan->presentation['baseline_milestones'] = $this->milestones($plan);
-        $draft = session(self::DRAFT, []);
         $risks = [];
         $contexts = [];
-        foreach ($this->riskOrder() as $index) {
+        foreach (($draft['riskOrder'] ?? range(0, OppmYamlLoader::MAX_RISKS - 1)) as $index) {
             $risk = $plan->risks[$index] ?? new RiskData($draft['riskIds'][$index], '');
             $fields = $draft['risks'][$index] ?? [];
             $heading = 'Risk '.$risk->id;
@@ -136,7 +141,7 @@ class StudioController extends Controller
             uksort($plan->summary, fn (string $a, string $b): int => ($positions[$a] ?? PHP_INT_MAX) <=> ($positions[$b] ?? PHP_INT_MAX));
         }
         $objectives = [];
-        foreach ($this->objectiveOrder() as $index) {
+        foreach (($draft['objectiveOrder'] ?? range(0, OppmYamlLoader::MAX_OBJECTIVES - 1)) as $index) {
             $objective = $plan->key_results[$index] ?? new KeyResultData($draft['objectiveIds'][$index], '', '');
             $fields = $draft['objectives'][$index] ?? null;
             if (isset($fields['removed'])) {
@@ -175,7 +180,7 @@ class StudioController extends Controller
             $plan->timeline->stage_bands = new DataCollection(StageBandData::class, $bands);
         }
         $tasks = [];
-        foreach ($this->taskOrder($plan) as $key) {
+        foreach (($draft['order'] ?? range(0, $plan->initiatives->count() - 1)) as $key) {
             $progress = $draft[$key] ?? [];
             $task = $plan->initiatives[$key] ?? new InitiativeData(...$progress['plan']);
             foreach ($progress['plan'] ?? [] as $field => $value) {
@@ -195,7 +200,7 @@ class StudioController extends Controller
                 $plan->presentation['note_warnings'][$heading] = $this->noteReview->warnings(
                     $plan->summary[$heading], $contexts[$heading], $this->noteReview->context($risk->toArray(), $plan), $plan->stakeholders()
                 );
-                $line = $this->commentary->forecastLine($risk, $plan, $today);
+                $line = $this->commentary->forecastLine($risk, $plan, $today, includeImpact: isset($draft['source']));
                 $plan->presentation['risk_commentary'][$heading] = $line;
                 if (! $risk->manual_forecast) {
                     $plan->presentation['live_forecasts'][$heading] = $line;
@@ -218,6 +223,7 @@ class StudioController extends Controller
         return Inertia::render('Studio', [
             'independent' => isset($draft['source']),
             'pdfName' => $this->pdfName($plan),
+            'blankElements' => Inertia::once(fn () => $this->renderer->canvas(null)->elements),
             'starterYaml' => file_get_contents(resource_path('oppm/studio_example.yaml')),
             'snapshot' => $draft ? Crypt::encryptString($payload) : null,
             'revision' => hash('sha256', $payload),
@@ -1358,6 +1364,72 @@ class StudioController extends Controller
         session()->forget([self::UNDO, self::REDO]);
 
         return to_route('studio');
+    }
+
+    /** @return array<string,mixed> */
+    private function setupDraft(StudioCreateRequest $request, StudioPlanSchema $schema): array
+    {
+        $draft = $schema->draft($request->plan());
+        if (! $request->has('forecast')) {
+            return $draft;
+        }
+        $manual = $request->validated('forecast.manual', []);
+        $risks = $draft['source']['risks'];
+        $slots = OppmYamlLoader::MAX_FORECASTS - 1 - count($draft['customForecasts'] ?? []);
+        if (array_diff(array_keys($manual), array_column($risks, 'id')) || count($manual) > $slots) {
+            throw ValidationException::withMessages(['forecast' => 'Keep written forecasts within the available risk rows.']);
+        }
+        $rank = static fn (array $risk): array => [
+            ! isset($manual[$risk['id']]),
+            ['immediate' => 0, 'pending' => 1, 'resolved' => 2][$risk['status']],
+            $risk['review_day'] ?? PHP_INT_MAX,
+            -count(array_keys($risk['objective_impact'] ?? [], 'direct')),
+        ];
+        uasort($risks, static fn (array $a, array $b): int => $rank($a) <=> $rank($b));
+        $draft['forecastOrder'] = ['Progress'];
+        foreach (array_slice($risks, 0, $slots, true) as $index => $risk) {
+            $id = $risk['id'];
+            $draft['risks'][$index] = ['summary' => $manual[$id] ?? $risk['title'], 'manual_forecast' => isset($manual[$id])];
+            $draft['forecastOrder'][] = 'Risk '.$id;
+        }
+
+        return $draft;
+    }
+
+    public function previewPlan(StudioCreateRequest $request, StudioPlanSchema $schema): JsonResponse
+    {
+        $draft = $this->setupDraft($request, $schema);
+        $plan = $this->renderDraft($schema->baseline($draft['source']), $draft);
+        if ($request->boolean('entry') && $plan->initiatives->count() < OppmYamlLoader::MAX_TASKS) {
+            $plan->presentation['task_entry_height'] = 18;
+        }
+
+        $elements = $this->renderer->canvas($plan)->elements;
+        if (! $request->has('forecast')) {
+            return response()->json($elements);
+        }
+        $rows = [];
+        foreach (WorkPlanContent::forecast($plan) as [$heading,$entries]) {
+            $rows[] = ['heading' => $heading, 'text' => $entries[0], 'live' => $plan->presentation['risk_commentary'][$heading] ?? null];
+        }
+
+        return response()->json(['elements' => $elements, 'rows' => $rows]);
+    }
+
+    public function createPlan(StudioCreateRequest $request, StudioPlanSchema $schema): RedirectResponse
+    {
+        return $this->replaceDraft($this->setupDraft($request, $schema));
+    }
+
+    public function blankPdf(StudioPdfRequest $request): Response
+    {
+        $size = $request->validated('size', 'A4');
+        $disposition = $request->boolean('download') ? 'attachment' : 'inline';
+
+        return response($this->renderer->render(a3: $size === 'A3', blank: true), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => $disposition.'; filename="oppm-blank-'.$size.'.pdf"',
+        ]);
     }
 
     public function reset(): RedirectResponse

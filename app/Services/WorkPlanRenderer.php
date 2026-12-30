@@ -17,7 +17,7 @@ class WorkPlanRenderer
      * Fixture coordinates are PDF points from the Excel export, measured from the top left.
      * Label widths preserve Excel spacing across different font versions.
      */
-    public function render(?OppmData $data = null, bool $a3 = false, bool $monochrome = false): string
+    public function render(?OppmData $data = null, bool $a3 = false, bool $monochrome = false, bool $blank = false): string
     {
         $pdf = new TCPDF('L', 'pt', $a3 ? 'A3' : self::PAGE_SIZE);
         $pdf->setPrintHeader(false);
@@ -25,7 +25,7 @@ class WorkPlanRenderer
         $pdf->SetMargins(0, 0, 0);
         $pdf->SetAutoPageBreak(false);
         $pdf->setCellPaddings(0, 0, 0, 0);
-        $pdf->SetTitle(($data?->project() ?? 'KwYC Check').' — Work Plan');
+        $pdf->SetTitle(($blank ? 'Blank OPPM' : ($data?->project() ?? 'KwYC Check')).' — Work Plan');
         $pdf->AddPage();
         $hasOfficeFonts = $this->registerFonts($pdf);
         if ($a3) {
@@ -33,8 +33,8 @@ class WorkPlanRenderer
             $pdf->Scale(100 * $pdf->getPageWidth() / self::PAGE_SIZE[0], 100 * $pdf->getPageHeight() / self::PAGE_SIZE[1], 0, 0);
         }
         $diagonalWidth = $data?->presentation['diagonal_width'] ?? 1.0;
-        $this->grid($pdf, $data, $diagonalWidth);
-        if ($data) {
+        $this->grid($pdf, $data, $diagonalWidth, $blank);
+        if ($data || $blank) {
             (new WorkPlanContent($pdf, $hasOfficeFonts ? 'arial' : 'helvetica', self::PANEL_CENTER, $monochrome))->draw($data);
         } else {
             $this->drawReference($pdf, $hasOfficeFonts);
@@ -46,12 +46,12 @@ class WorkPlanRenderer
         return $pdf->Output('', 'S');
     }
 
-    public function canvas(OppmData $data): SvgCanvas
+    public function canvas(?OppmData $data): SvgCanvas
     {
         $metrics = new TCPDF('L', 'pt', self::PAGE_SIZE);
         $font = $this->registerFonts($metrics) ? 'arial' : 'helvetica';
         $canvas = new SvgCanvas($metrics);
-        $this->grid($canvas, $data, $data->presentation['diagonal_width'] ?? 1.0);
+        $this->grid($canvas, $data, $data->presentation['diagonal_width'] ?? 1.0, $data === null);
         (new WorkPlanContent($canvas, $font, self::PANEL_CENTER))->draw($data);
 
         return $canvas;
@@ -123,7 +123,7 @@ class WorkPlanRenderer
         return true;
     }
 
-    private function grid(TCPDF|SvgCanvas $pdf, ?OppmData $data, float $diagonalWidth): void
+    private function grid(TCPDF|SvgCanvas $pdf, ?OppmData $data, float $diagonalWidth, bool $blank): void
     {
         $pdf->SetFillColor(192);
         $pdf->Rect(36, 380.25, 57.75, 11.25, 'F');
@@ -134,7 +134,7 @@ class WorkPlanRenderer
         $objectives = $data?->key_results->count() ?? 4;
         $months = $data?->timeline->horizon_months ?? 12;
         $roles = $data?->stakeholders->count() ?? 5;
-        foreach ([[96, $tasks, 214.5 / $tasks], [321.75, 6, 9.75], [529.5, 4, 9.75]] as [$top, $rows, $height]) {
+        foreach ([[96, $tasks, (214.5 - ($data->presentation['task_entry_height'] ?? 0)) / $tasks], [321.75, 6, 9.75], [529.5, 4, 9.75]] as [$top, $rows, $height]) {
             for ($row = 1; $row < $rows; $row++) {
                 $y = $top + $row * $height + 0.375;
                 $pdf->Line($top === 529.5 ? 93 : 36, $y, 715.5, $y);
@@ -144,7 +144,7 @@ class WorkPlanRenderer
             for ($column = 1; $column < $count; $column++) {
                 $x = $left + $pitch * $column + 0.375;
                 $pdf->Line($x, 96, $x, 311.25);
-                $pdf->Line($x, $data && $left === 350.25 ? 390.75 : 321.75, $x, $bottom);
+                $pdf->Line($x, ($data || $blank) && $left === 350.25 ? 390.75 : 321.75, $x, $bottom);
             }
         }
         $pdf->Line(107.625, 85.5, 107.625, 390.75);

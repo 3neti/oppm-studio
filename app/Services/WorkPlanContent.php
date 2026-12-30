@@ -62,24 +62,31 @@ class WorkPlanContent
         $pdf->StopTransform();
     }
 
-    public function draw(OppmData $data): void
+    public function draw(?OppmData $data): void
     {
         foreach ([36.75, 578.25] as $y) {
             $this->label(0, $y, 'Work Plan', 841.8, center: true);
         }
         $this->label(95.25, 57, 'Project Leader:', 80, 10.5, 'B');
-        $this->label(176.25, 57, ($data->header->project_leader ?? 'Unassigned').($data->header->project_leader_role ? ' ('.$data->header->project_leader_role.')' : ''), 119, 10.5, 'B', 163);
+        $this->label(176.25, 57, $data ? ($data->header->project_leader ?? 'Unassigned').($data->header->project_leader_role ? ' ('.$data->header->project_leader_role.')' : '') : '', 119, 10.5, 'B', 163);
         $this->label(303, 57, 'Project:', 41, 10.5, 'B');
-        $this->label(346, 57, $data->project(), 268, 10.5, 'B', 163);
+        $this->label(346, 57, $data?->project() ?? '', 268, 10.5, 'B', 163);
         $this->label(621, 57, 'Date:', 29, 10.5, 'B');
         $this->label(651, 57, $data->header->date ?? '', 62, 10.5, 'B', 163);
         $this->label(95.25, 75, 'Project Objective:', 78, 9, 'B');
-        $this->label(175, 75, $data->wig(), 536, 9, 'B', 163);
+        $this->label(175, 75, $data?->wig() ?? '', 536, 9, 'B', 163);
         $this->label(45, 93.75, 'Objectives', 43, 7.5, 'B');
         $this->label(109.5, 93.75, 'Tasks', 100, 7.5, 'B');
         $this->label(350.25, 93.75, 'Timeline', 270, 7.5, 'B', center: true);
         $this->label(620.25, 93.75, 'Role', 95, 7.5, 'B', center: true);
-        $this->matrix($data);
+        if ($data) {
+            $this->matrix($data);
+        } else {
+            $this->label(109.5, 319.5, 'Risks, Qualitatives and Other Metrics', 230, 7.5, 'B');
+            $this->label(354, 319.5, 'Threshold', 240, 7.5, 'B');
+            $this->label(621, 319.5, 'Owner', 93.75, 7.5, 'B', center: true);
+            $this->label(110, 388, 'R = Responsible     A = Accountable     C = Consulted     I = Informed', 236, center: true);
+        }
         $this->summary($data);
     }
 
@@ -92,7 +99,7 @@ class WorkPlanContent
         $roleWidth = 93.75 / count($roles);
         $objectiveWidth = 57 / count($objectives);
         $monthWidth = 270 / $data->timeline->horizon_months;
-        $height = 214.5 / $data->initiatives->count();
+        $height = (214.5 - ($data->presentation['task_entry_height'] ?? 0)) / $data->initiatives->count();
         $colorTasks = $data->presentation['color_tasks'] ?? false;
         $hasReferences = collect($data->initiatives->all())->contains(fn (InitiativeData $task): bool => $task->tor_references !== []);
         $badgeX = $hasReferences ? 239 : 248;
@@ -279,13 +286,24 @@ class WorkPlanContent
         return [$first];
     }
 
-    private function summary(OppmData $data): void
+    private function summary(?OppmData $data): void
     {
         $this->label(93, 405.75, 'Major Tasks', 257.25, 9, 'B', center: true);
         $this->label(93, 516.75, 'Summary & Forecast', 257.25, 9, 'B', center: true);
         $this->label(96.847, 463.5, 'Objectives', 100, 9, 'B');
         $this->label(292.125, 438.75, 'Target Dates', 55.254, 9, 'B');
         $this->label(294, 492, 'Dashboard', 53, 9, 'B');
+        if (! $data) {
+            foreach ([355 => 'Measure', 573 => 'Current', 644 => 'Target'] as $x => $label) {
+                $this->label($x, 471, $label, 65, 7, 'B');
+            }
+            $this->pdf->SetLineStyle(['color' => [215], 'width' => 0.75, 'dash' => 0]);
+            foreach ([474, 488, 502, 516] as $y) {
+                $this->pdf->Line(351, $y, 714.75, $y);
+            }
+
+            return;
+        }
         $this->dashboard($data);
         if ($data->summary || $data->progress_forecast) {
             foreach (self::forecast($data) as $i => [$heading, $entries]) {

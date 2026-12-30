@@ -1242,3 +1242,126 @@ it('uses safe project names and rejects invalid PDF options and stale revisions'
         $this->get(route('studio.pdf', [$field => $value]))->assertSessionHasErrors($field);
     }
 });
+
+it('creates an independent Day 1 plan and protects it from invalid replacements', function (): void {
+    $this->withoutVite();
+    $input = ['project' => 'Tree Day', 'leader' => 'Mara Cruz', 'objective' => 'Plant 60 trees', 'days' => 10, 'metric' => 'Trees planted', 'target' => 60, 'tasks' => [['title' => 'Prepare soil', 'start' => 1, 'end' => 3]]];
+    $this->post(route('studio.createPlan'), $input)->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    $input['tasks'][0]['end'] = 11;
+    $this->post(route('studio.createPlan'), $input)->assertSessionHasErrors('tasks.0.end');
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('project', 'Tree Day')->where('independent', true)->where('days', 10)->where('tasks', 1)->where('rows.0.start_month', 1)->where('rows.0.end_month', 3)->where('rows.0.raci.PL', 'A/R')->where('rows.0.completed_months', [])->where('undoLabel', null)->has('risks', 0));
+});
+
+it('offers a blank sheet and single page printout without example content', function (string $size): void {
+    $elements = $this->withoutVite()->get(route('studio'))->assertOk()->inertiaProps('blankElements');
+    expect(collect($elements)->pluck('text')->implode(' '))->toContain('Major Tasks')->not->toContain('Lester', 'KwYC', 'FASTrAC');
+    $pdf = $this->get(route('studio.blankPdf', ['size' => $size, 'download' => 1]))->assertOk()->assertDownload("oppm-blank-$size.pdf")->getContent();
+    expect(preg_match_all('~/Type\s*/Page\b~', $pdf))->toBe(1);
+})->with(['A4', 'A3']);
+
+it('previews the same sheet as creation without replacing the session', function (): void {
+    $this->withoutVite();
+    $before = $this->get(route('studio'))->inertiaProps('revision');
+    $input = ['project' => 'Tree Day', 'leader' => 'Mara Cruz', 'objective' => 'Plant trees', 'days' => 10, 'metric' => 'Trees planted', 'target' => 60, 'tasks' => [['title' => 'Prepare soil', 'start' => 1, 'end' => 3]]];
+    $preview = $this->postJson(route('studio.previewPlan'), $input)->assertOk()->json();
+    expect(collect($preview)->pluck('text'))->toContain('Tree Day', 'Prepare soil');
+    $entry = $this->postJson(route('studio.previewPlan', ['entry' => 1]), $input)->assertOk()->json();
+    expect(collect($entry)->pluck('text')->all())->toEqual(collect($preview)->pluck('text')->all());
+    $taskY = fn (array $elements) => collect($elements)->firstWhere('text', 'Prepare soil')['attrs']['y'];
+    expect($taskY($entry))->toEqual($taskY($preview) - 9);
+    expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($before);
+    $this->post(route('studio.createPlan'), $input)->assertRedirect(route('studio'));
+    expect($this->get(route('studio'))->inertiaProps('elements'))->toEqual($preview);
+    $this->postJson(route('studio.previewPlan'), array_replace($input, ['days' => 2]))->assertUnprocessable()->assertJsonValidationErrors('tasks.0.end');
+});
+
+it('keeps setup columns independent of the dashboard and assigns only the first objective and role', function (): void {
+    $this->withoutVite();
+    $input = ['project' => 'Tree Day', 'leader' => 'Mara Cruz', 'objective' => 'Plant trees', 'days' => 10, 'metric' => 'Trees planted', 'target' => 60, 'tasks' => [['title' => 'Prepare soil', 'start' => 1, 'end' => 3]],
+        'objectives' => [['label' => 'Site readiness', 'target' => '3 sites'], ['label' => 'Survival', 'target' => '95%']],
+        'roles' => [['code' => 'LD', 'name' => 'Site lead'], ['code' => 'QA', 'name' => 'Inspector']]];
+    $elements = $this->postJson(route('studio.previewPlan'), $input)->assertOk()->json();
+    expect(collect($elements)->pluck('text'))->toContain('Site lead', 'Inspector', 'Trees planted');
+    $this->post(route('studio.createPlan'), $input)->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('groups.0.short_label', 'Site readiness')->where('groups.1.target', '95%')->where('roles.1.name', 'Inspector')->where('rows.0.raci.LD', 'A/R')->where('rows.0.key_results', ['G1']));
+    $input['roles'][1]['code'] = 'LD';
+    $input['objectives'][1]['label'] = '';
+    $this->postJson(route('studio.previewPlan'), $input)->assertJsonValidationErrors(['roles.1.code', 'objectives.1.label']);
+});
+
+it('preserves setup objective and RACI selections without marking any work complete', function (): void {
+    $input = ['project' => 'Tree Day', 'leader' => 'Mara Cruz', 'objective' => 'Plant trees', 'days' => 10, 'metric' => 'Trees planted', 'target' => 60,
+        'objectives' => [['label' => 'Site readiness', 'target' => '3 sites'], ['label' => 'Survival', 'target' => '95%']],
+        'roles' => [['code' => 'LD', 'name' => 'Site lead'], ['code' => 'QA', 'name' => 'Inspector']],
+        'tasks' => [['title' => 'Prepare soil', 'start' => 1, 'end' => 3, 'key_results' => ['G1', 'G2'], 'raci' => ['LD' => 'A', 'QA' => 'R']], ['title' => 'Inspect trees', 'start' => 5, 'end' => 6, 'key_results' => ['G2'], 'raci' => ['QA' => 'A/R']]]];
+    $this->withoutVite();
+    $elements = $this->postJson(route('studio.previewPlan'), $input)->assertOk()->json();
+    foreach ([['key_results' => []], ['key_results' => ['G3']], ['key_results' => ['G1', 'G1']], ['raci' => []], ['raci' => ['XX' => 'R']], ['raci' => ['LD' => 'X']]] as $invalid) {
+        $this->postJson(route('studio.previewPlan'), array_replace($input, ['tasks' => [array_replace($input['tasks'][0], $invalid)]]))->assertUnprocessable();
+    }
+    $this->post(route('studio.createPlan'), $input)->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('rows.0.key_results', ['G1', 'G2'])->where('rows.0.raci.LD', 'A')->where('rows.0.raci.QA', 'R')->where('rows.1.key_results', ['G2'])->where('rows.1.raci.QA', 'A/R')->where('rows.0.completed_months', [])->where('rows.0.completed_key_results', []));
+    expect($this->get(route('studio'))->inertiaProps('elements'))->toEqual($elements);
+});
+
+it('previews and creates risk impacts and owners independently of task assignments', function (): void {
+    $risk = ['id' => 'A', 'title' => 'Late delivery', 'status' => 'immediate', 'target_or_threshold' => 'Confirm by Day 3', 'review_day' => 3, 'objective_impact' => ['G1' => 'direct', 'G2' => 'indirect'], 'raci' => ['LD' => 'A', 'QA' => 'R']];
+    $input = ['project' => 'Tree Day', 'leader' => 'Mara Cruz', 'objective' => 'Plant trees', 'days' => 10, 'metric' => 'Trees planted', 'target' => 60,
+        'objectives' => [['label' => 'Site readiness', 'target' => '3 sites'], ['label' => 'Survival', 'target' => '95%']],
+        'roles' => [['code' => 'LD', 'name' => 'Site lead'], ['code' => 'QA', 'name' => 'Inspector']],
+        'tasks' => [['title' => 'Prepare soil', 'start' => 1, 'end' => 3]], 'risks' => [$risk]];
+    $this->withoutVite();
+    $elements = $this->postJson(route('studio.previewPlan'), $input)->assertOk()->json();
+    expect(collect($elements)->pluck('text'))->toContain('Late delivery', 'Confirm by Day 3', 'Direct', 'Indirect');
+    foreach ([['review_day' => 11], ['objective_impact' => ['G3' => 'direct']], ['objective_impact' => ['G1' => 'other']], ['raci' => []], ['raci' => ['XX' => 'R']], ['status' => 'other']] as $invalid) {
+        $this->postJson(route('studio.previewPlan'), array_replace($input, ['risks' => [array_replace($risk, $invalid)]]))->assertUnprocessable();
+    }
+    $this->post(route('studio.createPlan'), $input)->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('risks.0.objective_impact.G1', 'direct')->where('risks.0.objective_impact.G2', 'indirect')->where('risks.0.raci.LD', 'A')->where('risks.0.raci.QA', 'R')->where('risks.0.review_day', 3)->where('rows.0.raci.LD', 'A/R')->where('rows.0.completed_months', []));
+});
+
+it('keeps setup forecasts live, prioritizes risks, and preserves written rows at creation', function (): void {
+    $this->withoutVite();
+    $risk = ['id' => 'A', 'title' => 'Weather', 'status' => 'pending', 'target_or_threshold' => 'Check forecast', 'review_day' => 3, 'objective_impact' => ['G1' => 'direct'], 'raci' => ['PL' => 'A', 'QA' => 'R']];
+    $input = ['project' => 'Tree Day', 'leader' => 'Mara Cruz', 'objective' => 'Plant trees', 'days' => 10, 'metric' => 'Trees planted', 'target' => 60,
+        'roles' => [['code' => 'PL', 'name' => 'Site lead'], ['code' => 'QA', 'name' => 'Inspector']],
+        'tasks' => [['title' => 'Prepare soil', 'start' => 1, 'end' => 3]], 'risks' => [$risk, ['id' => 'B', 'status' => 'resolved'] + $risk, ['id' => 'C', 'status' => 'immediate'] + $risk],
+        'forecast' => ['summary' => ['Progress' => 'Permits received.', 'Next' => 'Check the trail.'], 'manual' => []]];
+    $url = route('studio.previewPlan');
+    $before = $this->get(route('studio'))->inertiaProps('revision');
+    $preview = $this->postJson($url, $input)->assertOk()->assertJsonCount(4, 'rows')->assertJsonPath('rows.1.heading', 'Risk C')->assertJsonPath('rows.3.text', 'Check the trail.');
+    expect($preview->json('rows.0.text'))->toContain('Permits received.');
+    expect($preview->json('rows.2.text'))->toContain('Direct: G1', 'By Day 3', 'Inspector (R)', 'Site lead (A)');
+    $input['risks'][0]['review_day'] = 4;
+    $input['risks'][0]['objective_impact'] = ['G1' => 'indirect'];
+    $input['risks'][0]['raci'] = ['PL' => 'R', 'QA' => 'A'];
+    $input['forecast']['manual'] = ['A' => 'Confirm with supplier.'];
+    $preview = $this->postJson($url, $input)->assertOk()->assertJsonPath('rows.1.text', 'Confirm with supplier.');
+    expect($preview->json('rows.1.live'))->toContain('Indirect: G1', 'By Day 4', 'Site lead (R)', 'Inspector (A)');
+    expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($before);
+    $this->post(route('studio.createPlan'), $input)->assertSessionHasNoErrors();
+    $created = $this->get(route('studio'));
+    expect($created->inertiaProps('elements'))->toEqual($preview->json('elements'));
+    expect($created->inertiaProps('summary.1.manual_forecast'))->toBeTrue();
+    expect($created->inertiaProps('summary.2.manual_forecast'))->toBeFalse();
+});
+
+it('keeps session progress and undo history through malformed setup previews and failed replacements', function (): void {
+    $this->withoutVite();
+    $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 5, 'complete' => true])->assertSessionHasNoErrors();
+    $before = $this->get(route('studio'))->inertiaProps('revision');
+    $input = ['project' => 'Tree Day', 'leader' => 'Mara Cruz', 'objective' => 'Plant trees', 'days' => 10, 'metric' => 'Trees planted', 'target' => 60, 'tasks' => [['title' => 'Prepare soil', 'start' => 1, 'end' => 3]]];
+
+    foreach ([['target' => 0], ['days' => 2], ['tasks' => [null]], ['forecast' => ['manual' => ['X' => 'Unknown risk']]]] as $invalid) {
+        $data = array_replace($input, $invalid);
+        $this->postJson(route('studio.previewPlan'), $data)->assertUnprocessable();
+        $this->post(route('studio.createPlan'), $data)->assertSessionHasErrors();
+        expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($before);
+    }
+
+    $this->postJson(route('studio.previewPlan'), $input)->assertOk();
+    $this->post(route('studio.undo'))->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('rows.11.completed_months', []));
+    $this->post(route('studio.createPlan'), $input)->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('project', 'Tree Day')->where('undoLabel', null));
+});

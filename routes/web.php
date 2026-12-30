@@ -7,6 +7,9 @@ Route::inertia('/', 'Welcome')->name('home');
 
 Route::prefix('studio')->controller(StudioController::class)->group(function (): void {
     Route::get('/', '__invoke')->name('studio');
+    Route::post('create/preview', 'previewPlan')->name('studio.previewPlan');
+    Route::post('create', 'createPlan')->name('studio.createPlan');
+    Route::get('blank.pdf', 'blankPdf')->name('studio.blankPdf');
     Route::get('pdf', 'pdf')->name('studio.pdf');
     Route::patch('timeline/order', 'reorderPeriod')->name('studio.reorderPeriod');
     Route::patch('timeline/period', 'changePeriod')->name('studio.changePeriod');

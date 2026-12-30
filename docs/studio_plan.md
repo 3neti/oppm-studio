@@ -48,9 +48,32 @@ Passed in four isolated Chrome sessions. Each project ran in Paper with a file i
 - All 32 PDF exports were one landscape page. For each project, size and color setting, pages rendered identically at 1,800 pixels across both views before and after import. Separate Task 7 checks hid the startup metric and Risk C forecast. The startup amount still appeared in the linked funding narrative. Hiding a row is not redaction.
 - Corrected duplicate punctuation in the library progress forecast and repeated the rehearsal. The Studio and rendering suites passed 109 PHP tests with 3,627 assertions. Three JavaScript review tests passed.
 
-## 6. Polish and acceptance
+## 6. Polish and acceptance — closed
 
-Test keyboard, touch, responsive layout, visual regression, unsaved changes and recovery from malformed input. Rehearse Task 12 progress for three days, an additional receipt, resolving hardware risk, reassignment, forecast review, undo, A3 export and YAML round trip. Defer Projects, billing, collaboration and hosted AI integration.
+The single-sheet workflow passed acceptance in Paper and Focus in the local environment.
+
+- Created a plan from a blank sheet with setup collapsed. Edited the header, objectives, roles, tasks, schedules, impact and RACI cells, risks, metrics and forecasts directly on the page. Exported A4 and A3 in color and monochrome.
+- Repeated creation and updates using only the keyboard. Tested touch in Chrome at phone and tablet sizes. Verified refresh recovery, discard cancellation, blocked storage, invalid inputs and malformed YAML. Physical devices and screen readers remain release checks.
+- Compared Task 7 and Community Library browser captures with TCPDF at 360 dpi. Measured long grid lines aligned within 0.1 pt. Tightened the Focus crop to exclude the clipped footer. Corresponding PDF pages matched across views.
+
+### Final Task 7 rehearsal
+
+1. Start from the unchanged Day 3 sample. Set the report to Day 7. Complete Days 5–7 of Task 12. Its three objective circles remain open. Expect 3 complete, 10 in progress and 9 pending.
+2. Add $25,000 once. Expect $75,000 received, 37.5% funded and $125,000 remaining. Resolve hardware Risk D. Make the Software lead accountable for Task 12 and Hardware responsible alongside DevOps. Undo and redo the reassignment.
+3. Check the forecast and Plan Health. Risks F and C remain urgent, overdue since Days 3 and 4 respectively. No plan warnings appeared.
+4. Export A3 color and monochrome plus YAML. Reset to Day 3. Import the file in Paper and paste its contents in Focus. Re-export. All four YAML files matched byte for byte and the SVG primitives matched. All eight PDFs were one page and matched by appearance at 144 dpi.
+
+The Studio and rendering suites passed 118 PHP tests with 3,918 assertions. Three JavaScript review tests passed.
+
+## 7. Guest beta — proposed for discussion
+
+Test whether a first-time visitor can print a useful plan within a minute and return later to update it without help. No public deployment is authorized by this plan.
+
+1. **Separate public and local data.** Keep the existing environment restriction until a guest surface is ready. Start blank and offer Community Library. Verify initial load, reset, expired sessions, prompts, YAML and PDF exports cannot fall back to Task 7. Keep private fixtures out of the public build.
+2. **Rehearse on staging.** Verify font availability and embedding, review naming and template permissions, explain server processing and retention, and test session isolation, upload and rendering limits, recovery and rollback. Check physical phones and tablets, keyboard access and a screen reader.
+3. **Invite a small pilot group.** Observe time to first useful PDF, where people get stuck and whether they can reopen their plan and report progress a week later. Collect feedback without recording plan contents. Decide on wider access after reviewing the results.
+
+Keep Projects, billing, collaboration and hosted AI outside the proposed pilot. Decide whether to add accounts and history based on return use and requests for cross-device access.
 
 ## Hybrid AI roadmap
 

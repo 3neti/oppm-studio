@@ -97,6 +97,7 @@ async function access(action: 'read' | 'save' | 'delete') {
     }
 }
 onMounted(() => access('read'));
+defineExpose({ open });
 function open() {
     modal.value?.showModal();
     void access('read');
