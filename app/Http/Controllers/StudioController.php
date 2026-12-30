@@ -4,13 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Data\DashboardItemData;
 use App\Data\OppmData;
+use App\Data\StageBandData;
 use App\Http\Requests\StudioDashboardRequest;
+use App\Http\Requests\StudioHeaderRequest;
 use App\Http\Requests\StudioObjectiveRequest;
 use App\Http\Requests\StudioProgressRequest;
 use App\Http\Requests\StudioRiskRequest;
 use App\Http\Requests\StudioRolesRequest;
 use App\Http\Requests\StudioSummaryRequest;
 use App\Http\Requests\StudioTaskRequest;
+use App\Http\Requests\StudioTimelineRequest;
 use App\Services\OppmYamlLoader;
 use App\Services\WorkPlanContent;
 use App\Services\WorkPlanRenderer;
@@ -19,6 +22,7 @@ use Illuminate\Http\Response;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Spatie\LaravelData\DataCollection;
 
 class StudioController extends Controller
 {
@@ -72,7 +76,23 @@ class StudioController extends Controller
         foreach ($plan->stakeholders as $role) {
             $role->name = $draft['names'][$role->code] ?? $role->name;
         }
-        unset($draft['names'], $draft['objectives'], $draft['risks'], $draft['dashboard'], $draft['notes']);
+        if (isset($draft['header'])) {
+            $header = $draft['header'];
+            $plan->header->project = $header['project'];
+            $plan->header->project_leader = $header['project_leader'];
+            $plan->header->date = 'Day '.$header['day'].' of '.$plan->timeline->horizon_months;
+            $plan->header->wig->text = $header['objective'];
+        }
+        if (isset($draft['milestones'])) {
+            $bands = [];
+            foreach ($draft['milestones'] as $index => $label) {
+                if ($label !== '') {
+                    $bands[] = new StageBandData($label, $index + 1, $index + 1);
+                }
+            }
+            $plan->timeline->stage_bands = new DataCollection(StageBandData::class, $bands);
+        }
+        unset($draft['milestones'], $draft['header'], $draft['names'], $draft['objectives'], $draft['risks'], $draft['dashboard'], $draft['notes']);
         foreach ($draft as $index => $progress) {
             $task = $plan->initiatives[$index];
             foreach ($progress['plan'] ?? [] as $field => $value) {
@@ -91,6 +111,8 @@ class StudioController extends Controller
         return Inertia::render('Studio', [
             'paper' => [0, 0, ...WorkPlanRenderer::PAGE_SIZE],
             'project' => $plan->project(),
+            'header' => $this->headerFields($plan),
+            'milestones' => $this->milestones($plan),
             'elements' => $this->renderer->canvas($plan)->elements,
             'rows' => $plan->initiatives(),
             'dashboard' => $this->dashboardRows($plan),
@@ -133,6 +155,61 @@ class StudioController extends Controller
         }
 
         return $rows;
+    }
+
+    /** @return list<string> */
+    private function milestones(OppmData $plan): array
+    {
+        $labels = array_fill(0, $plan->timeline->horizon_months, '');
+        foreach ($plan->timeline->stage_bands as $band) {
+            $labels[$band->start_month - 1] = $band->label;
+        }
+
+        return $labels;
+    }
+
+    public function updateTimeline(StudioTimelineRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $labels = array_map(fn (?string $label): string => $label ?? '', $request->validated('milestones'));
+        if (count($labels) !== $plan->timeline->horizon_months) {
+            throw ValidationException::withMessages(['milestones' => 'Include one milestone field per project day.']);
+        }
+        if ($labels !== $this->milestones($plan)) {
+            $this->remember(self::UNDO, 'milestones', 'Edit timeline milestones');
+            session()->forget(self::REDO);
+            session()->put(self::DRAFT.'.milestones', $labels);
+        }
+
+        return to_route('studio');
+    }
+
+    private function headerFields(OppmData $plan): array
+    {
+        return [
+            'project' => $plan->project(),
+            'project_leader' => $plan->header->project_leader,
+            'day' => (int) sscanf($plan->header->date, 'Day %d')[0],
+            'objective' => $plan->wig(),
+        ];
+    }
+
+    public function updateHeader(StudioHeaderRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $fields = $request->validated();
+        $fields['day'] = $request->integer('day');
+        if ($fields['day'] > $plan->timeline->horizon_months) {
+            throw ValidationException::withMessages(['day' => 'Choose a reporting day within the project timeline.']);
+        }
+        $fields['objective'] = preg_replace('/\s+/u', ' ', $fields['objective']);
+        if ($fields != $this->headerFields($plan)) {
+            $this->remember(self::UNDO, 'header', 'Edit project header');
+            session()->forget(self::REDO);
+            session()->put(self::DRAFT.'.header', $fields);
+        }
+
+        return to_route('studio');
     }
 
     public function updateRoles(StudioRolesRequest $request): RedirectResponse
@@ -414,10 +491,13 @@ class StudioController extends Controller
 
     public function pdf(): Response
     {
-        return response($this->renderer->render($this->sample()), 200, [
+        $plan = $this->sample();
+        $day = $this->headerFields($plan)['day'];
+
+        return response($this->renderer->render($plan), 200, [
             'Content-Type' => 'application/pdf',
             'Cache-Control' => 'private, no-store',
-            'Content-Disposition' => 'inline; filename="task-7-day-3.pdf"',
+            'Content-Disposition' => 'inline; filename="task-7-day-'.$day.'.pdf"',
         ]);
     }
 }

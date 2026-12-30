@@ -14,11 +14,13 @@ import {
 } from '@lucide/vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import DashboardInspector from '@/components/DashboardInspector.vue';
+import HeaderInspector from '@/components/HeaderInspector.vue';
 import ObjectiveInspector from '@/components/ObjectiveInspector.vue';
 import RiskInspector from '@/components/RiskInspector.vue';
 import RolesInspector from '@/components/RolesInspector.vue';
 import SummaryInspector from '@/components/SummaryInspector.vue';
 import TaskInspector from '@/components/TaskInspector.vue';
+import TimelineInspector from '@/components/TimelineInspector.vue';
 import { useGridInspection } from '@/composables/useGridInspection';
 import type { GridData } from '@/composables/useGridInspection';
 import { pdf, progress, reset, undo, redo } from '@/routes/studio';
@@ -33,6 +35,14 @@ const props = defineProps<
     GridData & {
         paper: [number, number, number, number];
         project: string;
+        milestones: string[];
+        header: {
+            project: string;
+            milestones: string[];
+            project_leader: string;
+            day: number;
+            objective: string;
+        };
         elements: Primitive[];
         tasks: number;
         objectives: number;
@@ -148,6 +158,9 @@ const focus = ref(false);
 const viewport = ref<HTMLElement>();
 const sheet = ref<SVGSVGElement>();
 const {
+    timelineColumn,
+    dayStart,
+    headerActive,
     roleColumn,
     roleStart,
     objectiveColumn,
@@ -176,6 +189,8 @@ const {
 const inspector =
     ref<
         InstanceType<
+            | typeof TimelineInspector
+            | typeof HeaderInspector
             | typeof RolesInspector
             | typeof ObjectiveInspector
             | typeof TaskInspector
@@ -186,8 +201,7 @@ const inspector =
     >();
 const inspecting = computed(
     () =>
-        selected.value?.row === -2 ||
-        selected.value?.row === -1 ||
+        (selected.value?.row ?? 0) < 0 ||
         selected.value?.col === props.groups.length,
 );
 function closeInspector() {
@@ -310,8 +324,8 @@ function pan(event: PointerEvent) {
 }
 function endPan(event: PointerEvent) {
     if (event.isPrimary && drag.value && !drag.value.moved) {
-        if (!saving.value && (!inspector.value || inspector.value.canClose())) {
-            select(event);
+        if (!saving.value) {
+            select(event, () => inspector.value?.canClose() ?? true);
         }
     }
 
@@ -330,7 +344,7 @@ function onScroll() {
         @keydown.esc="escapeSelection"
         class="flex h-dvh flex-col bg-white text-[13px] text-slate-800"
     >
-        <Head title="Task 7 · OPPM Studio" />
+        <Head :title="project" />
         <header
             class="flex min-h-15 items-center gap-4 border-b border-slate-200 px-4 sm:px-6"
         >
@@ -353,11 +367,18 @@ function onScroll() {
                 </svg>
                 OPPM Studio
             </div>
-            <div
-                class="hidden border-l border-slate-200 pl-4 font-medium text-slate-600 md:block"
+            <button
+                type="button"
+                aria-label="Edit project header"
+                :disabled="saving"
+                class="hidden truncate border-l border-slate-200 pl-4 font-medium text-slate-600 hover:text-teal-800 md:block"
+                @click="
+                    (!inspector || inspector.canClose()) &&
+                    (selected = { row: -3, col: groups.length })
+                "
             >
                 {{ project }}
-            </div>
+            </button>
             <a
                 :href="pdf.url()"
                 target="_blank"
@@ -449,7 +470,9 @@ function onScroll() {
                 :class="
                     drag?.moved
                         ? 'cursor-grabbing'
-                        : roleColumn ||
+                        : timelineColumn ||
+                            headerActive ||
+                            roleColumn ||
                             objectiveColumn ||
                             detail ||
                             riskY !== undefined ||
@@ -494,6 +517,46 @@ function onScroll() {
                     >
                         {{ item.text }}
                     </component>
+                    <g
+                        v-if="timelineColumn"
+                        pointer-events="none"
+                        aria-hidden="true"
+                    >
+                        <rect
+                            data-cell
+                            :x="timelineColumn.x"
+                            y="96.375"
+                            :width="timelineColumn.w"
+                            height="214.5"
+                            fill="#0d9488"
+                            fill-opacity=".14"
+                            stroke="#00695d"
+                            :stroke-width="selected ? 1 : 0.5"
+                        />
+                        <rect
+                            :x="timelineColumn.x"
+                            y="390.75"
+                            :width="timelineColumn.w"
+                            height="69.375"
+                            fill="#0d9488"
+                            fill-opacity=".14"
+                            stroke="#00695d"
+                            :stroke-width="selected ? 1 : 0.5"
+                        />
+                    </g>
+                    <rect
+                        v-if="headerActive"
+                        data-cell
+                        x="93"
+                        y="45.75"
+                        width="622.5"
+                        height="39.75"
+                        fill="#0d9488"
+                        fill-opacity=".08"
+                        stroke="#00695d"
+                        :stroke-width="selected ? 1.2 : 0.6"
+                        pointer-events="none"
+                    />
                     <rect
                         v-if="roleColumn"
                         data-cell
@@ -733,10 +796,40 @@ function onScroll() {
                     >
                         Inspect role
                     </button>
+                    <button
+                        v-if="
+                            selected &&
+                            selected.col >= dayStart &&
+                            selected.col < roleStart
+                        "
+                        class="mt-1 w-full text-teal-800"
+                        :disabled="saving"
+                        @click="selected = { row: -4, col: selected.col }"
+                    >
+                        Inspect timeline
+                    </button>
                 </aside>
             </section>
+            <TimelineInspector
+                v-if="selected?.row === -4"
+                ref="inspector"
+                :milestones="milestones"
+                :rows="rows"
+                :report-day="header.day"
+                :day="selected.col - dayStart + 1"
+                @choose="selected = { row: -4, col: dayStart + $event - 1 }"
+                @inspect="selected = { row: $event, col: groups.length }"
+                @close="closeInspector"
+            />
+            <HeaderInspector
+                v-else-if="selected?.row === -3"
+                ref="inspector"
+                :header="header"
+                :days="days"
+                @close="closeInspector"
+            />
             <RolesInspector
-                v-if="selected?.row === -2"
+                v-else-if="selected?.row === -2"
                 ref="inspector"
                 :roles="roles"
                 :rows="rows"
@@ -820,17 +913,21 @@ function onScroll() {
             ><span>{{ days }} days</span>
             <span class="ml-auto hidden sm:inline">{{
                 inspecting
-                    ? roleColumn
-                        ? 'Editing roles · Esc to close'
-                        : objectiveColumn
-                          ? 'Editing objective · Esc to close'
-                          : summaryIndex >= 0
-                            ? 'Editing forecast · Esc to close'
-                            : dashboardIndex >= 0
-                              ? 'Editing dashboard · Esc to close'
-                              : riskIndex >= 0
-                                ? 'Editing risk · Esc to close'
-                                : 'Editing task · Esc to close'
+                    ? timelineColumn
+                        ? 'Editing timeline · Esc to close'
+                        : headerActive
+                          ? 'Editing project header · Esc to close'
+                          : roleColumn
+                            ? 'Editing roles · Esc to close'
+                            : objectiveColumn
+                              ? 'Editing objective · Esc to close'
+                              : summaryIndex >= 0
+                                ? 'Editing forecast · Esc to close'
+                                : dashboardIndex >= 0
+                                  ? 'Editing dashboard · Esc to close'
+                                  : riskIndex >= 0
+                                    ? 'Editing risk · Esc to close'
+                                    : 'Editing task · Esc to close'
                     : selected
                       ? 'Click again or press Esc to clear'
                       : 'Click a label to edit · Click a cell to pin'

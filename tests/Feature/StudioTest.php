@@ -350,3 +350,66 @@ it('applies role names and both RACI matrices as one undoable edit without chang
         ->where('roles.1.name', 'Delivery lead')->where('rows.11.raci.PL', 'I')
         ->where('risks.2.raci.QD', 'A/R')->where('rows.11.completed_months', [5]));
 });
+
+it('edits the project header and PDF without rescheduling work or changing the forecast', function (): void {
+    $this->withoutVite();
+    $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 5, 'complete' => true])->assertSessionHasNoErrors();
+    $this->patch(route('studio.updateSummary'), ['heading' => 'Risk C', 'note' => 'Review scanner rules.'])->assertSessionHasNoErrors();
+    $url = route('studio.updateHeader');
+    $header = [
+        'project' => 'FASTrAC pilot review',
+        'project_leader' => 'Pilot lead',
+        'day' => 4,
+        'objective' => 'Demonstrate the pilot.',
+    ];
+    $this->patch($url, $header)->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('header', $header)->where('project', $header['project'])
+        ->where('days', 21)->where('rows.11.completed_months', [5])
+        ->where('rows.11.start_month', 5)->where('rows.11.end_month', 10)
+        ->where('summary.3.note', 'Review scanner rules.')->where('undoLabel', 'Edit project header'));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()
+        ->assertHeader('Content-Disposition', 'inline; filename="task-7-day-4.pdf"')->getContent();
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $page))->toContain($header['project'], $header['project_leader'], 'Day 4 of 21', $header['objective']);
+    foreach (['day' => 22, 'objective' => str_repeat('a', 181), 'project' => '', 'project_leader' => ''] as $field => $value) {
+        $this->patch($url, [$field => $value] + $header)->assertSessionHasErrors($field);
+    }
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('header.day', 3)->where('header.project_leader', 'Lester Hurtado')->where('rows.11.completed_months', [5]));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('header', $header));
+    $this->delete(route('studio.reset'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('header.day', 3)->where('edited', false));
+});
+
+it('moves day milestones in the Studio and PDF without changing schedules or recorded work', function (): void {
+    $this->withoutVite();
+    $url = route('studio.updateTimeline');
+    $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 10, 'complete' => true])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->has('milestones', 21)->where('milestones.9', 'PILOT')->where('milestones.10', ''));
+    $labels = array_fill(0, 21, null);
+    foreach ([3 => 'DATA/AI', 6 => 'FREEZE', 11 => 'TRIAL', 16 => 'RETURN', 20 => 'SCALE', 21 => 'PROOF'] as $day => $label) {
+        $labels[$day - 1] = $label;
+    }
+    $this->patch($url, ['milestones' => $labels])->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('milestones.9', '')->where('milestones.10', 'TRIAL')->where('header.day', 3)
+        ->where('rows.11.end_month', 10)->where('rows.11.completed_months', [10])
+        ->where('elements', fn ($items): bool => collect($items)->pluck('text')->contains('TRIAL')));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $page))->toContain('TRIAL', 'FREEZE')->not->toContain('PILOT');
+    $this->patch($url, ['milestones' => array_slice($labels, 1)])->assertSessionHasErrors('milestones');
+    $labels[10] = 'Way too long';
+    $this->patch($url, ['milestones' => $labels])->assertSessionHasErrors('milestones.10');
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('milestones.9', 'PILOT')->where('rows.11.completed_months', [10]));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('milestones.10', 'TRIAL'));
+    $this->delete(route('studio.reset'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('milestones.9', 'PILOT')->where('edited', false));
+});

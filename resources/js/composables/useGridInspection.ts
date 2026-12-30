@@ -80,6 +80,10 @@ export function useGridInspection(
     const hover = ref<Cell>();
     const selected = ref<Cell>();
     const active = computed(() => selected.value ?? hover.value);
+    const timelineColumn = computed(() =>
+        active.value?.row === -4 ? cols[active.value.col] : undefined,
+    );
+    const headerActive = computed(() => active.value?.row === -3);
     const objectiveColumn = computed(() =>
         active.value?.row === -1 ? cols[active.value.col] : undefined,
     );
@@ -126,6 +130,8 @@ export function useGridInspection(
     const detail = computed(() => {
         if (
             !active.value ||
+            timelineColumn.value ||
+            headerActive.value ||
             roleColumn.value ||
             objectiveColumn.value ||
             riskIndex.value >= 0
@@ -218,8 +224,21 @@ export function useGridInspection(
             event.clientX,
             event.clientY,
         ).matrixTransform(matrix.inverse());
+
+        if (x >= 93 && x < 715.5 && y >= 45.75 && y < 85.5) {
+            return { row: -3, col: taskCol };
+        }
+
         const row = Math.floor((y - top) / pitch);
         const col = cols.findIndex((c) => x >= c.x && x < c.x + c.w);
+
+        if (
+            col >= dayStart &&
+            col < roleStart &&
+            ((y >= 390.75 && y < 460.125) || (y >= 85.5 && y < top))
+        ) {
+            return { row: -4, col };
+        }
 
         if (
             col >= roleStart &&
@@ -285,9 +304,16 @@ export function useGridInspection(
         hover.value = undefined;
         selected.value = undefined;
     }
-    function select(event: PointerEvent) {
+    function select(event: PointerEvent, canClose: () => boolean) {
         const cell = hit(event);
         const current = selected.value;
+        const switchingDays =
+            current?.row === -4 && cell?.row === -4 && cell.col !== current.col;
+
+        if (!switchingDays && !canClose()) {
+            return;
+        }
+
         clear();
 
         if (cell && (cell.row !== current?.row || cell.col !== current?.col)) {
@@ -324,7 +350,7 @@ export function useGridInspection(
         const left = x + w < bounds.right - 8 ? x : anchor.x - w - 18;
         const y = anchor.y + (pitch * matrix.d) / 2 + 10;
         const cardHeight =
-            selected.value && d.action ? 366 : d.assigned ? 296 : 230;
+            selected.value && d.action ? 406 : d.assigned ? 296 : 230;
         const topEdge =
             y + cardHeight < bounds.bottom
                 ? y
@@ -397,6 +423,9 @@ export function useGridInspection(
     }
 
     return {
+        timelineColumn,
+        dayStart,
+        headerActive,
         roleColumn,
         roleStart,
         objectiveColumn,
