@@ -1055,3 +1055,60 @@ it('recovers browser drafts after reset and rejects damaged or outdated copies w
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('rows.11.completed_months', [5])->where('undoLabel', null)->where('redoLabel', null)->where('revision', $edited->inertiaProps('revision')));
     $this->get(route('studio.pdf'))->assertOk();
 });
+
+it('round trips Task 7 editor state, rendered content and funding through YAML', function (): void {
+    $this->withoutVite();
+    $page = $this->get(route('studio'));
+    $measures = $page->inertiaProps('measures');
+    $measures[0]['hidden'] = true;
+    $measures[1]['current'] = 75000;
+    $header = $page->inertiaProps('header');
+    $header['project'] = 'FASTrAC: Pilot #2';
+    $milestones = $page->inertiaProps('milestones');
+    $milestones[9] = 'TRIAL';
+    $risk = array_intersect_key($page->inertiaProps('risks.2'), array_flip(['title', 'status', 'objective_impact', 'raci', 'target_or_threshold', 'summary'])) + ['risk' => 3, 'review_day' => 6, 'manual_forecast' => true];
+    $risk['raci']['SE'] = 'R';
+    $risk['raci']['QD'] = 'C';
+    foreach ([
+        'updateHeader' => $header,
+        'updateTimeline' => compact('milestones'),
+        'updateRisk' => $risk,
+        'updateSummary' => ['heading' => 'Startup', 'note' => '$50,000 received. 25% funded.'],
+        'updateDashboard' => compact('measures'),
+        'progress' => ['task' => 12, 'kind' => 'day', 'marker' => 5, 'scope' => 'entire', 'complete' => true],
+        'reorderTask' => ['from' => 13, 'to' => 5],
+    ] as $route => $fields) {
+        $this->patch(route('studio.'.$route), $fields)->assertSessionHasNoErrors();
+    }
+    $before = $this->get(route('studio'));
+    $pdfPage = function (): string {
+        $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+
+        return gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    };
+    $content = $pdfPage();
+    $yaml = $this->get(route('studio.exportYaml'))->assertDownload('fastrac-task-7.yaml')->getContent();
+    $file = tempnam(sys_get_temp_dir(), 'oppm');
+    try {
+        file_put_contents($file, $yaml);
+        $plan = app(OppmYamlLoader::class)->load($file);
+        expect($plan->project())->toBe($header['project']);
+    } finally {
+        unlink($file);
+    }
+    $this->delete(route('studio.reset'));
+    $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    $after = $this->get(route('studio'));
+    foreach (['revision', 'elements', 'rows', 'risks', 'roles', 'groups', 'measures', 'summary', 'header', 'milestones', 'currentStats'] as $key) {
+        expect($after->inertiaProps($key))->toBe($before->inertiaProps($key));
+    }
+    expect($pdfPage())->toBe($content);
+    expect($this->get(route('studio.exportYaml'))->getContent())->toBe($yaml);
+    expect($after->inertiaProps('undoLabel'))->toBeNull();
+    foreach (['oppm: [', 'oppm: {}', str_replace('Pilot #2', 'Pilot #3', $yaml), 'oppm: &x [*x]'] as $bad) {
+        $this->post(route('studio.importYaml'), ['yaml' => $bad])->assertSessionHasErrors('yaml');
+        expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($before->inertiaProps('revision'));
+    }
+    $this->post(route('studio.importYaml'), ['yaml' => file_get_contents(resource_path('oppm/fastrac_task_7_partial_progress.yaml'))])->assertSessionHasNoErrors();
+    expect($this->get(route('studio'))->inertiaProps('edited'))->toBeFalse();
+});

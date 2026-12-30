@@ -26,10 +26,12 @@ use App\Http\Requests\StudioRolesRequest;
 use App\Http\Requests\StudioSummaryRequest;
 use App\Http\Requests\StudioTaskRequest;
 use App\Http\Requests\StudioTimelineRequest;
+use App\Http\Requests\StudioYamlRequest;
 use App\Services\OppmYamlLoader;
 use App\Services\ProjectNoteReview;
 use App\Services\RiskCommentary;
 use App\Services\RiskNoteReview;
+use App\Services\StudioYaml;
 use App\Services\WorkPlanContent;
 use App\Services\WorkPlanRenderer;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -43,7 +45,7 @@ use Spatie\LaravelData\DataCollection;
 
 class StudioController extends Controller
 {
-    private const SAMPLE = 'oppm/fastrac_task_7_partial_progress.yaml';
+    private const SAMPLE = StudioYaml::SAMPLE;
 
     private const DRAFT = 'studio.task7.day3';
 
@@ -1282,7 +1284,27 @@ class StudioController extends Controller
             throw ValidationException::withMessages(['snapshot' => 'This copy is damaged or belongs to another sample version. Your session is unchanged.']);
         }
 
-        session()->put(self::DRAFT, $data['changes']);
+        return $this->replaceDraft($data['changes']);
+    }
+
+    public function exportYaml(StudioYaml $yaml): Response
+    {
+        return response($yaml->export($this->sample(), session(self::DRAFT, [])), 200, [
+            'Content-Type' => 'application/yaml; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="fastrac-task-7.yaml"',
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    public function importYaml(StudioYamlRequest $request, StudioYaml $yaml): RedirectResponse
+    {
+        return $this->replaceDraft($yaml->import($request->validated('yaml')));
+    }
+
+    /** @param array<int|string, mixed> $changes */
+    private function replaceDraft(array $changes): RedirectResponse
+    {
+        session()->put(self::DRAFT, $changes);
         session()->forget([self::UNDO, self::REDO]);
 
         return to_route('studio');

@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Services;
+
+use App\Data\OppmData;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\Yaml\Exception\ParseException;
+use Symfony\Component\Yaml\Yaml;
+
+class StudioYaml
+{
+    public const SAMPLE = 'oppm/fastrac_task_7_partial_progress.yaml';
+
+    /** @param array<int|string, mixed> $changes */
+    public function export(OppmData $plan, array $changes): string
+    {
+        $root = $plan->toArray();
+        $root['timeline']['relative'] = true;
+        foreach ($root['initiatives'] as &$task) {
+            if (empty($task['tor_references'])) {
+                unset($task['tor_references']);
+            }
+        }
+        unset($task);
+        foreach ($root['risks'] as &$risk) {
+            $risk = array_filter($risk, fn ($value) => $value !== null);
+        }
+        unset($risk);
+        $document = [
+            'oppm' => $root,
+            'studio' => ['baseline' => $this->baseline(), 'changes' => $changes],
+        ];
+        $document['signature'] = $this->signature($document);
+
+        return Yaml::dump($document, 15, 2);
+    }
+
+    /** @return array<int|string, mixed> */
+    public function import(string $yaml): array
+    {
+        try {
+            $document = Yaml::parse($yaml, Yaml::PARSE_EXCEPTION_ON_ALIAS | Yaml::PARSE_EXCEPTION_ON_INVALID_TYPE, 24);
+        } catch (ParseException $exception) {
+            throw ValidationException::withMessages(['yaml' => 'Invalid YAML near line '.max(1, $exception->getParsedLine()).'. Check indentation and remove aliases.']);
+        }
+        if ($document === Yaml::parseFile(resource_path(self::SAMPLE))) {
+            return [];
+        }
+        if (! is_array($document) || ! is_array($document['oppm'] ?? null)
+            || ($document['studio']['baseline'] ?? null) !== $this->baseline()
+            || ! is_array($document['studio']['changes'] ?? null)) {
+            throw ValidationException::withMessages(['yaml' => 'Choose a Task 7 export from this version of Studio or the original Day 3 sample.']);
+        }
+        $signature = $document['signature'] ?? null;
+        unset($document['signature']);
+        if (! is_string($signature) || ! hash_equals($this->signature($document), $signature)) {
+            throw ValidationException::withMessages(['yaml' => 'The export was modified or came from another Studio installation. Choose the original export.']);
+        }
+
+        return $document['studio']['changes'];
+    }
+
+    private function baseline(): string
+    {
+        return 'task7-v1-'.hash_file('sha256', resource_path(self::SAMPLE));
+    }
+
+    /** @param array<string, mixed> $document */
+    private function signature(array $document): string
+    {
+        return hash_hmac('sha256', 'studio-yaml-v1:'.serialize($document), app('encrypter')->getKey());
+    }
+}

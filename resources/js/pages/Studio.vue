@@ -25,6 +25,7 @@ import ObjectiveInspector from '@/components/ObjectiveInspector.vue';
 import PlanHealth from '@/components/PlanHealth.vue';
 import RiskInspector from '@/components/RiskInspector.vue';
 import RolesInspector from '@/components/RolesInspector.vue';
+import StudioYaml from '@/components/StudioYaml.vue';
 import SummaryInspector from '@/components/SummaryInspector.vue';
 import TaskInspector from '@/components/TaskInspector.vue';
 import TimelineInspector from '@/components/TimelineInspector.vue';
@@ -1820,6 +1821,10 @@ function onScroll() {
                 ><Check :size="14" />
                 {{ edited ? 'Session draft' : 'Day 3 sample' }}</span
             >
+            <StudioYaml
+                :disabled="saving || inspecting || !!moving"
+                @imported="closeInspector"
+            />
             <LocalDraft
                 :disabled="saving || inspecting || !!moving"
                 :snapshot="snapshot"
