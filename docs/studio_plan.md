@@ -10,13 +10,19 @@ Serve the Task 7 Day 3 YAML through Laravel and Inertia at /studio in local and 
 
 Start in Update Progress. Highlight rows and columns on hover or focus. Show accessible cell details. Toggle scheduled squares, derive read-only objective circles from all scheduled work, support contiguous ranges, and recompute status with the existing rules. Preserve work on hold. Add undo and redo. Preview hides editing controls.
 
-## 3. Edit Plan
+## 3. Edit Plan — closed
 
-Add a contextual panel for header, tasks, objective links, periods, references and roles. Add and remove rows within layout capacity. Warn about missing responsible roles and ambiguous accountability. Separate plan edits from accomplishments. Verify a schedule edit does not silently mark work done.
+Task 7 now supports contextual editing of the header, tasks and TOR references, objectives, roles and RACI, timeline periods, risks, dashboard metrics and forecasts. Repeating sections support adding, removing and reordering within the one-page layout. Undo and redo cover structural changes.
 
-## 4. Dashboard and risks
+Update Progress, Edit Plan and Preview work in both Paper and Focus. Schedule changes preview completion effects and require acknowledgment before completing or reopening tasks. Recorded days cannot be silently dropped. Plan Health opens the relevant inspector for RACI gaps, missing objective links and explicit days outside the timeline. It lists immediate risks separately.
 
-Support actuals, targets and linked receipts. Record a simulated $25,000 additional receipt. Startup stays at 100%, total funding becomes $75,000 (37.5%) and $125,000 remains. Link risk actions, owners and dates to summary entries. Distinguish computed text from manual narrative and flag stale statements for review.
+Closure checks passed in both views with the Day 3 simulation. The regression suite passed 94 tests with 2,604 assertions. Edits still live in a server session. Portable drafts belong to Milestone 5.
+
+## 4. Dashboard and risks — in progress
+
+- Completed early. Dashboard actuals, targets and receipts are linked. A simulated additional $25,000 keeps startup at 100%, raises total funding to $75,000 (37.5%) and leaves $125,000. Risk notes and status colors follow linked forecast rows.
+- First delivery. Generate linked risk commentary from the action, status, Responsible and Accountable roles and an explicit timeline deadline. Verify reassignment, deadline changes, resolution and undo in Paper, Focus and the PDF. Preserve authored notes.
+- Remaining work. Flag potentially stale manual statements after changes to schedules, responsibilities, funding and risk status. Review discrepancies before editing prose.
 
 ## 5. Portability and persistence
 

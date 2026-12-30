@@ -28,3 +28,10 @@ Anyone who needs to organize a project should be able to make a useful, printabl
 ## Decision test
 
 Does the change make the next project decision easier to see on one page? Can the user reverse the change and still print a faithful handout? If a feature needs another screen, first try a contextual panel. Defer Projects, subscriptions, sharing, hosted AI and organizational features until the single-page workflow works.
+
+## Working modes and plan health
+
+- Keep Paper and Focus independent of the working mode. Open in Update Progress for accomplishments, actuals and risk updates. Use Edit Plan for structure, scheduling and targets. Preview keeps navigation and PDF access while hiding editing controls.
+- Show the effect of a schedule change before applying it. Require acknowledgment if it completes or reopens a task. Preserve recorded work and keep undo available.
+- Keep plan warnings separate from urgent project risks. Each finding should lead directly to the relevant inspector. A sound plan can have urgent risks.
+- Generate risk commentary from linked facts. Keep manual notes editable and separate. Show missing ownership or deadlines explicitly. Never invent a date or assume a planned action happened. Keep the browser and printed report consistent.

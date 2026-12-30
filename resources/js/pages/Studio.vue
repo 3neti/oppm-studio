@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
 import {
+    Activity,
     GripVertical,
     Eye,
     PencilRuler,
@@ -20,11 +21,14 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import DashboardInspector from '@/components/DashboardInspector.vue';
 import HeaderInspector from '@/components/HeaderInspector.vue';
 import ObjectiveInspector from '@/components/ObjectiveInspector.vue';
+import PlanHealth from '@/components/PlanHealth.vue';
 import RiskInspector from '@/components/RiskInspector.vue';
 import RolesInspector from '@/components/RolesInspector.vue';
 import SummaryInspector from '@/components/SummaryInspector.vue';
 import TaskInspector from '@/components/TaskInspector.vue';
 import TimelineInspector from '@/components/TimelineInspector.vue';
+import { planHealth } from '@/composables/planHealth';
+import type { HealthFinding } from '@/composables/planHealth';
 import { useGridInspection } from '@/composables/useGridInspection';
 import type { GridData } from '@/composables/useGridInspection';
 import {
@@ -301,6 +305,42 @@ watch(
         clear();
     },
 );
+const health = computed(() => planHealth(props));
+const healthOpen = computed(() => selected.value?.row === -9);
+function toggleHealth() {
+    if (healthOpen.value) {
+        closeInspector();
+
+        return;
+    }
+
+    if (inspector.value && !inspector.value.canClose()) {
+        return;
+    }
+
+    clear();
+    selected.value = { row: -9, col: props.groups.length };
+}
+function reviewFinding(item: HealthFinding, urgent: boolean) {
+    switchMode(urgent ? 'Update Progress' : 'Edit Plan');
+
+    if (item.kind === 'forecast') {
+        selectSummary(item.index);
+
+        return;
+    }
+
+    if (item.kind === 'objective') {
+        selected.value = { row: -1, col: item.index };
+
+        return;
+    }
+
+    selected.value = {
+        row: item.index + (item.kind === 'risk' ? props.tasks : 0),
+        col: props.groups.length,
+    };
+}
 function closeInspector() {
     clear();
     viewport.value?.focus({ preventScroll: true });
@@ -825,6 +865,34 @@ function onScroll() {
                     />{{ mode.name }}
                 </button>
             </div>
+            <button
+                v-if="!preview"
+                aria-label="Plan Health"
+                :aria-expanded="healthOpen"
+                :disabled="saving || !!moving"
+                class="shrink-0 border border-slate-200 text-xs"
+                @click="toggleHealth"
+            >
+                <Activity :size="16" class="text-teal-800" />Plan Health
+                <span
+                    aria-live="polite"
+                    class="rounded-full px-2 py-0.5"
+                    :class="
+                        health.warnings.length
+                            ? 'bg-amber-100 text-amber-950'
+                            : 'bg-teal-50 text-teal-900'
+                    "
+                    >{{ health.warnings.length }}
+                    {{
+                        health.warnings.length === 1 ? 'warning' : 'warnings'
+                    }}</span
+                >
+                <span
+                    v-if="health.urgent.length"
+                    class="rounded-full bg-red-100 px-2 py-0.5 text-red-900"
+                    >{{ health.urgent.length }} urgent</span
+                >
+            </button>
             <a
                 :href="pdf.url()"
                 target="_blank"
@@ -1605,8 +1673,15 @@ function onScroll() {
                     </template>
                 </aside>
             </section>
+            <PlanHealth
+                v-if="healthOpen"
+                v-bind="health"
+                :day="header.day"
+                @close="closeInspector"
+                @open="reviewFinding"
+            />
             <TimelineInspector
-                v-if="selected?.row === -4"
+                v-else-if="selected?.row === -4"
                 ref="inspector"
                 :milestones="milestones"
                 :capacity="periodCapacity"
@@ -1749,27 +1824,29 @@ function onScroll() {
             ><span>{{ days }} days</span>
             <span class="ml-auto hidden sm:inline">{{
                 inspecting
-                    ? selected?.row === -8
-                        ? 'Adding role · Esc to close'
-                        : selected?.row === -7
-                          ? 'Adding objective · Esc to close'
-                          : selected?.row === -6
-                            ? 'Adding risk · Esc to close'
-                            : timelineColumn
-                              ? 'Editing timeline · Esc to close'
-                              : headerActive
-                                ? 'Editing project header · Esc to close'
-                                : roleColumn
-                                  ? 'Editing roles · Esc to close'
-                                  : objectiveColumn
-                                    ? 'Editing objective · Esc to close'
-                                    : summaryIndex >= 0
-                                      ? 'Editing forecast · Esc to close'
-                                      : dashboardIndex >= 0
-                                        ? 'Editing dashboard · Esc to close'
-                                        : riskIndex >= 0
-                                          ? 'Editing risk · Esc to close'
-                                          : 'Editing task · Esc to close'
+                    ? healthOpen
+                        ? 'Reviewing plan health · Esc to close'
+                        : selected?.row === -8
+                          ? 'Adding role · Esc to close'
+                          : selected?.row === -7
+                            ? 'Adding objective · Esc to close'
+                            : selected?.row === -6
+                              ? 'Adding risk · Esc to close'
+                              : timelineColumn
+                                ? 'Editing timeline · Esc to close'
+                                : headerActive
+                                  ? 'Editing project header · Esc to close'
+                                  : roleColumn
+                                    ? 'Editing roles · Esc to close'
+                                    : objectiveColumn
+                                      ? 'Editing objective · Esc to close'
+                                      : summaryIndex >= 0
+                                        ? 'Editing forecast · Esc to close'
+                                        : dashboardIndex >= 0
+                                          ? 'Editing dashboard · Esc to close'
+                                          : riskIndex >= 0
+                                            ? 'Editing risk · Esc to close'
+                                            : 'Editing task · Esc to close'
                     : selected
                       ? 'Click again or press Esc to clear'
                       : updating
