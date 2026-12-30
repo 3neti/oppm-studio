@@ -2,9 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Data\DashboardItemData;
 use App\Data\OppmData;
+use App\Http\Requests\StudioDashboardRequest;
 use App\Http\Requests\StudioProgressRequest;
+use App\Http\Requests\StudioRiskRequest;
+use App\Http\Requests\StudioSummaryRequest;
+use App\Http\Requests\StudioTaskRequest;
 use App\Services\OppmYamlLoader;
+use App\Services\WorkPlanContent;
 use App\Services\WorkPlanRenderer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
@@ -28,9 +34,41 @@ class StudioController extends Controller
     private function sample(): OppmData
     {
         $plan = $this->loader->load(resource_path('oppm/fastrac_task_7_partial_progress.yaml'));
-        foreach (session(self::DRAFT, []) as $index => $progress) {
+        $draft = session(self::DRAFT, []);
+        foreach ($draft['risks'] ?? [] as $index => $fields) {
+            $risk = $plan->risks[$index];
+            $heading = 'Risk '.$risk->id;
+            if (isset($fields['summary'])) {
+                $plan->summary[$heading] = $fields['summary'];
+                unset($fields['summary']);
+            }
+            foreach ($fields as $field => $value) {
+                $risk->{$field} = $value;
+            }
+            if (isset($plan->summary[$heading])) {
+                $plan->presentation['summary_status'][$heading] = match ($risk->status) {
+                    'resolved' => 'complete',
+                    'pending' => 'in_progress',
+                    'immediate' => 'on_hold',
+                };
+            }
+        }
+        if (isset($draft['dashboard'])) {
+            $this->applyDashboard($plan, $draft['dashboard']);
+        }
+        if (isset($draft['notes']['Progress'])) {
+            $plan->summary['Progress'] = explode('. ', $plan->summary['Progress'], 2)[0].'. '.$draft['notes']['Progress'];
+        }
+        if (($draft['notes']['Startup'] ?? '') !== '') {
+            $plan->summary['Startup'] .= ' '.$draft['notes']['Startup'];
+        }
+        unset($draft['risks'], $draft['dashboard'], $draft['notes']);
+        foreach ($draft as $index => $progress) {
             $task = $plan->initiatives[$index];
-            $task->recordAccomplishments($progress['days']);
+            foreach ($progress['plan'] ?? [] as $field => $value) {
+                $task->{$field} = $value;
+            }
+            $task->recordAccomplishments($progress['days'] ?? $task->completed_months);
         }
 
         return $plan;
@@ -45,15 +83,186 @@ class StudioController extends Controller
             'project' => $plan->project(),
             'elements' => $this->renderer->canvas($plan)->elements,
             'rows' => $plan->initiatives(),
+            'dashboard' => $this->dashboardRows($plan),
+            'summary' => $this->summaryRows($plan),
+            'risks' => array_map(fn (array $risk): array => $risk + [
+                'summary' => $plan->summary['Risk '.$risk['id']] ?? null,
+            ], $plan->risks()),
             'groups' => $plan->keyResults(),
             'roles' => $plan->stakeholders(),
             'tasks' => $plan->initiatives->count(),
             'days' => $plan->timeline->horizon_months,
             'objectives' => $plan->key_results->count(),
-            'edited' => session(self::DRAFT, []) !== [],
+            'edited' => array_filter(session(self::DRAFT, [])) !== [],
             'undoLabel' => last(session(self::UNDO, []))['label'] ?? null,
             'redoLabel' => last(session(self::REDO, []))['label'] ?? null,
         ]);
+    }
+
+    private function summaryRows(OppmData $plan): array
+    {
+        $rows = [];
+        foreach (WorkPlanContent::forecast($plan) as [$heading, $entries]) {
+            $text = $entries[0];
+            $note = match ($heading) {
+                'Startup' => session(self::DRAFT.'.notes.Startup', ''),
+                'Progress' => explode('. ', $text, 2)[1] ?? '',
+                default => $text,
+            };
+            $rows[] = [
+                'heading' => $heading,
+                'automatic' => $note === '' ? $text : rtrim(mb_substr($text, 0, -mb_strlen($note))),
+                'note' => $note,
+                'status' => $plan->presentation['summary_status'][$heading],
+                'limit' => match ($heading) {
+                    'Startup' => 40,
+                    'Progress' => 100,
+                    default => 160,
+                },
+            ];
+        }
+
+        return $rows;
+    }
+
+    public function updateSummary(StudioSummaryRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $heading = $request->validated('heading');
+        $note = $request->validated('note') ?? '';
+        $row = collect($this->summaryRows($plan))->firstWhere('heading', $heading);
+        if (! $row || mb_strlen($note) > $row['limit']) {
+            throw ValidationException::withMessages(['note' => 'Shorten the note to fit the page.']);
+        }
+        if ($row['note'] === $note) {
+            return to_route('studio');
+        }
+
+        $index = array_search($heading, array_map(fn (array $risk): string => 'Risk '.$risk['id'], $plan->risks()), true);
+        $key = $index === false ? 'notes.'.$heading : 'risks.'.$index;
+        $this->remember(self::UNDO, $key, 'Edit '.$heading.' forecast');
+        session()->forget(self::REDO);
+        session()->put(self::DRAFT.'.'.$key.($index === false ? '' : '.summary'), $note);
+
+        return to_route('studio');
+    }
+
+    private function applyDashboard(OppmData $plan, array $measures): void
+    {
+        $original = array_slice($plan->dashboard(), 0, 2);
+        foreach ($measures as $i => $values) {
+            $item = $plan->dashboard[$i];
+            $prefix = str_starts_with($item->target, '$') ? '$' : '';
+            $item->current = $prefix.number_format($values['current']);
+            $item->target = $prefix.number_format($values['target']);
+        }
+        if ($original === array_slice($plan->dashboard(), 0, 2)) {
+            return;
+        }
+        $startup = $plan->dashboard[0];
+        $funding = $plan->dashboard[1];
+        $received = $measures[1]['current'];
+        $budget = $measures[1]['target'];
+        $percent = round(100 * $received / $budget, 1);
+        $balance = $received < $budget ? 'Request the remaining $'.number_format($budget - $received).' as needed.' : 'Budget fully funded.';
+        $plan->summary['Startup'] = "Startup cash {$startup->current}. Total received {$funding->current} ({$percent}% of {$funding->target}). {$balance}";
+        $plan->presentation['summary_status']['Startup'] = $measures[0]['current'] >= $measures[0]['target'] ? 'complete' : 'in_progress';
+    }
+
+    private function dashboardRows(OppmData $plan): array
+    {
+        return array_map(fn (array $item): array => [
+            'label' => $item['label'],
+            'current' => (int) DashboardItemData::amount($item['current']),
+            'target' => (int) DashboardItemData::amount($item['target']),
+            'currency' => str_starts_with($item['target'], '$'),
+        ], $plan->dashboard());
+    }
+
+    public function updateDashboard(StudioDashboardRequest $request): RedirectResponse
+    {
+        $rows = $this->dashboardRows($this->sample());
+        $values = array_map(fn (array $row): array => [
+            'current' => (int) $row['current'],
+            'target' => (int) $row['target'],
+        ], $request->validated('measures'));
+        if ($values !== array_map(fn (array $row): array => ['current' => $row['current'], 'target' => $row['target']], $rows)) {
+            $this->remember(self::UNDO, 'dashboard', 'Edit dashboard');
+            session()->forget(self::REDO);
+            session()->put(self::DRAFT.'.dashboard', $values);
+        }
+
+        return to_route('studio');
+    }
+
+    public function updateTask(StudioTaskRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $index = $request->integer('task') - 1;
+        $task = $plan->initiatives[$index] ?? null;
+        if (! $task) {
+            throw ValidationException::withMessages(['task' => 'Select an existing task.']);
+        }
+
+        $fields = $request->safe()->except('task');
+        $fields['start_month'] = $request->integer('start_month');
+        $fields['end_month'] = $request->integer('end_month');
+        if ($fields['end_month'] > $plan->timeline->horizon_months) {
+            throw ValidationException::withMessages(['end_month' => 'The schedule must fit within the project timeline.']);
+        }
+        if (array_diff($task->completed_months, range($fields['start_month'], $fields['end_month']))) {
+            throw ValidationException::withMessages(['start_month' => 'Reopen recorded days before removing them from the schedule.']);
+        }
+        if (array_diff($fields['key_results'], array_column($plan->keyResults(), 'id'))) {
+            throw ValidationException::withMessages(['key_results' => 'Select objectives from this plan.']);
+        }
+        $fields['raci'] = $this->validateRoles($plan, $fields['raci']);
+        if ($fields != array_intersect_key($task->toArray(), $fields)) {
+            $this->remember(self::UNDO, $index, 'Edit Task '.($index + 1));
+            session()->forget(self::REDO);
+            session()->put(self::DRAFT.'.'.$index.'.plan', $fields);
+        }
+
+        return to_route('studio');
+    }
+
+    private function validateRoles(OppmData $plan, array $raci): array
+    {
+        $roles = array_column($plan->stakeholders(), 'code');
+        if (array_diff(array_keys($raci), $roles) || array_diff($roles, array_keys($raci))) {
+            throw ValidationException::withMessages(['raci' => 'Include each project role exactly once.']);
+        }
+
+        return array_filter($raci);
+    }
+
+    public function updateRisk(StudioRiskRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $index = $request->integer('risk') - 1;
+        $risk = $plan->risks[$index] ?? null;
+        if (! $risk) {
+            throw ValidationException::withMessages(['risk' => 'Select an existing risk.']);
+        }
+        $fields = $request->safe()->except('risk');
+        if (array_diff(array_keys($fields['objective_impact']), array_column($plan->keyResults(), 'id'))) {
+            throw ValidationException::withMessages(['objective_impact' => 'Select objectives from this plan.']);
+        }
+        $fields['objective_impact'] = array_filter($fields['objective_impact']);
+        $fields['raci'] = $this->validateRoles($plan, $fields['raci']);
+        $heading = 'Risk '.$risk->id;
+        $current = $risk->toArray() + ['summary' => $plan->summary[$heading] ?? null];
+        if (isset($fields['summary']) && $current['summary'] === null) {
+            throw ValidationException::withMessages(['summary' => 'This risk has no forecast entry.']);
+        }
+        if ($fields != array_intersect_key($current, $fields)) {
+            $key = 'risks.'.$index;
+            $this->remember(self::UNDO, $key, 'Edit '.$heading);
+            session()->forget(self::REDO);
+            session()->put(self::DRAFT.'.'.$key, $fields + ['summary' => $current['summary']]);
+        }
+
+        return to_route('studio');
     }
 
     public function progress(StudioProgressRequest $request): RedirectResponse
@@ -83,13 +292,13 @@ class StudioController extends Controller
             };
             $this->remember(self::UNDO, $index, 'Task '.($index + 1).' · '.$label);
             session()->forget(self::REDO);
-            session()->put(self::DRAFT.'.'.$index, ['days' => $values]);
+            session()->put(self::DRAFT.'.'.$index.'.days', $values);
         }
 
         return to_route('studio');
     }
 
-    private function remember(string $stack, int $index, string $label): void
+    private function remember(string $stack, int|string $index, string $label): void
     {
         $previous = session(self::DRAFT.'.'.$index);
         session()->push($stack, compact('index', 'label', 'previous'));

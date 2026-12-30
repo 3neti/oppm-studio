@@ -15,6 +15,28 @@ type Task = {
 
 export type GridData = {
     rows: Task[];
+    summary: {
+        heading: string;
+        automatic: string;
+        note: string;
+        limit: number;
+        status: string;
+    }[];
+    dashboard: {
+        label: string;
+        currency: boolean;
+        current: number;
+        target: number;
+    }[];
+    risks: {
+        id: string;
+        title: string;
+        status: string;
+        target_or_threshold: string;
+        objective_impact: Record<string, string>;
+        raci: Record<string, string>;
+        summary: string | null;
+    }[];
     groups: { id: string; short_label: string; target: string }[];
     roles: { code: string; name: string }[];
     days: number;
@@ -58,8 +80,45 @@ export function useGridInspection(
     const hover = ref<Cell>();
     const selected = ref<Cell>();
     const active = computed(() => selected.value ?? hover.value);
+    const riskTop = 322.125;
+    const riskPitch = 9.75;
+    const riskIndex = computed(() =>
+        active.value ? active.value.row - data.rows.length : -1,
+    );
+    const dashboardTop = 473.625;
+    const dashboardPitch = (529 - dashboardTop) / 4;
+    const dashboardIndex = computed(() => riskIndex.value - data.risks.length);
+    const summaryIndex = computed(
+        () => dashboardIndex.value - data.dashboard.length,
+    );
+    const summaryTop = 529.5;
+    const summaryY = computed(() =>
+        summaryIndex.value >= 0
+            ? summaryTop + summaryIndex.value * riskPitch
+            : undefined,
+    );
+    function selectSummary(index: number) {
+        selected.value = {
+            row:
+                data.rows.length +
+                data.risks.length +
+                data.dashboard.length +
+                index,
+            col: taskCol,
+        };
+    }
+    const dashboardY = computed(() =>
+        dashboardIndex.value >= 0 && summaryIndex.value < 0
+            ? dashboardTop + dashboardIndex.value * dashboardPitch
+            : undefined,
+    );
+    const riskY = computed(() =>
+        riskIndex.value >= 0 && dashboardIndex.value < 0
+            ? riskTop + riskIndex.value * riskPitch
+            : undefined,
+    );
     const detail = computed(() => {
-        if (!active.value) {
+        if (!active.value || riskIndex.value >= 0) {
             return;
         }
 
@@ -151,6 +210,40 @@ export function useGridInspection(
         const row = Math.floor((y - top) / pitch);
         const col = cols.findIndex((c) => x >= c.x && x < c.x + c.w);
 
+        if (
+            x >= 93 &&
+            x < 715.5 &&
+            y >= summaryTop &&
+            y < summaryTop + data.summary.length * riskPitch
+        ) {
+            return {
+                row:
+                    data.rows.length +
+                    data.risks.length +
+                    data.dashboard.length +
+                    Math.floor((y - summaryTop) / riskPitch),
+                col: taskCol,
+            };
+        }
+
+        if (x >= 350.25 && x < 715.5 && y >= 460.125 && y < 529) {
+            const index = Math.max(
+                0,
+                Math.floor((y - dashboardTop) / dashboardPitch),
+            );
+
+            return {
+                row: data.rows.length + data.risks.length + index,
+                col: taskCol,
+            };
+        }
+
+        const risk = Math.floor((y - riskTop) / riskPitch);
+
+        if (col >= 0 && risk >= 0 && risk < data.risks.length) {
+            return { row: data.rows.length + risk, col: taskCol };
+        }
+
         if (row >= 0 && row < data.rows.length && col >= 0) {
             return { row, col };
         }
@@ -209,7 +302,7 @@ export function useGridInspection(
         const left = x + w < bounds.right - 8 ? x : anchor.x - w - 18;
         const y = anchor.y + (pitch * matrix.d) / 2 + 10;
         const cardHeight =
-            selected.value && d.action ? 328 : d.assigned ? 254 : 196;
+            selected.value && d.action ? 366 : d.assigned ? 296 : 230;
         const topEdge =
             y + cardHeight < bounds.bottom
                 ? y
@@ -247,7 +340,11 @@ export function useGridInspection(
         const { row, col } = selected.value;
         selected.value = {
             row: Math.min(
-                data.rows.length - 1,
+                data.rows.length +
+                    data.risks.length +
+                    data.dashboard.length +
+                    data.summary.length -
+                    1,
                 Math.max(
                     0,
                     row +
@@ -265,6 +362,11 @@ export function useGridInspection(
                 ),
             ),
         };
+
+        if (selected.value.row >= data.rows.length) {
+            selected.value.col = taskCol;
+        }
+
         nextTick(() =>
             sheet.value
                 ?.querySelector('[data-cell]')
@@ -273,6 +375,15 @@ export function useGridInspection(
     }
 
     return {
+        summaryIndex,
+        summaryY,
+        selectSummary,
+        dashboardIndex,
+        dashboardY,
+        dashboardPitch,
+        riskY,
+        riskPitch,
+        riskIndex,
         hover,
         selected,
         detail,

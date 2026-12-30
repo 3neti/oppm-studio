@@ -135,5 +135,152 @@ it('undoes and redoes each bulk edit as one step with derived circles and PDF co
     $check([5, 7], true, false);
     $this->post(route('studio.undo'));
     $this->delete(route('studio.reset'));
-    $check([],false,false);
+    $check([], false, false);
+});
+
+it('keeps task edits in sync with the PDF and progress history', function (): void {
+    $this->withoutVite();
+    $payload = [
+        'task' => 12, 'title' => 'Qualify the pilot kit', 'start_month' => 5, 'end_month' => 11,
+        'key_results' => ['G1', 'G3'], 'tor_references' => ['Pilot checklist'],
+        'raci' => ['INV' => 'I', 'PL' => 'C', 'SE' => 'A', 'DO' => 'R', 'CE' => 'R', 'QD' => 'C'],
+    ];
+    $this->patch(route('studio.updateTask'), $payload)->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('rows.11.title', $payload['title'])->where('rows.11.end_month', 11)
+        ->where('rows.11.key_results', ['G1', 'G3'])->where('rows.11.raci.SE', 'A')
+        ->where('rows.11.tor_references', ['Pilot checklist']));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $page))->toContain('Qualify the pilot kit', 'Pilot checklist');
+
+    $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 11, 'complete' => true])->assertSessionHasNoErrors();
+    foreach ([
+        'start_month' => ['end_month' => 10],
+        'end_month' => ['end_month' => 22],
+        'key_results' => ['key_results' => ['G7']],
+        'raci' => ['raci' => ['X' => 'A']],
+        'tor_references' => ['tor_references' => ['a', 'b', 'c']],
+    ] as $error => $change) {
+        $this->patch(route('studio.updateTask'), $change + $payload)->assertSessionHasErrors($error);
+    }
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('rows.11.title', $payload['title'])->where('rows.11.completed_months', [11]));
+    $this->post(route('studio.undo'));
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('rows.11.title', 'Build and qualify one ACM pilot kit')->where('rows.11.end_month', 10));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('rows.11.title', $payload['title']));
+});
+
+it('keeps risk edits, forecast and PDF in the same draft history as timeline progress', function (): void {
+    $this->withoutVite();
+    $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 5, 'complete' => true])->assertSessionHasNoErrors();
+    $risk = [
+        'risk' => 3, 'title' => 'Scanner rules clarified', 'status' => 'resolved',
+        'target_or_threshold' => 'File the response.', 'summary' => 'QA filed the response.',
+        'objective_impact' => ['G1' => 'direct', 'G2' => 'indirect', 'G3' => null],
+        'raci' => ['INV' => 'I', 'PL' => 'A', 'SE' => 'R', 'DO' => 'I', 'CE' => null, 'QD' => 'C'],
+    ];
+    $this->patch(route('studio.updateRisk'), $risk)->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('risks.2.status', 'resolved')->where('risks.2.title', $risk['title'])
+        ->where('risks.2.objective_impact', ['G1' => 'direct', 'G2' => 'indirect'])
+        ->where('risks.2.raci.SE', 'R')->missing('risks.2.raci.CE')
+        ->where('risks.2.summary', $risk['summary'])->where('undoLabel', 'Edit Risk C'));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $page))->toContain($risk['title'], $risk['summary'], $risk['target_or_threshold']);
+    foreach ([
+        'status' => ['status' => 'unknown'],
+        'risk' => ['risk' => 7],
+        'summary' => ['risk' => 2],
+        'objective_impact' => ['objective_impact' => ['G7' => 'direct']],
+        'objective_impact.G1' => ['objective_impact' => ['G1' => 'invalid']],
+        'raci' => ['raci' => ['X' => 'R']],
+    ] as $field => $change) {
+        $this->patch(route('studio.updateRisk'), $change + $risk)->assertSessionHasErrors($field);
+    }
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('risks.2.status', 'immediate')->where('rows.11.completed_months', [5]));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('risks.2.status', 'resolved'));
+    $this->delete(route('studio.reset'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('risks.2.status', 'immediate')->where('edited', false));
+});
+
+it('includes startup cash once and reflects additional receipts in the dashboard and PDF', function (): void {
+    $this->withoutVite();
+    $measures = [
+        ['current' => 50000, 'target' => 50000],
+        ['current' => 50000, 'target' => 200000],
+        ['current' => 2, 'target' => 10],
+        ['current' => 1, 'target' => 3],
+    ];
+    $this->patch(route('studio.updateDashboard'), compact('measures'))->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('dashboard.2.current', 2)
+        ->where('elements', fn ($items): bool => collect($items)->pluck('text')->contains(fn ($text): bool => str_contains((string) $text, 'Day 1 funding'))));
+    $measures[1]['current'] += 25000;
+    $this->patch(route('studio.updateDashboard'), compact('measures'))->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('dashboard.0.current', 50000)->where('dashboard.1.current', 75000)
+        ->where('dashboard.1.target', 200000)->where('undoLabel', 'Edit dashboard'));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $page))->toContain('$75,000', '37.5%', '$125,000');
+    $measures[1]['current'] = 49999;
+    $measures[2]['target'] = 0;
+    $measures[3]['current'] = 1.5;
+    $this->patch(route('studio.updateDashboard'), compact('measures'))
+        ->assertSessionHasErrors(['measures.1.current', 'measures.2.target', 'measures.3.current']);
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('dashboard.1.current', 50000)->where('dashboard.2.current', 2));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('dashboard.1.current', 75000));
+    $this->delete(route('studio.reset'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('dashboard.2.current', 0)->where('edited', false));
+});
+
+it('keeps written forecasts alongside live task counts and funding in the page and PDF', function (): void {
+    $this->withoutVite();
+    foreach (['Progress' => 'Rehearse on Day 20.', 'Startup' => 'Review cash weekly.'] as $heading => $note) {
+        $this->patch(route('studio.updateSummary'), compact('heading', 'note'))->assertSessionHasNoErrors();
+    }
+    $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 5, 'scope' => 'entire', 'complete' => true])->assertSessionHasNoErrors();
+    $this->patch(route('studio.updateDashboard'), ['measures' => [
+        ['current' => 50000, 'target' => 50000],
+        ['current' => 75000, 'target' => 200000],
+        ['current' => 0, 'target' => 10],
+        ['current' => 0, 'target' => 3],
+    ]])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('summary.0.automatic', fn ($value): bool => str_contains($value, '$125,000'))
+        ->where('summary.0.note', 'Review cash weekly.')
+        ->where('summary.1.automatic', fn ($value): bool => str_starts_with($value, '4 of 22 tasks complete'))
+        ->where('summary.1.note', 'Rehearse on Day 20.'));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $page))->toContain('4 of 22 tasks complete', 'Rehearse on Day 20.', 'Review cash weekly.', '$125,000');
+    $this->patch(route('studio.updateSummary'), ['heading' => 'Startup', 'note' => ''])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.0.note', ''));
+});
+
+it('shares forecast edits with the risk inspector and protects computed fields', function (): void {
+    $this->withoutVite();
+    $url = route('studio.updateSummary');
+    $this->patch($url, ['heading' => 'Risk C', 'note' => 'Review scanner rules.'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('summary.3.note', 'Review scanner rules.')->where('risks.2.summary', 'Review scanner rules.')
+        ->where('risks.2.status', 'immediate'));
+    $this->patch($url, ['heading' => 'Risk A', 'note' => 'Unexpected'])->assertSessionHasErrors('heading');
+    $this->patch($url, ['heading' => 'Progress', 'note' => '{actions}'])->assertSessionHasErrors('note');
+    $this->patch($url, ['heading' => 'Startup', 'note' => str_repeat('a', 41)])->assertSessionHasErrors('note');
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('edited', false));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('risks.2.summary', 'Review scanner rules.'));
 });

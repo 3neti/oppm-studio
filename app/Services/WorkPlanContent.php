@@ -270,7 +270,7 @@ class WorkPlanContent
         $this->label(294, 492, 'Dashboard', 53, 9, 'B');
         $this->dashboard($data);
         if ($data->summary || $data->progress_forecast) {
-            foreach ($this->forecast($data) as $i => [$heading, $entries]) {
+            foreach (self::forecast($data) as $i => [$heading, $entries]) {
                 $y = 537.25 + 9.75 * $i;
                 $status = $data->presentation['summary_status'][$heading] ?? null;
                 if ($status !== null) {
@@ -304,7 +304,7 @@ class WorkPlanContent
     }
 
     /** @return list<array{string, list<string>}> */
-    private function forecast(OppmData $data): array
+    public static function forecast(OppmData $data): array
     {
         $items = $data->measures();
         $counts = array_count_values(array_map(fn (InitiativeData $task): string => $task->status(), $data->initiatives->all()));

@@ -13,6 +13,10 @@ import {
     Redo2,
 } from '@lucide/vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import DashboardInspector from '@/components/DashboardInspector.vue';
+import RiskInspector from '@/components/RiskInspector.vue';
+import SummaryInspector from '@/components/SummaryInspector.vue';
+import TaskInspector from '@/components/TaskInspector.vue';
 import { useGridInspection } from '@/composables/useGridInspection';
 import type { GridData } from '@/composables/useGridInspection';
 import { pdf, progress, reset, undo, redo } from '@/routes/studio';
@@ -52,6 +56,7 @@ function visitDraft(
     const history = operation === 'undo' || operation === 'redo';
 
     if (
+        inspecting.value ||
         saving.value ||
         (operation === 'undo' && !props.undoLabel) ||
         (operation === 'redo' && !props.redoLabel)
@@ -65,7 +70,7 @@ function visitDraft(
     if (resetDraft) {
         if (
             !window.confirm(
-                'Discard your progress changes and restore the Day 3 simulation?',
+                'Discard all draft changes and restore the Day 3 simulation?',
             )
         ) {
             return;
@@ -141,6 +146,15 @@ const focus = ref(false);
 const viewport = ref<HTMLElement>();
 const sheet = ref<SVGSVGElement>();
 const {
+    summaryIndex,
+    summaryY,
+    selectSummary,
+    dashboardIndex,
+    dashboardY,
+    dashboardPitch,
+    riskY,
+    riskPitch,
+    riskIndex,
     hover,
     selected,
     detail,
@@ -154,6 +168,35 @@ const {
     top,
     height,
 } = useGridInspection(props, sheet, viewport);
+const inspector =
+    ref<
+        InstanceType<
+            | typeof TaskInspector
+            | typeof RiskInspector
+            | typeof DashboardInspector
+            | typeof SummaryInspector
+        >
+    >();
+const inspecting = computed(() => selected.value?.col === props.groups.length);
+function closeInspector() {
+    clear();
+    viewport.value?.focus({ preventScroll: true });
+}
+function escapeSelection() {
+    if (inspector.value) {
+        inspector.value.close();
+    } else {
+        clear();
+    }
+}
+function openInspector() {
+    if (detail.value) {
+        selected.value = {
+            row: detail.value.row - 1,
+            col: props.groups.length,
+        };
+    }
+}
 const available = ref({ width: 0, height: 0 });
 const zoom = ref(1);
 
@@ -255,7 +298,9 @@ function pan(event: PointerEvent) {
 }
 function endPan(event: PointerEvent) {
     if (event.isPrimary && drag.value && !drag.value.moved) {
-        select(event);
+        if (!saving.value && (!inspector.value || inspector.value.canClose())) {
+            select(event);
+        }
     }
 
     drag.value = undefined;
@@ -270,7 +315,7 @@ function onScroll() {
 </script>
 <template>
     <main
-        @keydown.esc="clear"
+        @keydown.esc="escapeSelection"
         class="flex h-dvh flex-col bg-white text-[13px] text-slate-800"
     >
         <Head title="Task 7 · OPPM Studio" />
@@ -330,7 +375,7 @@ function onScroll() {
                     :title="
                         undoLabel ? 'Undo · ' + undoLabel : 'Nothing to undo'
                     "
-                    :disabled="saving || !undoLabel"
+                    :disabled="inspecting || saving || !undoLabel"
                     @click="visitDraft('undo')"
                 >
                     <Undo2 :size="16" /><span class="hidden sm:inline"
@@ -343,7 +388,7 @@ function onScroll() {
                     :title="
                         redoLabel ? 'Redo · ' + redoLabel : 'Nothing to redo'
                     "
-                    :disabled="saving || !redoLabel"
+                    :disabled="inspecting || saving || !redoLabel"
                     @click="visitDraft('redo')"
                 >
                     <Redo2 :size="16" /><span class="hidden sm:inline"
@@ -383,214 +428,289 @@ function onScroll() {
                 </button>
             </div>
         </nav>
-        <section
-            ref="viewport"
-            tabindex="0"
-            aria-label="Work plan. Enter to select, arrow keys to inspect, Escape to clear. Drag to pan."
-            class="workspace flex min-h-0 flex-1 touch-auto overflow-auto select-none focus-visible:outline-teal-700"
-            :class="
-                drag?.moved
-                    ? 'cursor-grabbing'
-                    : detail
-                      ? 'cursor-pointer'
-                      : 'cursor-grab'
-            "
-            @pointerdown="startPan"
-            @pointermove="pan"
-            @lostpointercapture="drag = undefined"
-            @pointerup="endPan"
-            @pointerleave="hover = undefined"
-            @scroll="onScroll"
-            scroll-region
-            @keydown="navigate"
-            @keydown.+.prevent="scale(0.25)"
-            @keydown.-.prevent="scale(-0.25)"
-            @keydown.0="fit()"
-        >
-            <svg
-                ref="sheet"
-                role="img"
-                :aria-label="project"
-                :viewBox="box.join(' ')"
-                :width="width"
-                :height="(width * box[3]) / box[2]"
-                class="m-auto shrink-0 bg-white text-left"
-                :class="{ paper: !focus }"
-                style="
-                    white-space: pre;
-                    font-kerning: none;
-                    text-rendering: geometricPrecision;
-                "
-            >
-                <component
-                    v-for="(item, index) in elements"
-                    v-memo="[item]"
-                    :key="index"
-                    :is="item.tag"
-                    v-bind="item.attrs"
-                >
-                    {{ item.text }}
-                </component>
-                <g
-                    v-if="detail"
-                    pointer-events="none"
-                    aria-hidden="true"
-                    class="print:hidden"
-                >
-                    <rect
-                        x="36"
-                        :y="detail.y"
-                        width="679.5"
-                        :height="pitch"
-                        fill="#0d9488"
-                        fill-opacity=".16"
-                    />
-                    <rect
-                        x="36"
-                        :y="detail.y"
-                        width="2.3"
-                        :height="pitch"
-                        fill="#00766b"
-                    />
-                    <rect
-                        v-if="detail.column"
-                        :x="detail.x"
-                        :y="top"
-                        :width="detail.w"
-                        :height="height"
-                        fill="#0d9488"
-                        fill-opacity=".14"
-                    />
-                    <rect
-                        data-cell
-                        :x="detail.x + 0.3"
-                        :y="detail.y + 0.25"
-                        :width="detail.w - 0.6"
-                        :height="pitch - 0.5"
-                        fill="none"
-                        stroke="#00695d"
-                        :stroke-width="selected ? 1.4 : 1"
-                        rx="1"
-                    />
-                </g>
-            </svg>
-            <aside
-                v-if="detail && position"
-                :role="selected ? 'dialog' : 'tooltip'"
-                :aria-label="detail.title"
+        <div class="relative flex min-h-0 flex-1">
+            <section
+                ref="viewport"
+                tabindex="0"
+                aria-label="Work plan. Enter to select, arrow keys to inspect, Escape to clear. Drag to pan."
+                class="workspace flex min-h-0 flex-1 touch-auto overflow-auto select-none focus-visible:outline-teal-700"
                 :class="
-                    selected
-                        ? 'pointer-events-auto cursor-default'
-                        : 'pointer-events-none'
+                    drag?.moved
+                        ? 'cursor-grabbing'
+                        : detail ||
+                            riskY !== undefined ||
+                            dashboardY !== undefined ||
+                            summaryY !== undefined
+                          ? 'cursor-pointer'
+                          : 'cursor-grab'
                 "
-                @pointerdown.stop
-                @pointermove.stop
-                @pointerup.stop
-                @keydown.enter.stop
-                @keydown.space.stop
-                aria-live="polite"
-                :style="position"
-                class="fixed z-10 max-h-[calc(100dvh-165px)] w-[min(284px,calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-xl bg-white p-3.5 text-[12px] leading-4 shadow-xl ring-1 ring-slate-900/15 print:hidden"
+                @pointerdown="startPan"
+                @pointermove="pan"
+                @lostpointercapture="drag = undefined"
+                @pointerup="endPan"
+                @pointerleave="hover = undefined"
+                @scroll="onScroll"
+                scroll-region
+                @keydown="!inspecting && navigate($event)"
+                @keydown.+.prevent="scale(0.25)"
+                @keydown.-.prevent="scale(-0.25)"
+                @keydown.0="fit()"
             >
-                <div
-                    class="flex items-center justify-between gap-1 font-semibold text-teal-800"
+                <svg
+                    ref="sheet"
+                    role="img"
+                    :aria-label="project"
+                    :viewBox="box.join(' ')"
+                    :width="width"
+                    :height="(width * box[3]) / box[2]"
+                    class="m-auto shrink-0 bg-white text-left"
+                    :class="{ paper: !focus }"
+                    style="
+                        white-space: pre;
+                        font-kerning: none;
+                        text-rendering: geometricPrecision;
+                    "
                 >
-                    <span>Task {{ detail.row }} · {{ detail.heading }}</span>
-                    <span
-                        v-if="selected"
-                        class="rounded bg-teal-50 px-1.5 py-0.5 text-[10px]"
-                        >Pinned</span
+                    <component
+                        v-for="(item, index) in elements"
+                        v-memo="[item]"
+                        :key="index"
+                        :is="item.tag"
+                        v-bind="item.attrs"
                     >
-                </div>
-                <h2 class="mt-1.5 text-sm leading-5 font-semibold">
-                    {{ detail.title }}
-                </h2>
-                <p class="mt-1 text-slate-600">{{ detail.description }}</p>
-                <div
-                    class="mt-2.5 flex justify-between border-t border-slate-200 pt-2 text-slate-600"
-                >
-                    <span>{{ detail.windowLabel }}</span
-                    ><span
-                        >{{ detail.completed }} of {{ detail.total }} days
-                        complete</span
-                    >
-                </div>
-                <p class="mt-1 flex justify-between text-slate-600">
-                    Accountable
-                    <strong class="font-semibold text-slate-800">{{
-                        detail.owner
-                    }}</strong>
-                </p>
-                <p class="mt-1 flex justify-between text-slate-600">
-                    Serves
-                    <strong class="font-semibold text-slate-800">{{
-                        detail.objectives || 'No objectives'
-                    }}</strong>
-                </p>
-                <p
-                    v-if="detail.assigned"
-                    class="mt-3 rounded-md bg-teal-50 px-2.5 py-2 text-teal-900"
-                >
-                    <strong>Read only · Linked to timeline</strong><br />
-                    {{
-                        detail.finished
-                            ? 'All scheduled work is complete. Reopen a day to clear the circles.'
-                            : 'Complete all scheduled work to fill the assigned circles.'
-                    }}
-                </p>
-                <button
-                    v-if="selected && detail.action"
-                    type="button"
-                    class="action mt-3 w-full"
-                    :disabled="saving"
-                    @click="visitDraft()"
-                >
-                    <RotateCcw v-if="detail.action.done" :size="15" /><Check
-                        v-else
-                        :size="15"
+                        {{ item.text }}
+                    </component>
+                    <rect
+                        v-if="
+                            riskY !== undefined ||
+                            dashboardY !== undefined ||
+                            summaryY !== undefined
+                        "
+                        data-cell
+                        :x="summaryY ? 93 : dashboardY ? 350.25 : 36"
+                        :y="summaryY ?? dashboardY ?? riskY"
+                        :width="summaryY ? 622.5 : dashboardY ? 365.25 : 679.5"
+                        :height="dashboardY ? dashboardPitch : riskPitch"
+                        fill="#0d9488"
+                        fill-opacity=".12"
+                        stroke="#00695d"
+                        :stroke-width="selected ? 1.2 : 0.6"
+                        pointer-events="none"
                     />
-                    {{
-                        saving
-                            ? 'Saving…'
-                            : detail.action.done
-                              ? 'Reopen'
-                              : 'Mark complete'
-                    }}
-                </button>
-                <div v-if="selected && detail.action" class="mt-1 grid gap-1">
-                    <button
-                        type="button"
-                        class="range-action"
-                        aria-label="Complete through here"
-                        :disabled="saving || detail.action.throughDone"
-                        @click="visitDraft('through')"
+                    <g
+                        v-if="detail"
+                        pointer-events="none"
+                        aria-hidden="true"
+                        class="print:hidden"
                     >
-                        Complete through here
-                        <span>{{
-                            detail.action.start === detail.action.marker
-                                ? 'Day ' + detail.action.marker
-                                : 'Days ' +
-                                  detail.action.start +
-                                  '–' +
-                                  detail.action.marker
-                        }}</span>
-                    </button>
-                    <button
-                        type="button"
-                        class="range-action"
-                        aria-label="Complete entire task"
-                        :disabled="saving || detail.finished"
-                        @click="visitDraft('entire')"
+                        <rect
+                            x="36"
+                            :y="detail.y"
+                            width="679.5"
+                            :height="pitch"
+                            fill="#0d9488"
+                            fill-opacity=".16"
+                        />
+                        <rect
+                            x="36"
+                            :y="detail.y"
+                            width="2.3"
+                            :height="pitch"
+                            fill="#00766b"
+                        />
+                        <rect
+                            v-if="detail.column"
+                            :x="detail.x"
+                            :y="top"
+                            :width="detail.w"
+                            :height="height"
+                            fill="#0d9488"
+                            fill-opacity=".14"
+                        />
+                        <rect
+                            data-cell
+                            :x="detail.x + 0.3"
+                            :y="detail.y + 0.25"
+                            :width="detail.w - 0.6"
+                            :height="pitch - 0.5"
+                            fill="none"
+                            stroke="#00695d"
+                            :stroke-width="selected ? 1.4 : 1"
+                            rx="1"
+                        />
+                    </g>
+                </svg>
+                <aside
+                    v-if="detail && position && !inspecting"
+                    :role="selected ? 'dialog' : 'tooltip'"
+                    :aria-label="detail.title"
+                    :class="
+                        selected
+                            ? 'pointer-events-auto cursor-default'
+                            : 'pointer-events-none'
+                    "
+                    @pointerdown.stop
+                    @pointermove.stop
+                    @pointerup.stop
+                    @keydown.enter.stop
+                    @keydown.space.stop
+                    aria-live="polite"
+                    :style="position"
+                    class="fixed z-10 max-h-[calc(100dvh-165px)] w-[min(284px,calc(100vw-24px))] overflow-y-auto overscroll-contain rounded-xl bg-white p-3.5 text-[12px] leading-4 shadow-xl ring-1 ring-slate-900/15 print:hidden"
+                >
+                    <div
+                        class="flex items-center justify-between gap-1 font-semibold text-teal-800"
                     >
-                        Complete entire task
                         <span
-                            >{{ detail.total }}
-                            {{ detail.total === 1 ? 'day' : 'days' }}</span
+                            >Task {{ detail.row }} · {{ detail.heading }}</span
                         >
+                        <span
+                            v-if="selected"
+                            class="rounded bg-teal-50 px-1.5 py-0.5 text-[10px]"
+                            >Pinned</span
+                        >
+                    </div>
+                    <h2 class="mt-1.5 text-sm leading-5 font-semibold">
+                        {{ detail.title }}
+                    </h2>
+                    <p class="mt-1 text-slate-600">{{ detail.description }}</p>
+                    <div
+                        class="mt-2.5 flex justify-between border-t border-slate-200 pt-2 text-slate-600"
+                    >
+                        <span>{{ detail.windowLabel }}</span
+                        ><span
+                            >{{ detail.completed }} of {{ detail.total }} days
+                            complete</span
+                        >
+                    </div>
+                    <p class="mt-1 flex justify-between text-slate-600">
+                        Accountable
+                        <strong class="font-semibold text-slate-800">{{
+                            detail.owner
+                        }}</strong>
+                    </p>
+                    <p class="mt-1 flex justify-between text-slate-600">
+                        Serves
+                        <strong class="font-semibold text-slate-800">{{
+                            detail.objectives || 'No objectives'
+                        }}</strong>
+                    </p>
+                    <p
+                        v-if="detail.assigned"
+                        class="mt-3 rounded-md bg-teal-50 px-2.5 py-2 text-teal-900"
+                    >
+                        <strong>Read only · Linked to timeline</strong><br />
+                        {{
+                            detail.finished
+                                ? 'All scheduled work is complete. Reopen a day to clear the circles.'
+                                : 'Complete all scheduled work to fill the assigned circles.'
+                        }}
+                    </p>
+                    <button
+                        v-if="selected && detail.action"
+                        type="button"
+                        class="action mt-3 w-full"
+                        :disabled="saving"
+                        @click="visitDraft()"
+                    >
+                        <RotateCcw v-if="detail.action.done" :size="15" /><Check
+                            v-else
+                            :size="15"
+                        />
+                        {{
+                            saving
+                                ? 'Saving…'
+                                : detail.action.done
+                                  ? 'Reopen'
+                                  : 'Mark complete'
+                        }}
                     </button>
-                </div>
-            </aside>
-        </section>
+                    <div
+                        v-if="selected && detail.action"
+                        class="mt-1 grid gap-1"
+                    >
+                        <button
+                            type="button"
+                            class="range-action"
+                            aria-label="Complete through here"
+                            :disabled="saving || detail.action.throughDone"
+                            @click="visitDraft('through')"
+                        >
+                            Complete through here
+                            <span>{{
+                                detail.action.start === detail.action.marker
+                                    ? 'Day ' + detail.action.marker
+                                    : 'Days ' +
+                                      detail.action.start +
+                                      '–' +
+                                      detail.action.marker
+                            }}</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="range-action"
+                            aria-label="Complete entire task"
+                            :disabled="saving || detail.finished"
+                            @click="visitDraft('entire')"
+                        >
+                            Complete entire task
+                            <span
+                                >{{ detail.total }}
+                                {{ detail.total === 1 ? 'day' : 'days' }}</span
+                            >
+                        </button>
+                    </div>
+                    <button
+                        v-if="selected"
+                        class="mt-1 w-full text-teal-800"
+                        :disabled="saving"
+                        @click="openInspector"
+                    >
+                        Inspect task
+                    </button>
+                </aside>
+            </section>
+            <SummaryInspector
+                v-if="inspecting && summaryIndex >= 0"
+                :key="summaryIndex"
+                ref="inspector"
+                :summary="summary"
+                :index="summaryIndex"
+                @choose="selectSummary"
+                @close="closeInspector"
+            />
+            <DashboardInspector
+                v-else-if="inspecting && dashboardIndex >= 0"
+                ref="inspector"
+                :dashboard="dashboard"
+                :index="dashboardIndex"
+                @close="closeInspector"
+            />
+            <RiskInspector
+                v-else-if="inspecting && riskIndex >= 0"
+                :key="riskIndex"
+                ref="inspector"
+                :risk="risks[riskIndex]"
+                :index="riskIndex"
+                :roles="roles"
+                :groups="groups"
+                @close="closeInspector"
+            />
+            <TaskInspector
+                v-else-if="inspecting && selected"
+                :risks="risks"
+                :summary="summary"
+                :dashboard="dashboard"
+                :key="selected.row"
+                ref="inspector"
+                :index="selected.row"
+                :rows="rows"
+                :roles="roles"
+                :groups="groups"
+                :days="days"
+                @close="closeInspector"
+            />
+        </div>
         <footer
             class="flex items-center gap-3 border-t border-slate-200 px-4 py-2 text-xs text-slate-600 sm:px-6"
         >
@@ -600,7 +720,7 @@ function onScroll() {
             >
             <button
                 v-if="edited || redoLabel"
-                :disabled="saving"
+                :disabled="saving || inspecting"
                 @click="visitDraft('reset')"
             >
                 <RotateCcw :size="13" /> Reset
@@ -612,9 +732,17 @@ function onScroll() {
             ><span class="hidden sm:inline">{{ objectives }} objectives</span
             ><span>{{ days }} days</span>
             <span class="ml-auto hidden sm:inline">{{
-                selected
-                    ? 'Click again or press Esc to clear'
-                    : 'Hover to inspect · Click to pin'
+                inspecting
+                    ? summaryIndex >= 0
+                        ? 'Editing forecast · Esc to close'
+                        : dashboardIndex >= 0
+                          ? 'Editing dashboard · Esc to close'
+                          : riskIndex >= 0
+                            ? 'Editing risk · Esc to close'
+                            : 'Editing task · Esc to close'
+                    : selected
+                      ? 'Click again or press Esc to clear'
+                      : 'Click a task, risk, measure or forecast to edit · Click a cell to pin'
             }}</span>
         </footer>
     </main>
