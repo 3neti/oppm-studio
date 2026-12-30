@@ -1,0 +1,289 @@
+import { computed, nextTick, ref, watch } from 'vue';
+import type { Ref } from 'vue';
+
+type Task = {
+    title: string;
+    start_month: number;
+    end_month: number;
+    key_results: string[];
+    completed_months: number[];
+    completed_key_results: string[];
+    tor_references: string[];
+    raci: Record<string, string>;
+    on_hold: boolean;
+};
+
+export type GridData = {
+    rows: Task[];
+    groups: { id: string; short_label: string; target: string }[];
+    roles: { code: string; name: string }[];
+    days: number;
+};
+
+type Cell = { row: number; col: number };
+const meanings: Record<string, string> = {
+    R: 'Responsible',
+    A: 'Accountable',
+    'A/R': 'Accountable and responsible',
+    'R/A': 'Responsible and accountable',
+    C: 'Consulted',
+    I: 'Informed',
+};
+
+// Coordinates match the approved A4 work plan in PDF points.
+const top = 96.375;
+const height = 214.5;
+function columns(start: number, width: number, count: number) {
+    return Array.from({ length: count }, (_, i) => ({
+        x: start + (i * width) / count,
+        w: width / count,
+    }));
+}
+
+export function useGridInspection(
+    data: GridData,
+    sheet: Ref<SVGSVGElement | undefined>,
+    viewport: Ref<HTMLElement | undefined>,
+) {
+    const taskCol = data.groups.length;
+    const dayStart = taskCol + 1;
+    const roleStart = dayStart + data.days;
+    const cols = [
+        ...columns(36.375, 57, taskCol),
+        { x: 93.375, w: 257.25 },
+        ...columns(350.625, 270, data.days),
+        ...columns(620.625, 93.75, data.roles.length),
+    ];
+    const pitch = height / data.rows.length;
+    const hover = ref<Cell>();
+    const selected = ref<Cell>();
+    const active = computed(() => selected.value ?? hover.value);
+    const detail = computed(() => {
+        if (!active.value) {
+            return;
+        }
+
+        const { row, col } = active.value;
+        const task = data.rows[row];
+        const group = data.groups[col];
+        const role = data.roles[col - roleStart];
+        const day = col - dayStart + 1;
+        const total = task.end_month - task.start_month + 1;
+        const completed = task.completed_months.length;
+        const windowLabel =
+            total === 1
+                ? 'Day ' + task.start_month
+                : `Days ${task.start_month}–${task.end_month}`;
+        let heading = 'Task details';
+        let description = task.tor_references.join(' · ');
+
+        if (group) {
+            heading = group.id + ' · ' + group.short_label;
+            description =
+                (task.completed_key_results.includes(group.id)
+                    ? 'Contribution complete'
+                    : task.key_results.includes(group.id)
+                      ? 'Assigned'
+                      : 'Unassigned') +
+                ' · ' +
+                group.target;
+        } else if (role) {
+            heading = role.code + ' · ' + role.name;
+            description = meanings[task.raci[role.code]] ?? 'Unassigned';
+        } else if (col !== taskCol) {
+            heading = 'Day ' + day;
+            description = task.completed_months.includes(day)
+                ? 'Period completed'
+                : day < task.start_month || day > task.end_month
+                  ? 'Outside schedule'
+                  : task.on_hold
+                    ? 'On hold'
+                    : 'Scheduled';
+        }
+
+        const action =
+            !task.on_hold && day >= task.start_month && day <= task.end_month
+                ? {
+                      kind: 'day',
+                      start: task.start_month,
+                      throughDone:
+                          task.completed_months.filter(
+                              (period) => period <= day,
+                          ).length ===
+                          day - task.start_month + 1,
+                      marker: day,
+                      done: task.completed_months.includes(day),
+                  }
+                : undefined;
+        const owners = data.roles
+            .filter((r) => task.raci[r.code]?.includes('A'))
+            .map((r) => r.name);
+
+        return {
+            ...cols[col],
+            y: top + pitch * row,
+            row: row + 1,
+            column: col !== taskCol,
+            title: task.title,
+            heading,
+            description,
+            action,
+            assigned: group && task.key_results.includes(group.id),
+            objectives: task.key_results.join(', '),
+            finished: !task.on_hold && total === completed,
+            windowLabel,
+            total,
+            completed,
+            owner: owners.join(', ') || 'Unassigned',
+        };
+    });
+    function hit(event: PointerEvent): Cell | undefined {
+        const matrix = sheet.value?.getScreenCTM();
+
+        if (!matrix) {
+            return;
+        }
+
+        const { x, y } = new DOMPoint(
+            event.clientX,
+            event.clientY,
+        ).matrixTransform(matrix.inverse());
+        const row = Math.floor((y - top) / pitch);
+        const col = cols.findIndex((c) => x >= c.x && x < c.x + c.w);
+
+        if (row >= 0 && row < data.rows.length && col >= 0) {
+            return { row, col };
+        }
+    }
+    function inspect(event: PointerEvent) {
+        if (event.pointerType === 'touch' || selected.value) {
+            return;
+        }
+
+        const cell = hit(event);
+
+        if (cell?.row !== hover.value?.row || cell?.col !== hover.value?.col) {
+            hover.value = cell;
+        }
+    }
+    function clear() {
+        hover.value = undefined;
+        selected.value = undefined;
+    }
+    function select(event: PointerEvent) {
+        const cell = hit(event);
+        const current = selected.value;
+        clear();
+
+        if (cell && (cell.row !== current?.row || cell.col !== current?.col)) {
+            selected.value = cell;
+        }
+    }
+    const position = ref<{ left: string; top: string }>();
+    function place() {
+        const d = detail.value;
+        const matrix = sheet.value?.getScreenCTM();
+        const bounds = viewport.value?.getBoundingClientRect();
+        position.value = undefined;
+
+        if (!d || !matrix || !bounds) {
+            return;
+        }
+
+        const anchor = new DOMPoint(
+            d.x + d.w / 2,
+            d.y + pitch / 2,
+        ).matrixTransform(matrix);
+
+        if (
+            anchor.y < bounds.top ||
+            anchor.y > bounds.bottom ||
+            anchor.x < bounds.left ||
+            anchor.x > bounds.right
+        ) {
+            return;
+        }
+
+        const w = Math.min(284, bounds.width - 24);
+        const x = anchor.x + (d.column ? (d.w * matrix.a) / 2 : 0) + 14;
+        const left = x + w < bounds.right - 8 ? x : anchor.x - w - 18;
+        const y = anchor.y + (pitch * matrix.d) / 2 + 10;
+        const cardHeight =
+            selected.value && d.action ? 328 : d.assigned ? 254 : 196;
+        const topEdge =
+            y + cardHeight < bounds.bottom
+                ? y
+                : anchor.y - (pitch * matrix.d) / 2 - cardHeight;
+        position.value = {
+            left: Math.max(10, left) + 'px',
+            top: Math.max(bounds.top + 4, topEdge) + 'px',
+        };
+    }
+    watch([detail, selected], place, { flush: 'post' });
+    function navigate(event: KeyboardEvent) {
+        if (event.key === 'Escape') {
+            clear();
+
+            return;
+        }
+
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+
+            if (selected.value) {
+                clear();
+            } else {
+                selected.value = hover.value ?? { row: 0, col: dayStart };
+            }
+
+            return;
+        }
+
+        if (!selected.value || !event.key.startsWith('Arrow')) {
+            return;
+        }
+
+        event.preventDefault();
+        const { row, col } = selected.value;
+        selected.value = {
+            row: Math.min(
+                data.rows.length - 1,
+                Math.max(
+                    0,
+                    row +
+                        Number(event.key === 'ArrowDown') -
+                        Number(event.key === 'ArrowUp'),
+                ),
+            ),
+            col: Math.min(
+                cols.length - 1,
+                Math.max(
+                    0,
+                    col +
+                        Number(event.key === 'ArrowRight') -
+                        Number(event.key === 'ArrowLeft'),
+                ),
+            ),
+        };
+        nextTick(() =>
+            sheet.value
+                ?.querySelector('[data-cell]')
+                ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+        );
+    }
+
+    return {
+        hover,
+        selected,
+        detail,
+        position,
+        place,
+        navigate,
+        select,
+        inspect,
+        clear,
+        pitch,
+        top,
+        height,
+    };
+}

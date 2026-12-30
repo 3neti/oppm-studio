@@ -5,10 +5,14 @@ use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'Welcome')->name('home');
 
-if (app()->environment('local', 'testing')) {
-    Route::get('studio', StudioController::class)->name('studio');
-    Route::get('studio/pdf', [StudioController::class, 'pdf'])->name('studio.pdf');
-}
+Route::prefix('studio')->controller(StudioController::class)->group(function (): void {
+    Route::get('/', '__invoke')->name('studio');
+    Route::get('pdf', 'pdf')->name('studio.pdf');
+    Route::patch('progress', 'progress')->name('studio.progress');
+    Route::post('undo', 'undo')->name('studio.undo');
+    Route::post('redo', 'redo')->name('studio.redo');
+    Route::delete('progress', 'reset')->name('studio.reset');
+});
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'Dashboard')->name('dashboard');

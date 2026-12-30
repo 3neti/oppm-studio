@@ -135,6 +135,13 @@ class OppmYamlLoader
             }
         }
 
-        return OppmData::from($root);
+        $plan = OppmData::from($root);
+        foreach ($plan->initiatives as $index => $task) {
+            if (! array_key_exists('completed_key_results', $root['initiatives'][$index])) {
+                $task->recordAccomplishments($task->completed_months);
+            }
+        }
+
+        return $plan;
     }
 }

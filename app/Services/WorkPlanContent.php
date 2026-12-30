@@ -310,6 +310,7 @@ class WorkPlanContent
         $counts = array_count_values(array_map(fn (InitiativeData $task): string => $task->status(), $data->initiatives->all()));
         $brief = (new RiskCommentary)->brief($data);
         $values = [
+            '{not_started}' => (string) ($counts['not_started'] ?? 0),
             '{complete}' => (string) ($counts['complete'] ?? 0),
             '{in_progress}' => (string) ($counts['in_progress'] ?? 0),
             '{on_hold}' => (string) ($counts['on_hold'] ?? 0),

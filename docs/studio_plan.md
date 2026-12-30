@@ -8,7 +8,7 @@ Serve the Task 7 Day 3 YAML through Laravel and Inertia at /studio in local and 
 
 ## 2. Interactive grid
 
-Start in Update Progress. Highlight rows and columns on hover or focus. Show accessible cell details. Toggle assigned circles and scheduled squares, support contiguous ranges, and recompute status with the existing rules. Preserve work on hold. Add undo and redo. Preview hides editing controls.
+Start in Update Progress. Highlight rows and columns on hover or focus. Show accessible cell details. Toggle scheduled squares, derive read-only objective circles from all scheduled work, support contiguous ranges, and recompute status with the existing rules. Preserve work on hold. Add undo and redo. Preview hides editing controls.
 
 ## 3. Edit Plan
 

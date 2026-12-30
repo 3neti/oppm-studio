@@ -24,6 +24,18 @@ class InitiativeData extends Data
         public array $tor_references = [],
     ) {}
 
+    /** @param list<int> $periods */
+    public function recordAccomplishments(array $periods): void
+    {
+        $this->completed_months = $periods;
+        $this->completed_key_results = ! $this->on_hold && $this->allPeriodsComplete() ? $this->key_results : [];
+    }
+
+    private function allPeriodsComplete(): bool
+    {
+        return array_diff(range($this->start_month, $this->end_month), $this->completed_months) === [];
+    }
+
     public function status(): string
     {
         if ($this->on_hold) {
@@ -33,7 +45,7 @@ class InitiativeData extends Data
             return 'not_started';
         }
 
-        return array_diff(range($this->start_month, $this->end_month), $this->completed_months) === []
+        return $this->allPeriodsComplete()
             && array_diff($this->key_results, $this->completed_key_results) === []
             ? 'complete' : 'in_progress';
     }

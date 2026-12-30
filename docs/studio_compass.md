@@ -16,6 +16,15 @@ Anyone who needs to organize a project should be able to make a useful, printabl
 - Keep YAML portable. Allow manual entry and bring-your-own AI through a documented prompt and validated YAML. Review imported changes before applying them. No AI service is required for core functionality.
 - Tell users where their data lives and when it leaves their device. An account should be optional for first use.
 
+## Work and objective completion
+
+- A filled timeline square records the accomplishment of the work scheduled for that period. Elapsed time never fills a square.
+- In Update Progress, timeline squares are the only editable task markers. A circle identifies an assigned objective. An empty cell has no assignment.
+- All assigned circles fill together when every scheduled period is complete. Reopening any period outlines all of them again. The assignments and other completed squares stay intact.
+- A filled circle means this task has contributed its completed work. Other tasks may still be needed to achieve the overall objective.
+- Objective tooltips explain this relationship and remain read-only. Assignment changes belong to Edit Plan. Holds preserve recorded work and keep circles outlined. Risk circles continue to describe direct and indirect impact independently.
+- Task 7 stores completed periods only. Existing plans with explicit objective progress retain their imported values for compatibility. Delayed-work indicators are deferred.
+
 ## Decision test
 
 Does the change make the next project decision easier to see on one page? Can the user reverse the change and still print a faithful handout? If a feature needs another screen, first try a contextual panel. Defer Projects, subscriptions, sharing, hosted AI and organizational features until the single-page workflow works.
