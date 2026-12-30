@@ -26,6 +26,7 @@ import { useGridInspection } from '@/composables/useGridInspection';
 import type { GridData } from '@/composables/useGridInspection';
 import {
     reorderObjective,
+    reorderRole,
     reorderRisk,
     reorderTask,
     pdf,
@@ -57,6 +58,7 @@ const props = defineProps<
         tasks: number;
         capacity: number;
         objectiveCapacity: number;
+        roleCapacity: number;
         availableObjective: string | null;
         riskCapacity: number;
         availableRisk: { id: string; slot: number; forecast: boolean } | null;
@@ -239,9 +241,16 @@ const inspecting = computed(
         (selected.value?.row ?? 0) < 0 ||
         selected.value?.col === props.groups.length,
 );
-watch([() => props.risks.length, () => props.groups.length], () => {
-    clear();
-});
+watch(
+    [
+        () => props.risks.length,
+        () => props.groups.length,
+        () => props.roles.length,
+    ],
+    () => {
+        clear();
+    },
+);
 function closeInspector() {
     clear();
     viewport.value?.focus({ preventScroll: true });
@@ -339,16 +348,46 @@ const moving = ref<{
 }>();
 const movedRow = ref<number>();
 const movedColumn = ref<number>();
-const columnWidth = computed(() => 57 / props.groups.length);
-const columnLeft = (index: number) => 36.375 + columnWidth.value * index;
-const highlightedColumn = computed(() =>
-    moving.value?.column ? moving.value.from : movedColumn.value,
+const columnHandles = computed(() => [
+    ...props.groups.map((group, index) => ({
+        label: group.id,
+        title: group.short_label,
+        index,
+        offset: 0,
+        count: props.groups.length,
+        left: 36.375,
+        width: 57 / props.groups.length,
+        bottom: 569.25,
+        selection: { row: -1, col: index },
+    })),
+    ...props.roles.map((role, index) => ({
+        label: role.code,
+        title: role.name,
+        index,
+        offset: props.groups.length,
+        count: props.roles.length,
+        left: 620.625,
+        width: 93.75 / props.roles.length,
+        bottom: 460.125,
+        selection: { row: -2, col: roleStart.value + index },
+    })),
+]);
+const highlightedColumn = computed(
+    () =>
+        columnHandles.value[
+            moving.value?.column ? moving.value.from : (movedColumn.value ?? -1)
+        ],
 );
 const dropX = computed(() => {
     const move = moving.value;
 
     if (move?.column && move.from !== move.to) {
-        return columnLeft(move.to + Number(move.to > move.from));
+        const target = columnHandles.value[move.to];
+
+        return (
+            target.left +
+            target.width * (target.index + Number(move.to > move.from))
+        );
     }
 
     return undefined;
@@ -429,16 +468,16 @@ function trackMove(event: PointerEvent) {
     if (move.column) {
         move.dragged ||=
             Math.hypot(move.x - move.startX, move.y - move.startY) > 4;
-        const target = Math.floor(
-            (point.x - columnLeft(0)) / columnWidth.value,
-        );
+        const { left, width, count, bottom, offset } =
+            columnHandles.value[move.from];
+        const target = Math.floor((point.x - left) / width);
         move.to =
             move.dragged &&
             target >= 0 &&
-            target < props.groups.length &&
+            target < count &&
             point.y >= top &&
-            point.y <= 569.25
-                ? target
+            point.y <= bottom
+                ? offset + target
                 : move.from;
 
         return;
@@ -453,7 +492,7 @@ function trackMove(event: PointerEvent) {
 }
 function moveItem(from: number, to: number, column = false) {
     const { offset, count } = column
-        ? { offset: 0, count: props.groups.length }
+        ? columnHandles.value[from]
         : handles.value[from];
 
     if (
@@ -471,7 +510,9 @@ function moveItem(from: number, to: number, column = false) {
     message.value = '';
     router.patch(
         column
-            ? reorderObjective.url()
+            ? offset
+                ? reorderRole.url()
+                : reorderObjective.url()
             : offset
               ? reorderRisk.url()
               : reorderTask.url(),
@@ -517,14 +558,14 @@ function keyboardMove(event: KeyboardEvent, index: number, column = false) {
         const to = index + (event.key === keys[0] ? -1 : 1);
 
         const { offset, count } = column
-            ? { offset: 0, count: props.groups.length }
+            ? columnHandles.value[index]
             : handles.value[index];
 
         if (to >= offset && to < offset + count) {
             moveItem(index, to, column);
             sheet.value
                 ?.querySelector<SVGElement>(
-                    (column ? '[data-objective-handle="' : '[data-handle="') +
+                    (column ? '[data-column-handle="' : '[data-handle="') +
                         to +
                         '"]',
                 )
@@ -533,7 +574,7 @@ function keyboardMove(event: KeyboardEvent, index: number, column = false) {
     } else if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         selected.value = column
-            ? { row: -1, col: index }
+            ? columnHandles.value[index].selection
             : { row: index, col: props.groups.length };
     }
 }
@@ -590,7 +631,7 @@ function endPan(event: PointerEvent) {
         moving.value = undefined;
 
         if (column && !dragged) {
-            selected.value = { row: -1, col: from };
+            selected.value = columnHandles.value[from].selection;
         } else {
             moveItem(from, to, column);
         }
@@ -731,6 +772,21 @@ function onScroll() {
                     "
                     >{{ groups.length }}/{{ objectiveCapacity }}
                     {{ availableObjective ? '' : '· Full' }}</span
+                >
+            </div>
+            <div class="flex items-center gap-1">
+                <button
+                    aria-label="Add role"
+                    :disabled="
+                        inspecting || saving || roles.length >= roleCapacity
+                    "
+                    @click="selected = { row: -8, col: groups.length }"
+                >
+                    <Plus :size="15" />Add role
+                </button>
+                <span class="text-xs text-slate-500"
+                    >{{ roles.length }}/{{ roleCapacity }}
+                    {{ roles.length >= roleCapacity ? '· Full' : '' }}</span
                 >
             </div>
             <div class="flex items-center gap-0.5">
@@ -1059,32 +1115,44 @@ function onScroll() {
                         </g>
                         <rect
                             v-if="
-                                highlightedColumn !== undefined &&
-                                !objectiveColumn
+                                highlightedColumn &&
+                                (highlightedColumn.offset || !objectiveColumn)
                             "
                             pointer-events="none"
-                            :x="columnLeft(highlightedColumn)"
-                            :width="columnWidth"
+                            :x="
+                                highlightedColumn.left +
+                                highlightedColumn.width *
+                                    highlightedColumn.index
+                            "
+                            :width="highlightedColumn.width"
                             y="96.375"
-                            height="472.875"
+                            :height="highlightedColumn.bottom - 96.375"
                             fill="#14b8a6"
                             fill-opacity=".17"
                             stroke="#00796b"
                             stroke-width=".85"
                         />
                         <g
-                            v-for="(group, i) in groups"
-                            :key="'objective-handle' + i"
-                            :data-objective-handle="i"
+                            v-for="(handle, i) in columnHandles"
+                            :key="'column-handle' + i"
+                            :data-column-handle="i"
+                            :data-objective-handle="
+                                handle.offset ? undefined : i
+                            "
+                            :data-role-handle="
+                                handle.offset ? handle.index : undefined
+                            "
                             class="row-grip"
                             role="button"
                             tabindex="0"
                             :aria-label="
-                                'Move ' + group.id + ' · ' + group.short_label
+                                'Move ' + handle.label + ' · ' + handle.title
                             "
                             aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
                             :transform="
-                                'translate(' + columnLeft(i) + ' 390.75)'
+                                'translate(' +
+                                (handle.left + handle.width * handle.index) +
+                                ' 390.75)'
                             "
                             @keydown.stop="keyboardMove($event, i, true)"
                             @pointerdown.stop.prevent="
@@ -1092,12 +1160,12 @@ function onScroll() {
                             "
                         >
                             <title>
-                                Click to inspect {{ group.id }} or drag left or
-                                right to reorder
+                                Click to inspect {{ handle.label }} or drag left
+                                or right to reorder
                             </title>
                             <rect
-                                :width="columnWidth"
-                                height="178.5"
+                                :width="handle.width"
+                                :height="handle.bottom - 390.75"
                                 fill="transparent"
                             />
                             <g
@@ -1109,8 +1177,8 @@ function onScroll() {
                                 }"
                             >
                                 <rect
-                                    :width="columnWidth"
-                                    y="169"
+                                    :width="handle.width"
+                                    :y="handle.bottom - 400.25"
                                     height="9"
                                     fill="#00766b"
                                 />
@@ -1118,20 +1186,23 @@ function onScroll() {
                                     <circle
                                         v-for="dx in [-2.5, 0, 2.5]"
                                         :key="dx"
-                                        :cx="columnWidth / 2 + dx"
-                                        :cy="dy"
+                                        :cx="handle.width / 2 + dx"
+                                        :cy="dy + handle.bottom - 569.25"
                                         r=".8"
                                         fill="white"
                                     />
                                 </g>
                             </g>
                         </g>
-                        <g v-if="dropX !== undefined" pointer-events="none">
+                        <g
+                            v-if="dropX !== undefined && highlightedColumn"
+                            pointer-events="none"
+                        >
                             <line
                                 :x1="dropX"
                                 :x2="dropX"
                                 y1="96.375"
-                                y2="569.25"
+                                :y2="highlightedColumn.bottom"
                                 stroke="white"
                                 stroke-width="3"
                             />
@@ -1139,13 +1210,13 @@ function onScroll() {
                                 :x1="dropX"
                                 :x2="dropX"
                                 y1="96.375"
-                                y2="569.25"
+                                :y2="highlightedColumn.bottom"
                                 stroke="#00766b"
                                 stroke-width="1.7"
                             />
                             <circle
                                 :cx="dropX"
-                                cy="569.25"
+                                :cy="highlightedColumn.bottom"
                                 r="2.5"
                                 fill="#00766b"
                             />
@@ -1196,14 +1267,15 @@ function onScroll() {
                         <strong class="text-teal-800"
                             >{{
                                 moving.column
-                                    ? groups[moving.from].id
+                                    ? columnHandles[moving.from].label
                                     : handles[moving.from].label
                             }}
                             {{
                                 moving.to === moving.from
                                     ? '· Drag to reorder'
                                     : moving.column
-                                      ? '→ Column ' + (moving.to + 1)
+                                      ? '→ Column ' +
+                                        (columnHandles[moving.to].index + 1)
                                       : '→ Position ' +
                                         (moving.to -
                                             handles[moving.from].offset +
@@ -1213,7 +1285,7 @@ function onScroll() {
                         <div class="font-medium">
                             {{
                                 moving.column
-                                    ? groups[moving.from].short_label
+                                    ? columnHandles[moving.from].title
                                     : handles[moving.from].title
                             }}
                         </div>
@@ -1394,7 +1466,8 @@ function onScroll() {
                 @close="closeInspector"
             />
             <RolesInspector
-                v-else-if="selected?.row === -2"
+                v-else-if="selected?.row === -2 || selected?.row === -8"
+                :creating="selected.row === -8"
                 ref="inspector"
                 :roles="roles"
                 :rows="rows"
@@ -1508,25 +1581,27 @@ function onScroll() {
             ><span>{{ days }} days</span>
             <span class="ml-auto hidden sm:inline">{{
                 inspecting
-                    ? selected?.row === -7
-                        ? 'Adding objective · Esc to close'
-                        : selected?.row === -6
-                          ? 'Adding risk · Esc to close'
-                          : timelineColumn
-                            ? 'Editing timeline · Esc to close'
-                            : headerActive
-                              ? 'Editing project header · Esc to close'
-                              : roleColumn
-                                ? 'Editing roles · Esc to close'
-                                : objectiveColumn
-                                  ? 'Editing objective · Esc to close'
-                                  : summaryIndex >= 0
-                                    ? 'Editing forecast · Esc to close'
-                                    : dashboardIndex >= 0
-                                      ? 'Editing dashboard · Esc to close'
-                                      : riskIndex >= 0
-                                        ? 'Editing risk · Esc to close'
-                                        : 'Editing task · Esc to close'
+                    ? selected?.row === -8
+                        ? 'Adding role · Esc to close'
+                        : selected?.row === -7
+                          ? 'Adding objective · Esc to close'
+                          : selected?.row === -6
+                            ? 'Adding risk · Esc to close'
+                            : timelineColumn
+                              ? 'Editing timeline · Esc to close'
+                              : headerActive
+                                ? 'Editing project header · Esc to close'
+                                : roleColumn
+                                  ? 'Editing roles · Esc to close'
+                                  : objectiveColumn
+                                    ? 'Editing objective · Esc to close'
+                                    : summaryIndex >= 0
+                                      ? 'Editing forecast · Esc to close'
+                                      : dashboardIndex >= 0
+                                        ? 'Editing dashboard · Esc to close'
+                                        : riskIndex >= 0
+                                          ? 'Editing risk · Esc to close'
+                                          : 'Editing task · Esc to close'
                     : selected
                       ? 'Click again or press Esc to clear'
                       : tasks >= capacity

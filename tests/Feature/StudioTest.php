@@ -667,3 +667,55 @@ it('moves objective columns while retaining IDs, task completion and risk impact
     $this->delete(route('studio.reset'));
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('groups.2.short_label', 'ACM DRE demo'));
 });
+
+it('adds and removes a role with reversible task and risk assignments', function (): void {
+    $this->withoutVite();
+    $tasks = array_fill(0, 22, null);
+    $tasks[0] = 'C';
+    $risks = array_fill(0, 6, null);
+    $risks[1] = 'R';
+    $role = ['code' => 'QA', 'name' => 'Quality lead', 'tasks' => $tasks, 'risks' => $risks];
+    $this->post(route('studio.addRole'), $role)->assertSessionHasNoErrors();
+    $check = fn (Assert $page) => $page->has('roles', 7)->where('roles.6.name', 'Quality lead')->where('rows.0.raci.QA', 'C')->where('risks.1.raci.QA', 'R');
+    $this->get(route('studio'))->assertInertia($check);
+    $this->get(route('studio.pdf'))->assertOk();
+    $this->delete(route('studio.removeRole'), ['code' => 'QA'])->assertSessionHasNoErrors();
+    $removed = fn (Assert $page) => $page->has('roles', 6)->missing('rows.0.raci.QA')->missing('risks.1.raci.QA');
+    $this->get(route('studio'))->assertInertia($removed);
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia($check);
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia($removed);
+});
+
+it('protects the role capacity and validates new RACI columns', function (): void {
+    $role = ['name' => 'Quality lead', 'tasks' => array_fill(0, 22, null), 'risks' => array_fill(0, 6, null)];
+    foreach (['PL' => false, 'QA' => true, 'UX' => true, 'HR' => false] as $code => $valid) {
+        $response = $this->post(route('studio.addRole'), ['code' => $code] + $role);
+        $valid ? $response->assertSessionHasNoErrors() : $response->assertSessionHasErrors('code');
+    }
+    foreach (['INV', 'PL', 'SE', 'DO', 'CE', 'QD', 'QA'] as $code) {
+        $this->delete(route('studio.removeRole'), compact('code'))->assertSessionHasNoErrors();
+    }
+    $this->delete(route('studio.removeRole'), ['code' => 'UX'])->assertSessionHasErrors('code');
+    $this->post(route('studio.addRole'), ['code' => 'QA', 'tasks' => ['X']] + $role)->assertSessionHasErrors('tasks.0');
+});
+
+it('reorders role columns without detaching task or risk assignments', function (): void {
+    $this->withoutVite();
+    $url = route('studio.reorderRole');
+    $this->patch($url, ['from' => 3, 'to' => 7])->assertSessionHasErrors('to');
+    $this->patch($url, ['from' => 3, 'to' => 1])->assertSessionHasNoErrors();
+    $moved = fn (Assert $page) => $page->where('roles.0.code', 'SE')->where('roles.1.code', 'INV')
+        ->where('rows.7.raci.SE', 'A/R')->where('risks.4.raci.SE', 'A')->where('undoLabel', 'Move SE to column 1');
+    $this->get(route('studio'))->assertInertia($moved);
+    $this->get(route('studio.pdf'))->assertOk();
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('roles.2.code', 'SE'));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia($moved);
+    $this->delete(route('studio.removeRole'), ['code' => 'SE'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('roles.0.code', 'INV')->missing('rows.7.raci.SE')->missing('risks.4.raci.SE'));
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia($moved);
+});

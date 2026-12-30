@@ -10,7 +10,10 @@ Route::prefix('studio')->controller(StudioController::class)->group(function ():
     Route::get('pdf', 'pdf')->name('studio.pdf');
     Route::patch('timeline', 'updateTimeline')->name('studio.updateTimeline');
     Route::patch('header', 'updateHeader')->name('studio.updateHeader');
+    Route::post('roles', 'addRole')->name('studio.addRole');
+    Route::delete('roles', 'removeRole')->name('studio.removeRole');
     Route::patch('roles', 'updateRoles')->name('studio.updateRoles');
+    Route::patch('roles/order', 'reorderRole')->name('studio.reorderRole');
     Route::patch('objective/order', 'reorderObjective')->name('studio.reorderObjective');
     Route::post('objective', 'addObjective')->name('studio.addObjective');
     Route::delete('objective', 'removeObjective')->name('studio.removeObjective');

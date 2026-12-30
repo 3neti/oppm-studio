@@ -8,6 +8,7 @@ use App\Data\KeyResultData;
 use App\Data\OppmData;
 use App\Data\RiskData;
 use App\Data\StageBandData;
+use App\Data\StakeholderData;
 use App\Http\Requests\StudioDashboardRequest;
 use App\Http\Requests\StudioHeaderRequest;
 use App\Http\Requests\StudioObjectiveRequest;
@@ -17,6 +18,7 @@ use App\Http\Requests\StudioRemoveRiskRequest;
 use App\Http\Requests\StudioRemoveTaskRequest;
 use App\Http\Requests\StudioReorderRequest;
 use App\Http\Requests\StudioRiskRequest;
+use App\Http\Requests\StudioRoleRequest;
 use App\Http\Requests\StudioRolesRequest;
 use App\Http\Requests\StudioSummaryRequest;
 use App\Http\Requests\StudioTaskRequest;
@@ -98,6 +100,9 @@ class StudioController extends Controller
             $objectives[] = $objective;
         }
         $plan->key_results = new DataCollection(KeyResultData::class, $objectives);
+        if (isset($draft['roster'])) {
+            $plan->stakeholders = new DataCollection(StakeholderData::class, $draft['roster']);
+        }
         foreach ($plan->stakeholders as $role) {
             $role->name = $draft['names'][$role->code] ?? $role->name;
         }
@@ -151,6 +156,7 @@ class StudioController extends Controller
                 'summary' => $plan->summary['Risk '.$risk['id']] ?? null,
             ], $plan->risks()),
             'groups' => $plan->keyResults(),
+            'roleCapacity' => OppmYamlLoader::MAX_ROLES,
             'roles' => $plan->stakeholders(),
             'tasks' => $plan->initiatives->count(),
             'capacity' => OppmYamlLoader::MAX_TASKS,
@@ -242,6 +248,80 @@ class StudioController extends Controller
             $this->remember(self::UNDO, 'header', 'Edit project header');
             session()->forget(self::REDO);
             session()->put(self::DRAFT.'.header', $fields);
+        }
+
+        return to_route('studio');
+    }
+
+    public function reorderRole(StudioReorderRequest $request): RedirectResponse
+    {
+        $roles = $this->sample()->stakeholders();
+        $from = $request->integer('from');
+        $to = $request->integer('to');
+        if (max($from, $to) > count($roles)) {
+            throw ValidationException::withMessages(['to' => 'Choose an existing role column.']);
+        }
+        if ($from !== $to) {
+            $code = $roles[$from - 1]['code'];
+            $this->remember(self::UNDO, 'roster', "Move {$code} to column {$to}");
+            session()->forget(self::REDO);
+            session()->put(self::DRAFT.'.roster', $this->moveVisibleSlot($roles, $roles, $from, $to));
+        }
+
+        return to_route('studio');
+    }
+
+    public function addRole(StudioRoleRequest $request): RedirectResponse
+    {
+        return $this->changeRole($request, true);
+    }
+
+    public function removeRole(StudioRoleRequest $request): RedirectResponse
+    {
+        return $this->changeRole($request, false);
+    }
+
+    private function changeRole(StudioRoleRequest $request, bool $adding): RedirectResponse
+    {
+        $plan = $this->sample();
+        $code = $request->validated('code');
+        $roles = array_column($plan->stakeholders(), null, 'code');
+        if ($adding) {
+            if (isset($roles[$code]) || count($roles) >= OppmYamlLoader::MAX_ROLES) {
+                throw ValidationException::withMessages(['code' => 'Choose an unused code and an available role column.']);
+            }
+            $roles[$code] = ['code' => $code, 'name' => $request->validated('name')];
+        } else {
+            if (! isset($roles[$code]) || count($roles) === 1) {
+                throw ValidationException::withMessages(['code' => 'Select an existing role and keep at least one role.']);
+            }
+            unset($roles[$code]);
+        }
+
+        $changes = ['roster' => array_values($roles), 'names' => []];
+        $paths = array_keys($changes);
+        foreach (['tasks' => $plan->initiatives, 'risks' => $plan->risks] as $section => $rows) {
+            $column = $request->validated($section, []);
+            if ($adding && count($column) !== $rows->count()) {
+                throw ValidationException::withMessages([$section => 'Include every row in the plan.']);
+            }
+            foreach ($rows as $index => $row) {
+                $assignments = $row->raci;
+                unset($assignments[$code]);
+                if ($adding && isset($column[$index])) {
+                    $assignments[$code] = $column[$index];
+                }
+                if ($assignments !== $row->raci) {
+                    $path = $section === 'tasks' ? (string) $this->taskOrder($plan)[$index] : $this->riskKey($index);
+                    $paths[] = $path;
+                    $changes[$path.($section === 'tasks' ? '.plan.raci' : '.raci')] = $assignments;
+                }
+            }
+        }
+        $this->remember(self::UNDO, $paths, ($adding ? 'Add' : 'Remove').' role '.$code);
+        session()->forget(self::REDO);
+        foreach ($changes as $key => $value) {
+            session()->put(self::DRAFT.'.'.$key, $value);
         }
 
         return to_route('studio');

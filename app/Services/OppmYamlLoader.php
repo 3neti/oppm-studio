@@ -10,6 +10,8 @@ use Symfony\Component\Yaml\Yaml;
 
 class OppmYamlLoader
 {
+    public const MAX_ROLES = 8;
+
     public const MAX_TASKS = 22;
 
     public const MAX_RISKS = 6;
@@ -65,7 +67,7 @@ class OppmYamlLoader
             'key_results.*.id' => 'required|string|distinct',
             'key_results.*.short_label' => 'required|string',
             'key_results.*.target' => 'required',
-            'stakeholders' => 'required|list|min:1|max:8',
+            'stakeholders' => 'required|list|min:1|max:'.self::MAX_ROLES,
             'stakeholders.*.code' => 'required|string|distinct',
             'stakeholders.*.name' => 'required|string',
             'initiatives' => 'required|list|min:1|max:'.self::MAX_TASKS,
