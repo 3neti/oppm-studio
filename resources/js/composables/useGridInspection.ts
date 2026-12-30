@@ -76,7 +76,7 @@ export function useGridInspection(
         ...columns(350.625, 270, data.days),
         ...columns(620.625, 93.75, data.roles.length),
     ];
-    const pitch = height / data.rows.length;
+    const pitch = computed(() => height / data.rows.length);
     const hover = ref<Cell>();
     const selected = ref<Cell>();
     const active = computed(() => selected.value ?? hover.value);
@@ -128,14 +128,7 @@ export function useGridInspection(
             : undefined,
     );
     const detail = computed(() => {
-        if (
-            !active.value ||
-            timelineColumn.value ||
-            headerActive.value ||
-            roleColumn.value ||
-            objectiveColumn.value ||
-            riskIndex.value >= 0
-        ) {
+        if (!active.value || active.value.row < 0 || riskIndex.value >= 0) {
             return;
         }
 
@@ -197,7 +190,7 @@ export function useGridInspection(
 
         return {
             ...cols[col],
-            y: top + pitch * row,
+            y: top + pitch.value * row,
             row: row + 1,
             column: col !== taskCol,
             title: task.title,
@@ -229,7 +222,7 @@ export function useGridInspection(
             return { row: -3, col: taskCol };
         }
 
-        const row = Math.floor((y - top) / pitch);
+        const row = Math.floor((y - top) / pitch.value);
         const col = cols.findIndex((c) => x >= c.x && x < c.x + c.w);
 
         if (
@@ -333,7 +326,7 @@ export function useGridInspection(
 
         const anchor = new DOMPoint(
             d.x + d.w / 2,
-            d.y + pitch / 2,
+            d.y + pitch.value / 2,
         ).matrixTransform(matrix);
 
         if (
@@ -348,13 +341,13 @@ export function useGridInspection(
         const w = Math.min(284, bounds.width - 24);
         const x = anchor.x + (d.column ? (d.w * matrix.a) / 2 : 0) + 14;
         const left = x + w < bounds.right - 8 ? x : anchor.x - w - 18;
-        const y = anchor.y + (pitch * matrix.d) / 2 + 10;
+        const y = anchor.y + (pitch.value * matrix.d) / 2 + 10;
         const cardHeight =
             selected.value && d.action ? 406 : d.assigned ? 296 : 230;
         const topEdge =
             y + cardHeight < bounds.bottom
                 ? y
-                : anchor.y - (pitch * matrix.d) / 2 - cardHeight;
+                : anchor.y - (pitch.value * matrix.d) / 2 - cardHeight;
         position.value = {
             left: Math.max(10, left) + 'px',
             top: Math.max(bounds.top + 4, topEdge) + 'px',

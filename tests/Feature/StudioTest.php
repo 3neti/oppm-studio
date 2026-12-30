@@ -413,3 +413,82 @@ it('moves day milestones in the Studio and PDF without changing schedules or rec
     $this->delete(route('studio.reset'));
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('milestones.9', 'PILOT')->where('edited', false));
 });
+
+it('inserts and removes task rows without moving accomplishments to another task', function (): void {
+    $this->withoutVite();
+    $add = route('studio.addTask');
+    $remove = route('studio.removeTask');
+    $fields = [
+        'task' => 13, 'title' => 'Verify synthetic ballots', 'start_month' => 3, 'end_month' => 6,
+        'key_results' => ['G2'], 'tor_references' => ['Annex B-1'],
+        'raci' => ['INV' => null, 'PL' => 'A', 'SE' => 'R', 'DO' => null, 'CE' => null, 'QD' => 'R'],
+    ];
+    $this->post($add, $fields)->assertSessionHasErrors('task');
+    $this->delete($remove, ['task' => 23])->assertSessionHasErrors('task');
+    $this->delete($remove, ['task' => 13])->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('tasks', 21)->where('capacity', 22)->where('rows.12.title', 'Build EMS election and ballot configuration')
+        ->where('summary.1.automatic', fn ($text): bool => str_contains($text, 'of 21 tasks')));
+    $this->post($add, $fields)->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('tasks', 22)->where('rows.12.title', $fields['title'])->where('rows.12.completed_months', [])
+        ->where('rows.12.completed_key_results', [])->where('rows.12.raci.PL', 'A')->where('rows.12.key_results', ['G2'])
+        ->where('rows.13.title', 'Build EMS election and ballot configuration'));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $page))->toContain($fields['title'])->not->toContain('Load and validate synthetic election data');
+    $this->post(route('studio.undo'));
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('rows.12.completed_months', [2, 3])->where('rows.12.raci.SE', 'A/R')->where('edited', false));
+    $this->post(route('studio.redo'));
+    $this->post(route('studio.redo'));
+    $this->delete($remove, ['task' => 1])->assertSessionHasNoErrors();
+    $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 3, 'complete' => true])->assertSessionHasNoErrors();
+    $this->patch(route('studio.updateTask'), ['task' => 12, 'title' => 'Review ballots'] + $fields)->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('rows.11.title', 'Review ballots')->where('rows.11.completed_months', [3]));
+    $this->delete(route('studio.reset'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('tasks', 22)->where('rows.12.completed_months', [2, 3]));
+});
+
+it('keeps at least one task in the work plan', function (): void {
+    $this->withoutVite();
+    for ($i = 22; $i > 1; $i--) {
+        $this->delete(route('studio.removeTask'), ['task' => $i])->assertSessionHasNoErrors();
+    }
+    $this->delete(route('studio.removeTask'), ['task' => 1])->assertSessionHasErrors('task');
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('tasks', 1));
+});
+
+it('reorders whole tasks and keeps subsequent timeline edits attached through undo and redo', function (): void {
+    $this->withoutVite();
+    $url = route('studio.reorderTask');
+    $title = 'Load and validate synthetic election data';
+    $this->patch($url, ['from' => 13, 'to' => 5])->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('tasks', 22)->where('rows.4.title', $title)
+        ->where('rows.4.completed_months', [2, 3])->where('rows.4.raci.SE', 'A/R')
+        ->where('rows.4.key_results', ['G2'])->where('rows.4.start_month', 2)->where('rows.4.end_month', 6)
+        ->where('rows.12.title', 'Build and qualify one ACM pilot kit')
+        ->where('undoLabel', 'Move Task 13 to 5'));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $stream = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = str_replace("\0", '', $stream);
+    expect($page)->toContain($title, 'Build and qualify one ACM pilot kit');
+    expect(strpos($page, $title))->toBeLessThan(strpos($page, 'Build and qualify one ACM pilot kit'));
+    $this->post(route('studio.undo'));
+    $this->patch($url, ['from' => 13, 'to' => 13])->assertSessionHasNoErrors();
+    $this->patch($url, ['from' => 1, 'to' => 23])->assertSessionHasErrors('to');
+    $this->patch($url, ['from' => 0, 'to' => 1])->assertSessionHasErrors('from');
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('edited', false)->where('rows.12.title', $title)->where('redoLabel', 'Move Task 13 to 5'));
+    $this->post(route('studio.redo'));
+    $this->patch(route('studio.progress'), ['task' => 5, 'kind' => 'day', 'marker' => 4, 'complete' => true])->assertSessionHasNoErrors();
+    $this->patch($url, ['from' => 5, 'to' => 22])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('rows.21.title', $title)->where('rows.21.completed_months', [2, 3, 4]));
+    $this->delete(route('studio.reset'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('rows.12.title', $title)->where('rows.12.completed_months', [2, 3]));
+});

@@ -3,12 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Data\DashboardItemData;
+use App\Data\InitiativeData;
 use App\Data\OppmData;
 use App\Data\StageBandData;
 use App\Http\Requests\StudioDashboardRequest;
 use App\Http\Requests\StudioHeaderRequest;
 use App\Http\Requests\StudioObjectiveRequest;
 use App\Http\Requests\StudioProgressRequest;
+use App\Http\Requests\StudioRemoveTaskRequest;
+use App\Http\Requests\StudioReorderRequest;
 use App\Http\Requests\StudioRiskRequest;
 use App\Http\Requests\StudioRolesRequest;
 use App\Http\Requests\StudioSummaryRequest;
@@ -92,14 +95,19 @@ class StudioController extends Controller
             }
             $plan->timeline->stage_bands = new DataCollection(StageBandData::class, $bands);
         }
-        unset($draft['milestones'], $draft['header'], $draft['names'], $draft['objectives'], $draft['risks'], $draft['dashboard'], $draft['notes']);
-        foreach ($draft as $index => $progress) {
-            $task = $plan->initiatives[$index];
+        $tasks = [];
+        foreach ($this->taskOrder($plan) as $key) {
+            $progress = $draft[$key] ?? [];
+            $task = $plan->initiatives[$key] ?? new InitiativeData(...$progress['plan']);
             foreach ($progress['plan'] ?? [] as $field => $value) {
                 $task->{$field} = $value;
             }
-            $task->recordAccomplishments($progress['days'] ?? $task->completed_months);
+            if ($progress !== []) {
+                $task->recordAccomplishments($progress['days'] ?? $task->completed_months);
+            }
+            $tasks[] = $task;
         }
+        $plan->initiatives = new DataCollection(InitiativeData::class, $tasks);
 
         return $plan;
     }
@@ -123,6 +131,7 @@ class StudioController extends Controller
             'groups' => $plan->keyResults(),
             'roles' => $plan->stakeholders(),
             'tasks' => $plan->initiatives->count(),
+            'capacity' => OppmYamlLoader::MAX_TASKS,
             'days' => $plan->timeline->horizon_months,
             'objectives' => $plan->key_results->count(),
             'edited' => array_filter(session(self::DRAFT, [])) !== [],
@@ -230,7 +239,7 @@ class StudioController extends Controller
             foreach ($rows as $index => $row) {
                 $assignments = $this->validateRoles($plan, $matrix[$index]);
                 if ($assignments != $row->raci) {
-                    $path = $section === 'tasks' ? (string) $index : 'risks.'.$index;
+                    $path = $section === 'tasks' ? (string) $this->taskOrder($plan)[$index] : 'risks.'.$index;
                     $paths[] = $path;
                     $key = $path.($section === 'tasks' ? '.plan.raci' : '.raci');
                     $changes[$key] = $assignments;
@@ -339,6 +348,83 @@ class StudioController extends Controller
         return to_route('studio');
     }
 
+    /** @return list<int> Stable draft keys in display order. */
+    private function taskOrder(OppmData $plan): array
+    {
+        return session(self::DRAFT.'.order', range(0, $plan->initiatives->count() - 1));
+    }
+
+    private function taskFields(StudioTaskRequest $request, OppmData $plan): array
+    {
+        $fields = $request->safe()->except('task');
+        $fields['start_month'] = $request->integer('start_month');
+        $fields['end_month'] = $request->integer('end_month');
+        if ($fields['end_month'] > $plan->timeline->horizon_months) {
+            throw ValidationException::withMessages(['end_month' => 'The schedule must fit within the project timeline.']);
+        }
+        if (array_diff($fields['key_results'], array_column($plan->keyResults(), 'id'))) {
+            throw ValidationException::withMessages(['key_results' => 'Select objectives from this plan.']);
+        }
+        $fields['raci'] = $this->validateRoles($plan, $fields['raci']);
+
+        return $fields;
+    }
+
+    public function reorderTask(StudioReorderRequest $request): RedirectResponse
+    {
+        $order = $this->taskOrder($this->sample());
+        $from = $request->integer('from');
+        $to = $request->integer('to');
+        if (max($from, $to) > count($order)) {
+            throw ValidationException::withMessages(['to' => 'Choose a position within the task list.']);
+        }
+        if ($from !== $to) {
+            $this->remember(self::UNDO, 'order', "Move Task {$from} to {$to}");
+            $moved = array_splice($order, $from - 1, 1);
+            array_splice($order, $to - 1, 0, $moved);
+            session()->forget(self::REDO);
+            session()->put(self::DRAFT.'.order', $order);
+        }
+
+        return to_route('studio');
+    }
+
+    public function addTask(StudioTaskRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $order = $this->taskOrder($plan);
+        $position = $request->integer('task');
+        if (count($order) >= OppmYamlLoader::MAX_TASKS || $position > count($order) + 1) {
+            throw ValidationException::withMessages(['task' => 'Choose an available row within the one-page limit.']);
+        }
+        $fields = $this->taskFields($request, $plan);
+        $key = max(OppmYamlLoader::MAX_TASKS - 1, max($order)) + 1;
+        $this->remember(self::UNDO, ['order', (string) $key], 'Add Task '.$position);
+        session()->forget(self::REDO);
+        array_splice($order, $position - 1, 0, [$key]);
+        session()->put(self::DRAFT.'.'.$key, ['plan' => $fields]);
+        session()->put(self::DRAFT.'.order', $order);
+
+        return to_route('studio');
+    }
+
+    public function removeTask(StudioRemoveTaskRequest $request): RedirectResponse
+    {
+        $order = $this->taskOrder($this->sample());
+        $position = $request->integer('task');
+        if (count($order) <= 1 || $position > count($order)) {
+            throw ValidationException::withMessages(['task' => 'Select an existing task and keep at least one row.']);
+        }
+        $key = $order[$position - 1];
+        $this->remember(self::UNDO, ['order', (string) $key], 'Remove Task '.$position);
+        session()->forget(self::REDO);
+        session()->forget(self::DRAFT.'.'.$key);
+        array_splice($order, $position - 1, 1);
+        session()->put(self::DRAFT.'.order', $order);
+
+        return to_route('studio');
+    }
+
     public function updateTask(StudioTaskRequest $request): RedirectResponse
     {
         $plan = $this->sample();
@@ -348,23 +434,15 @@ class StudioController extends Controller
             throw ValidationException::withMessages(['task' => 'Select an existing task.']);
         }
 
-        $fields = $request->safe()->except('task');
-        $fields['start_month'] = $request->integer('start_month');
-        $fields['end_month'] = $request->integer('end_month');
-        if ($fields['end_month'] > $plan->timeline->horizon_months) {
-            throw ValidationException::withMessages(['end_month' => 'The schedule must fit within the project timeline.']);
-        }
+        $fields = $this->taskFields($request, $plan);
+        $key = $this->taskOrder($plan)[$index];
         if (array_diff($task->completed_months, range($fields['start_month'], $fields['end_month']))) {
             throw ValidationException::withMessages(['start_month' => 'Reopen recorded days before removing them from the schedule.']);
         }
-        if (array_diff($fields['key_results'], array_column($plan->keyResults(), 'id'))) {
-            throw ValidationException::withMessages(['key_results' => 'Select objectives from this plan.']);
-        }
-        $fields['raci'] = $this->validateRoles($plan, $fields['raci']);
         if ($fields != array_intersect_key($task->toArray(), $fields)) {
-            $this->remember(self::UNDO, $index, 'Edit Task '.($index + 1));
+            $this->remember(self::UNDO, $key, 'Edit Task '.($index + 1));
             session()->forget(self::REDO);
-            session()->put(self::DRAFT.'.'.$index.'.plan', $fields);
+            session()->put(self::DRAFT.'.'.$key.'.plan', $fields);
         }
 
         return to_route('studio');
@@ -434,9 +512,10 @@ class StudioController extends Controller
                 'entire' => 'Complete entire task',
                 default => ($request->boolean('complete') ? 'Complete' : 'Reopen')." Day {$marker}",
             };
-            $this->remember(self::UNDO, $index, 'Task '.($index + 1).' · '.$label);
+            $key = $this->taskOrder($plan)[$index];
+            $this->remember(self::UNDO, $key, 'Task '.($index + 1).' · '.$label);
             session()->forget(self::REDO);
-            session()->put(self::DRAFT.'.'.$index.'.days', $values);
+            session()->put(self::DRAFT.'.'.$key.'.days', $values);
         }
 
         return to_route('studio');

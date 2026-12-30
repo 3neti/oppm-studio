@@ -4,11 +4,26 @@ import { X, Check, SlidersHorizontal } from '@lucide/vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import RoleAssignments from '@/components/RoleAssignments.vue';
 import type { GridData } from '@/composables/useGridInspection';
-import { updateTask } from '@/routes/studio';
+import { updateTask, addTask, removeTask } from '@/routes/studio';
 
-const props = defineProps<GridData & { index: number }>();
+const props = defineProps<
+    GridData & { index: number; creating: boolean; reportDay: number }
+>();
 const emit = defineEmits<{ close: [] }>();
-const task = props.rows[props.index];
+const confirming = ref(false);
+const task: GridData['rows'][number] = props.creating
+    ? {
+          title: '',
+          start_month: props.reportDay,
+          end_month: props.reportDay,
+          key_results: [],
+          completed_key_results: [],
+          completed_months: [],
+          raci: {},
+          on_hold: false,
+          tor_references: [],
+      }
+    : props.rows[props.index];
 const heading = ref<HTMLHeadingElement>();
 const form = useForm({
     task: props.index + 1,
@@ -41,8 +56,23 @@ function close() {
         emit('close');
     }
 }
+function remove() {
+    if (props.creating || form.processing || props.rows.length <= 1) {
+        return;
+    }
+
+    form.transform(() => ({ task: props.index + 1 })).delete(removeTask.url(), {
+        preserveScroll: true,
+        onSuccess: () => emit('close'),
+    });
+}
 function save() {
-    if (!form.isDirty || form.processing || outside.value.length) {
+    if (
+        confirming.value ||
+        !form.isDirty ||
+        form.processing ||
+        outside.value.length
+    ) {
         return;
     }
 
@@ -51,7 +81,7 @@ function save() {
         tor_references: data.tor_references
             .map((v) => v.trim())
             .filter(Boolean),
-    })).patch(updateTask.url(), {
+    })).submit(props.creating ? addTask() : updateTask(), {
         preserveScroll: true,
         onSuccess: () => emit('close'),
     });
@@ -82,11 +112,11 @@ defineExpose({ canClose, close });
                 tabindex="-1"
                 class="text-base font-semibold outline-none"
             >
-                Task inspector
+                {{ creating ? 'New task' : 'Task inspector' }}
             </h2>
             <span
                 class="rounded-md bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-800"
-                >Task {{ index + 1 }}</span
+                >Task {{ form.task }}</span
             >
             <button
                 aria-label="Close task inspector"
@@ -98,6 +128,21 @@ defineExpose({ canClose, close });
         </header>
         <form class="flex min-h-0 flex-1 flex-col" @submit.prevent="save">
             <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+                <label v-if="creating" class="block font-semibold"
+                    >Position
+                    <select v-model.number="form.task" class="field mt-1.5">
+                        <option
+                            v-for="(row, i) in rows"
+                            :key="i"
+                            :value="i + 1"
+                        >
+                            Before {{ i + 1 }} · {{ row.title }}
+                        </option>
+                        <option :value="rows.length + 1">
+                            At the end · Task {{ rows.length + 1 }}
+                        </option>
+                    </select></label
+                >
                 <label class="block font-semibold"
                     >Task name<input
                         v-model="form.title"
@@ -185,7 +230,56 @@ defineExpose({ canClose, close });
                 >
                     {{ error }}
                 </p>
-                <div class="flex items-center justify-between">
+                <div
+                    v-if="confirming"
+                    class="rounded-lg border border-red-200 bg-red-50 p-3"
+                    role="alert"
+                >
+                    <p class="font-semibold text-red-900">
+                        Remove Task {{ index + 1 }} · {{ task.title }}?
+                    </p>
+                    <p class="my-2 text-xs text-red-900">
+                        This removes its
+                        {{ task.completed_months.length }} recorded days,
+                        objective links and assignments. Undo restores the saved
+                        row.
+                    </p>
+                    <div class="flex items-center justify-between">
+                        <button
+                            type="button"
+                            :disabled="form.processing"
+                            @click="confirming = false"
+                        >
+                            Keep task</button
+                        ><button
+                            type="button"
+                            :disabled="form.processing"
+                            @click="remove"
+                            class="rounded-md bg-red-700 px-3 py-2 font-semibold text-white"
+                        >
+                            Confirm removal
+                        </button>
+                    </div>
+                </div>
+                <div v-else class="flex items-center justify-between">
+                    <button
+                        v-if="!creating"
+                        type="button"
+                        class="text-red-700 disabled:opacity-40"
+                        :disabled="
+                            form.processing || rows.length <= 1 || form.isDirty
+                        "
+                        :title="
+                            form.isDirty
+                                ? 'Save or cancel your edits first.'
+                                : rows.length <= 1
+                                  ? 'Keep at least one task.'
+                                  : 'Remove this task from the draft.'
+                        "
+                        @click="confirming = true"
+                    >
+                        Remove task
+                    </button>
                     <button
                         type="button"
                         @click="close"
@@ -201,7 +295,11 @@ defineExpose({ canClose, close });
                         class="flex items-center gap-2 rounded-lg bg-teal-800 px-4 py-2 font-semibold text-white disabled:opacity-50"
                     >
                         <Check :size="15" />{{
-                            form.processing ? 'Saving…' : 'Apply changes'
+                            form.processing
+                                ? 'Saving…'
+                                : creating
+                                  ? 'Add task'
+                                  : 'Apply changes'
                         }}
                     </button>
                 </div>

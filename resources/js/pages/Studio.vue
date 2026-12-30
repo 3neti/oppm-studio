@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
 import {
+    GripVertical,
     FileText,
     Focus,
     Maximize,
@@ -23,7 +24,7 @@ import TaskInspector from '@/components/TaskInspector.vue';
 import TimelineInspector from '@/components/TimelineInspector.vue';
 import { useGridInspection } from '@/composables/useGridInspection';
 import type { GridData } from '@/composables/useGridInspection';
-import { pdf, progress, reset, undo, redo } from '@/routes/studio';
+import { reorderTask, pdf, progress, reset, undo, redo } from '@/routes/studio';
 
 type Primitive = {
     tag: 'line' | 'rect' | 'text' | 'circle';
@@ -45,6 +46,7 @@ const props = defineProps<
         };
         elements: Primitive[];
         tasks: number;
+        capacity: number;
         objectives: number;
         edited: boolean;
         undoLabel: string | null;
@@ -69,6 +71,7 @@ function visitDraft(
 
     if (
         inspecting.value ||
+        moving.value ||
         saving.value ||
         (operation === 'undo' && !props.undoLabel) ||
         (operation === 'redo' && !props.redoLabel)
@@ -100,6 +103,11 @@ function visitDraft(
         : resetDraft
           ? reset()
           : progress();
+    movedRow.value = undefined;
+    const previousCount = props.tasks;
+    const previousTask = selected.value
+        ? props.rows[selected.value.row]?.title
+        : undefined;
     router.visit(route, {
         data:
             resetDraft || history
@@ -114,7 +122,13 @@ function visitDraft(
         preserveScroll: true,
         preserveState: true,
         onSuccess: () => {
-            if (resetDraft) {
+            if (
+                resetDraft ||
+                previousCount !== props.tasks ||
+                (history &&
+                    selected.value &&
+                    previousTask !== props.rows[selected.value.row]?.title)
+            ) {
                 clear();
             }
         },
@@ -129,6 +143,12 @@ function visitDraft(
 }
 
 function historyShortcut(event: KeyboardEvent) {
+    if (event.key === 'Escape' && moving.value) {
+        moving.value = undefined;
+
+        return;
+    }
+
     if (
         !(event.ctrlKey || event.metaKey) ||
         event.altKey ||
@@ -209,6 +229,9 @@ function closeInspector() {
     viewport.value?.focus({ preventScroll: true });
 }
 function escapeSelection() {
+    movedRow.value = undefined;
+    moving.value = undefined;
+
     if (inspector.value) {
         inspector.value.close();
     } else {
@@ -284,11 +307,130 @@ const drag = ref<{
     top: number;
     moved: boolean;
 }>();
+const moving = ref<{
+    from: number;
+    to: number;
+    pointer: number;
+    x: number;
+    y: number;
+}>();
+const movedRow = ref<number>();
+const dropY = computed(() => {
+    const move = moving.value;
+
+    if (!move || move.to === move.from) {
+        return;
+    }
+
+    return top + pitch.value * (move.to + (move.to > move.from ? 1 : 0));
+});
+function startMove(event: PointerEvent, from: number) {
+    if (
+        !event.isPrimary ||
+        event.button !== 0 ||
+        saving.value ||
+        inspecting.value
+    ) {
+        return;
+    }
+
+    clear();
+    movedRow.value = undefined;
+    viewport.value!.setPointerCapture(event.pointerId);
+    moving.value = {
+        from,
+        to: from,
+        pointer: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+    };
+}
+function trackMove(event: PointerEvent) {
+    const move = moving.value;
+    const matrix = sheet.value?.getScreenCTM();
+
+    if (!move || move.pointer !== event.pointerId || !matrix) {
+        return;
+    }
+
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(
+        matrix.inverse(),
+    );
+    move.x = event.clientX;
+    move.y = event.clientY;
+    move.to =
+        point.x < 36 ||
+        point.x > 715.5 ||
+        point.y < top ||
+        point.y >= top + height
+            ? move.from
+            : Math.floor((point.y - top) / pitch.value);
+}
+function moveTask(from: number, to: number) {
+    if (
+        from === to ||
+        to < 0 ||
+        to >= props.tasks ||
+        saving.value ||
+        inspecting.value
+    ) {
+        return;
+    }
+
+    clear();
+    saving.value = true;
+    message.value = '';
+    router.patch(
+        reorderTask.url(),
+        { from: from + 1, to: to + 1 },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                clear();
+                movedRow.value = to;
+            },
+            onError: (errors) => {
+                message.value =
+                    Object.values(errors)[0] || 'Could not move the task.';
+            },
+            onFinish: () => {
+                saving.value = false;
+            },
+        },
+    );
+}
+function keyboardMove(event: KeyboardEvent, index: number) {
+    if (event.key === 'Escape') {
+        escapeSelection();
+
+        return;
+    }
+
+    if (saving.value || moving.value) {
+        return;
+    }
+
+    if (event.altKey && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
+        event.preventDefault();
+        const to = index + (event.key === 'ArrowUp' ? -1 : 1);
+
+        if (to >= 0 && to < props.tasks) {
+            moveTask(index, to);
+            sheet.value
+                ?.querySelector<SVGElement>('[data-handle="' + to + '"]')
+                ?.focus();
+        }
+    } else if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        selected.value = { row: index, col: props.groups.length };
+    }
+}
 function startPan(event: PointerEvent) {
     if (event.button !== 0 || !event.isPrimary) {
         return;
     }
 
+    movedRow.value = undefined;
     const el = viewport.value!;
     el.setPointerCapture(event.pointerId);
     drag.value = {
@@ -301,6 +443,12 @@ function startPan(event: PointerEvent) {
 }
 let pointer: PointerEvent | undefined;
 function pan(event: PointerEvent) {
+    if (moving.value) {
+        trackMove(event);
+
+        return;
+    }
+
     const start = drag.value;
 
     if (!start) {
@@ -323,6 +471,15 @@ function pan(event: PointerEvent) {
     }
 }
 function endPan(event: PointerEvent) {
+    if (moving.value?.pointer === event.pointerId) {
+        trackMove(event);
+        const { from, to } = moving.value;
+        moving.value = undefined;
+        moveTask(from, to);
+
+        return;
+    }
+
     if (event.isPrimary && drag.value && !drag.value.moved) {
         if (!saving.value) {
             select(event, () => inspector.value?.canClose() ?? true);
@@ -401,6 +558,25 @@ function onScroll() {
                     <component :is="mode.icon" :size="15" />{{ mode.name }}
                 </button>
             </div>
+            <div class="flex items-center gap-1">
+                <button
+                    aria-label="Add task"
+                    :disabled="inspecting || saving || tasks >= capacity"
+                    @click="selected = { row: -5, col: groups.length }"
+                >
+                    <Plus :size="15" />Add task
+                </button>
+                <span
+                    class="text-xs text-slate-500"
+                    :title="
+                        tasks >= capacity
+                            ? 'Open a task and remove it to free a row.'
+                            : 'Tasks on this page'
+                    "
+                    >{{ tasks }}/{{ capacity }}
+                    {{ tasks >= capacity ? '· Full' : '' }}</span
+                >
+            </div>
             <div class="flex items-center gap-0.5">
                 <button
                     aria-label="Undo"
@@ -468,7 +644,7 @@ function onScroll() {
                 aria-label="Work plan. Enter to select, arrow keys to inspect, Escape to clear. Drag to pan."
                 class="workspace flex min-h-0 flex-1 touch-auto overflow-auto select-none focus-visible:outline-teal-700"
                 :class="
-                    drag?.moved
+                    moving || drag?.moved
                         ? 'cursor-grabbing'
                         : timelineColumn ||
                             headerActive ||
@@ -483,7 +659,10 @@ function onScroll() {
                 "
                 @pointerdown="startPan"
                 @pointermove="pan"
-                @lostpointercapture="drag = undefined"
+                @lostpointercapture="
+                    drag = undefined;
+                    moving = undefined;
+                "
                 @pointerup="endPan"
                 @pointerleave="hover = undefined"
                 @scroll="onScroll"
@@ -495,7 +674,7 @@ function onScroll() {
             >
                 <svg
                     ref="sheet"
-                    role="img"
+                    role="group"
                     :aria-label="project"
                     :viewBox="box.join(' ')"
                     :width="width"
@@ -653,7 +832,124 @@ function onScroll() {
                             rx="1"
                         />
                     </g>
+                    <g class="print:hidden" v-if="!inspecting && tasks > 1">
+                        <rect
+                            v-if="moving || (movedRow !== undefined && !detail)"
+                            pointer-events="none"
+                            x="36"
+                            :y="top + (moving?.from ?? movedRow ?? 0) * pitch"
+                            width="679.5"
+                            :height="pitch"
+                            fill="#14b8a6"
+                            fill-opacity=".2"
+                            stroke="#00796b"
+                            stroke-width=".85"
+                        />
+                        <g
+                            v-for="(row, i) in rows"
+                            :key="'handle' + i"
+                            :data-handle="i"
+                            class="row-grip"
+                            role="button"
+                            tabindex="0"
+                            :aria-label="
+                                'Move Task ' + (i + 1) + ' · ' + row.title
+                            "
+                            aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                            :transform="
+                                'translate(93.4 ' + (top + i * pitch) + ')'
+                            "
+                            @keydown.stop="keyboardMove($event, i)"
+                            @pointerdown.stop.prevent="startMove($event, i)"
+                            @pointermove.stop="hover = undefined"
+                            @pointerenter="hover = undefined"
+                        >
+                            <title>
+                                Drag Task {{ i + 1 }} or use Alt + ↑ / ↓
+                            </title>
+                            <rect
+                                width="14"
+                                :height="pitch"
+                                fill="transparent"
+                            />
+                            <g
+                                class="grip-icon"
+                                pointer-events="none"
+                                :class="{ visibleGrip: moving?.from === i }"
+                            >
+                                <rect
+                                    width="14"
+                                    :height="pitch"
+                                    fill="#00766b"
+                                />
+                                <g v-for="dx in [5.5, 8.5]" :key="dx">
+                                    <circle
+                                        v-for="dy in [-2.5, 0, 2.5]"
+                                        :key="dy"
+                                        :cx="dx"
+                                        :cy="pitch / 2 + dy"
+                                        r=".85"
+                                        fill="white"
+                                    />
+                                </g>
+                            </g>
+                        </g>
+                        <g v-if="dropY !== undefined" pointer-events="none">
+                            <line
+                                x1="36"
+                                :y1="dropY"
+                                x2="715.5"
+                                :y2="dropY"
+                                stroke="white"
+                                stroke-width="3"
+                            />
+                            <line
+                                x1="36"
+                                :y1="dropY"
+                                x2="715.5"
+                                :y2="dropY"
+                                stroke="#00766b"
+                                stroke-width="1.7"
+                            />
+                            <circle
+                                cx="36"
+                                :cy="dropY"
+                                r="2.5"
+                                fill="#00766b"
+                            />
+                        </g>
+                    </g>
                 </svg>
+                <div
+                    v-if="moving"
+                    class="pointer-events-none fixed z-30 flex max-w-[min(360px,95vw)] items-center gap-2 rounded-lg border border-teal-700 bg-white px-3 py-2 text-xs shadow-lg"
+                    :style="{
+                        left:
+                            Math.max(
+                                4,
+                                Math.min(
+                                    moving.x + 18,
+                                    (viewport?.clientWidth ?? 0) - 366,
+                                ),
+                            ) + 'px',
+                        top: Math.max(4, moving.y - 65) + 'px',
+                    }"
+                >
+                    <GripVertical :size="16" class="shrink-0 text-teal-700" />
+                    <div>
+                        <strong class="text-teal-800"
+                            >Task {{ moving.from + 1 }}
+                            {{
+                                moving.to === moving.from
+                                    ? '· Drag to reorder'
+                                    : '→ Position ' + (moving.to + 1)
+                            }}</strong
+                        >
+                        <div class="font-medium">
+                            {{ rows[moving.from].title }}
+                        </div>
+                    </div>
+                </div>
                 <aside
                     v-if="detail && position && !inspecting"
                     :role="selected ? 'dialog' : 'tooltip'"
@@ -883,7 +1179,9 @@ function onScroll() {
                 :dashboard="dashboard"
                 :key="selected.row"
                 ref="inspector"
-                :index="selected.row"
+                :index="selected.row === -5 ? tasks : selected.row"
+                :creating="selected.row === -5"
+                :report-day="header.day"
                 :rows="rows"
                 :roles="roles"
                 :groups="groups"
@@ -930,12 +1228,28 @@ function onScroll() {
                                     : 'Editing task · Esc to close'
                     : selected
                       ? 'Click again or press Esc to clear'
-                      : 'Click a label to edit · Click a cell to pin'
+                      : tasks >= capacity
+                        ? 'Drag a task number to reorder · Remove a task to free a row.'
+                        : 'Drag a task number to reorder · Click a label to edit'
             }}</span>
         </footer>
     </main>
 </template>
 <style scoped>
+.row-grip {
+    cursor: grab;
+    touch-action: none;
+    outline: none;
+}
+.grip-icon {
+    opacity: 0;
+}
+.row-grip:hover .grip-icon,
+.row-grip:focus-visible .grip-icon,
+.visibleGrip {
+    opacity: 1;
+}
+
 .workspace {
     background-color: #edf1f3;
     background-image: radial-gradient(#cfd7da 0.7px, transparent 0.85px);

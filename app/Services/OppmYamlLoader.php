@@ -10,6 +10,8 @@ use Symfony\Component\Yaml\Yaml;
 
 class OppmYamlLoader
 {
+    public const MAX_TASKS = 22;
+
     public function load(string $path): OppmData
     {
         if (! file_exists($path)) {
@@ -62,7 +64,7 @@ class OppmYamlLoader
             'stakeholders' => 'required|list|min:1|max:8',
             'stakeholders.*.code' => 'required|string|distinct',
             'stakeholders.*.name' => 'required|string',
-            'initiatives' => 'required|list|min:1|max:22',
+            'initiatives' => 'required|list|min:1|max:'.self::MAX_TASKS,
             'initiatives.*.tor_references' => 'list|min:1|max:2',
             'initiatives.*.tor_references.*' => 'required|string',
             'initiatives.*.key_results' => 'list',
