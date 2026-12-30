@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { Check, Copy } from '@lucide/vue';
-import { computed, nextTick, ref } from 'vue';
+import { computed } from 'vue';
+import { usePromptCopy } from '@/composables/usePromptCopy';
 
 const props = defineProps<{ starter: string }>();
-const status = ref<'ready' | 'copied' | 'manual'>('ready');
-const preview = ref(false);
-const text = ref<HTMLTextAreaElement>();
 const prompt = computed(
     () => `Help me build a one-page project plan for OPPM Studio. Ask for my project brief if I have not supplied one. Clarify missing decisions about the goal, lead, time frame, tasks, roles, risks, targets and actual progress. Propose a schedule and assignments for review when needed. Get my approval for assumptions before generating the final plan. Never invent completed work, funding or commitments.
 
@@ -24,41 +22,7 @@ Return the final plan as raw YAML only, starting with oppm: on its own line. No 
 Example only
 ${props.starter.trim()}`,
 );
-async function copyPrompt() {
-    if (navigator.clipboard?.writeText) {
-        try {
-            await navigator.clipboard.writeText(prompt.value);
-            status.value = 'copied';
-
-            return;
-        } catch {
-            // Leave the prompt selectable when clipboard permissions are denied.
-            status.value = 'manual';
-        }
-    } else {
-        preview.value = true;
-        await nextTick();
-        text.value?.select();
-
-        try {
-            if (document.execCommand('copy')) {
-                status.value = 'copied';
-                preview.value = false;
-
-                return;
-            }
-        } catch {
-            // Older browsers may also disable the legacy copy command.
-        }
-
-        status.value = 'manual';
-    }
-
-    preview.value = true;
-    await nextTick();
-    text.value?.focus();
-    text.value?.select();
-}
+const { status, preview, text, copyPrompt } = usePromptCopy(() => prompt.value);
 </script>
 <template>
     <section class="mt-4 rounded-lg border border-teal-200 bg-teal-50 p-3">

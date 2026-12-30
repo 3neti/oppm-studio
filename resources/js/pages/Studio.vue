@@ -25,10 +25,12 @@ import ObjectiveInspector from '@/components/ObjectiveInspector.vue';
 import PlanHealth from '@/components/PlanHealth.vue';
 import RiskInspector from '@/components/RiskInspector.vue';
 import RolesInspector from '@/components/RolesInspector.vue';
+import StudioAiReview from '@/components/StudioAiReview.vue';
 import StudioYaml from '@/components/StudioYaml.vue';
 import SummaryInspector from '@/components/SummaryInspector.vue';
 import TaskInspector from '@/components/TaskInspector.vue';
 import TimelineInspector from '@/components/TimelineInspector.vue';
+import type { ReviewFinding } from '@/composables/aiReview';
 import { planHealth } from '@/composables/planHealth';
 import type { HealthFinding } from '@/composables/planHealth';
 import { useGridInspection } from '@/composables/useGridInspection';
@@ -314,6 +316,13 @@ watch(
         clear();
     },
 );
+const aiFindings = ref<ReviewFinding[] | null>(null);
+watch(
+    () => props.revision,
+    () => {
+        aiFindings.value = null;
+    },
+);
 const health = computed(() => planHealth(props));
 const healthOpen = computed(() => selected.value?.row === -9);
 function toggleHealth() {
@@ -330,8 +339,17 @@ function toggleHealth() {
     clear();
     selected.value = { row: -9, col: props.groups.length };
 }
-function reviewFinding(item: HealthFinding, urgent: boolean) {
+function reviewFinding(item: HealthFinding | ReviewFinding, urgent: boolean) {
     switchMode(urgent ? 'Update Progress' : 'Edit Plan');
+
+    if (item.kind === 'metric') {
+        selected.value = {
+            row: props.tasks + props.risks.length + item.index,
+            col: props.groups.length,
+        };
+
+        return;
+    }
 
     if (item.kind === 'forecast') {
         selectSummary(item.index);
@@ -1688,7 +1706,12 @@ function onScroll() {
                 :day="header.day"
                 @close="closeInspector"
                 @open="reviewFinding"
-            />
+                ><StudioAiReview
+                    :key="revision"
+                    v-model="aiFindings"
+                    :plan="props"
+                    @open="reviewFinding($event, false)"
+            /></PlanHealth>
             <TimelineInspector
                 v-else-if="selected?.row === -4"
                 ref="inspector"

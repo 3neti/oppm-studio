@@ -44,6 +44,7 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
             </button>
         </header>
         <div class="space-y-6 overflow-y-auto p-5">
+            <slot />
             <section
                 v-for="section in [
                     { name: 'Plan warnings', items: warnings, urgent: false },
