@@ -36,6 +36,7 @@ Route::prefix('studio')->controller(StudioController::class)->group(function ():
     Route::patch('progress', 'progress')->name('studio.progress');
     Route::post('undo', 'undo')->name('studio.undo');
     Route::post('redo', 'redo')->name('studio.redo');
+    Route::post('draft/restore', 'restoreDraft')->name('studio.restoreDraft');
     Route::delete('progress', 'reset')->name('studio.reset');
 });
 

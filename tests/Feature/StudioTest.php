@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\OppmYamlLoader;
+use Illuminate\Support\Facades\Crypt;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('draws the Day 3 sample with readable SVG primitives for local guests', function (): void {
@@ -1034,5 +1035,23 @@ it('reviews counts and milestone claims without rewriting forecasts or assuming 
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.1.note', $note)->has('summary.1.note_warnings', 2)->where('summary.1.suggestion', '4 of 22 tasks complete. PILOT by Day 11. Target 8 tasks complete by Day 12.'));
     $this->patch(route('studio.updateSummary'), ['heading' => 'Progress', 'note' => 'Project ends on Day 21.'])->assertSessionHasNoErrors();
     $this->patch(route('studio.changePeriod'), ['days' => 21, 'action' => 'after', 'day' => 21])->assertSessionHasNoErrors();
-    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.1.suggestion','Project ends on Day 22.'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.1.suggestion', 'Project ends on Day 22.'));
+});
+
+it('recovers browser drafts after reset and rejects damaged or outdated copies without losing edits', function (): void {
+    $this->withoutVite();
+    $base = $this->get(route('studio'));
+    expect($base->inertiaProps('snapshot'))->toBeNull();
+    $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 5, 'complete' => true])->assertSessionHasNoErrors();
+    $edited = $this->get(route('studio'));
+    $snapshot = $edited->inertiaProps('snapshot');
+    expect($edited->inertiaProps('currentStats.squares'))->toBe($base->inertiaProps('baselineStats.squares') + 1);
+    $this->delete(route('studio.reset'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('edited', false));
+    $this->post(route('studio.restoreDraft'), compact('snapshot'))->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    foreach (['invalid', Crypt::encryptString('{"version":"obsolete","changes":[]}')] as $bad) {
+        $this->post(route('studio.restoreDraft'), ['snapshot' => $bad])->assertSessionHasErrors('snapshot');
+    }
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('rows.11.completed_months', [5])->where('undoLabel', null)->where('redoLabel', null)->where('revision', $edited->inertiaProps('revision')));
+    $this->get(route('studio.pdf'))->assertOk();
 });

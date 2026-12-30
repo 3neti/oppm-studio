@@ -10,6 +10,7 @@ use App\Data\RiskData;
 use App\Data\StageBandData;
 use App\Data\StakeholderData;
 use App\Http\Requests\StudioDashboardRequest;
+use App\Http\Requests\StudioDraftRequest;
 use App\Http\Requests\StudioForecastRequest;
 use App\Http\Requests\StudioHeaderRequest;
 use App\Http\Requests\StudioObjectiveRequest;
@@ -31,8 +32,10 @@ use App\Services\RiskCommentary;
 use App\Services\RiskNoteReview;
 use App\Services\WorkPlanContent;
 use App\Services\WorkPlanRenderer;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -40,6 +43,8 @@ use Spatie\LaravelData\DataCollection;
 
 class StudioController extends Controller
 {
+    private const SAMPLE = 'oppm/fastrac_task_7_partial_progress.yaml';
+
     private const DRAFT = 'studio.task7.day3';
 
     private const UNDO = self::DRAFT.'_undo';
@@ -53,7 +58,7 @@ class StudioController extends Controller
 
     private function sample(bool $includeHidden = false): OppmData
     {
-        $plan = $this->loader->load(resource_path('oppm/fastrac_task_7_partial_progress.yaml'));
+        $plan = $this->loader->load(resource_path(self::SAMPLE));
         $plan->presentation['baseline_milestones'] = $this->milestones($plan);
         $draft = session(self::DRAFT, []);
         $risks = [];
@@ -189,7 +194,15 @@ class StudioController extends Controller
     {
         $plan = $this->sample();
 
+        $draft = array_filter(session(self::DRAFT, [])) !== [] ? session(self::DRAFT) : [];
+        $payload = json_encode(['version' => $this->draftVersion(), 'changes' => $draft], JSON_THROW_ON_ERROR);
+        $baseline = $this->loader->load(resource_path(self::SAMPLE));
+
         return Inertia::render('Studio', [
+            'snapshot' => $draft ? Crypt::encryptString($payload) : null,
+            'revision' => hash('sha256', $payload),
+            'baselineStats' => $this->draftStats($baseline),
+            'currentStats' => $this->draftStats($plan),
             'paper' => [0, 0, ...WorkPlanRenderer::PAGE_SIZE],
             'project' => $plan->project(),
             'header' => $this->headerFields($plan),
@@ -217,7 +230,7 @@ class StudioController extends Controller
             'periodCapacity' => OppmYamlLoader::MAX_PERIODS,
             'days' => $plan->timeline->horizon_months,
             'objectives' => $plan->key_results->count(),
-            'edited' => array_filter(session(self::DRAFT, [])) !== [],
+            'edited' => $draft !== [],
             'undoLabel' => last(session(self::UNDO, []))['label'] ?? null,
             'redoLabel' => last(session(self::REDO, []))['label'] ?? null,
         ]);
@@ -1235,6 +1248,44 @@ class StudioController extends Controller
     public function redo(): RedirectResponse
     {
         return $this->restore(self::REDO, self::UNDO);
+    }
+
+    /** @return array{tasks: int, complete: int, squares: int} */
+    private function draftStats(OppmData $plan): array
+    {
+        $tasks = $plan->initiatives();
+        $complete = 0;
+        $squares = 0;
+        foreach ($tasks as $task) {
+            $squares += count($task['completed_months']);
+            if (count($task['completed_months']) === $task['end_month'] - $task['start_month'] + 1) {
+                $complete++;
+            }
+        }
+
+        return ['tasks' => count($tasks), 'complete' => $complete, 'squares' => $squares];
+    }
+
+    private function draftVersion(): string
+    {
+        return self::DRAFT.'.v1.'.hash_file('sha256', resource_path(self::SAMPLE));
+    }
+
+    public function restoreDraft(StudioDraftRequest $request): RedirectResponse
+    {
+        try {
+            $data = json_decode(Crypt::decryptString($request->validated('snapshot')), true, flags: JSON_THROW_ON_ERROR);
+        } catch (DecryptException|\JsonException) {
+            $data = null;
+        }
+        if (($data['version'] ?? null) !== $this->draftVersion() || ! is_array($data['changes'] ?? null)) {
+            throw ValidationException::withMessages(['snapshot' => 'This copy is damaged or belongs to another sample version. Your session is unchanged.']);
+        }
+
+        session()->put(self::DRAFT, $data['changes']);
+        session()->forget([self::UNDO, self::REDO]);
+
+        return to_route('studio');
     }
 
     public function reset(): RedirectResponse

@@ -20,6 +20,7 @@ import {
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import DashboardInspector from '@/components/DashboardInspector.vue';
 import HeaderInspector from '@/components/HeaderInspector.vue';
+import LocalDraft from '@/components/LocalDraft.vue';
 import ObjectiveInspector from '@/components/ObjectiveInspector.vue';
 import PlanHealth from '@/components/PlanHealth.vue';
 import RiskInspector from '@/components/RiskInspector.vue';
@@ -46,6 +47,7 @@ import {
     redo,
 } from '@/routes/studio';
 
+type DraftStats = { tasks: number; complete: number; squares: number };
 type Primitive = {
     tag: 'line' | 'rect' | 'text' | 'circle';
     attrs: Record<string, string | number>;
@@ -79,6 +81,10 @@ const props = defineProps<
         availableRisk: { id: string; slot: number; forecast: boolean } | null;
         objectives: number;
         edited: boolean;
+        snapshot: string | null;
+        revision: string;
+        currentStats: DraftStats;
+        baselineStats: DraftStats;
         undoLabel: string | null;
         redoLabel: string | null;
     }
@@ -144,7 +150,7 @@ function visitDraft(
     if (resetDraft) {
         if (
             !window.confirm(
-                'Discard all draft changes and restore the Day 3 simulation?',
+                'Reset this session to Day 3? Any saved browser copy will remain available.',
             )
         ) {
             return;
@@ -1814,6 +1820,14 @@ function onScroll() {
                 ><Check :size="14" />
                 {{ edited ? 'Session draft' : 'Day 3 sample' }}</span
             >
+            <LocalDraft
+                :disabled="saving || inspecting || !!moving"
+                :snapshot="snapshot"
+                :revision="revision"
+                :current="currentStats"
+                :baseline="baselineStats"
+                @restored="closeInspector"
+            />
             <button
                 v-if="edited || redoLabel"
                 :disabled="saving || inspecting"
