@@ -11,6 +11,9 @@ Route::prefix('studio')->controller(StudioController::class)->group(function ():
     Route::patch('timeline', 'updateTimeline')->name('studio.updateTimeline');
     Route::patch('header', 'updateHeader')->name('studio.updateHeader');
     Route::patch('roles', 'updateRoles')->name('studio.updateRoles');
+    Route::patch('objective/order', 'reorderObjective')->name('studio.reorderObjective');
+    Route::post('objective', 'addObjective')->name('studio.addObjective');
+    Route::delete('objective', 'removeObjective')->name('studio.removeObjective');
     Route::patch('objective', 'updateObjective')->name('studio.updateObjective');
     Route::patch('summary', 'updateSummary')->name('studio.updateSummary');
     Route::patch('dashboard', 'updateDashboard')->name('studio.updateDashboard');

@@ -12,6 +12,10 @@ class StudioObjectiveRequest extends FormRequest
         return [
             'id' => 'required|string',
             'short_label' => 'required|string|max:24',
+            'tasks' => 'sometimes|list',
+            'tasks.*' => 'integer|min:1|distinct',
+            'impacts' => 'sometimes|array',
+            'impacts.*' => 'nullable|string|in:direct,indirect',
             'target' => 'required|string|max:48',
         ];
     }

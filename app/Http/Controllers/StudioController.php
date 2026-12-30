@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Data\DashboardItemData;
 use App\Data\InitiativeData;
+use App\Data\KeyResultData;
 use App\Data\OppmData;
 use App\Data\RiskData;
 use App\Data\StageBandData;
@@ -11,6 +12,7 @@ use App\Http\Requests\StudioDashboardRequest;
 use App\Http\Requests\StudioHeaderRequest;
 use App\Http\Requests\StudioObjectiveRequest;
 use App\Http\Requests\StudioProgressRequest;
+use App\Http\Requests\StudioRemoveObjectiveRequest;
 use App\Http\Requests\StudioRemoveRiskRequest;
 use App\Http\Requests\StudioRemoveTaskRequest;
 use App\Http\Requests\StudioReorderRequest;
@@ -82,11 +84,20 @@ class StudioController extends Controller
         if (($draft['notes']['Startup'] ?? '') !== '') {
             $plan->summary['Startup'] .= ' '.$draft['notes']['Startup'];
         }
-        foreach ($draft['objectives'] ?? [] as $index => $fields) {
+        $objectives = [];
+        foreach ($this->objectiveOrder() as $index) {
             $objective = $plan->key_results[$index];
-            $objective->short_label = $fields['short_label'];
-            $objective->target = $fields['target'];
+            $fields = $draft['objectives'][$index] ?? null;
+            if (isset($fields['removed'])) {
+                continue;
+            }
+            if ($fields !== null) {
+                $objective->short_label = $fields['short_label'];
+                $objective->target = $fields['target'];
+            }
+            $objectives[] = $objective;
         }
+        $plan->key_results = new DataCollection(KeyResultData::class, $objectives);
         foreach ($plan->stakeholders as $role) {
             $role->name = $draft['names'][$role->code] ?? $role->name;
         }
@@ -143,6 +154,8 @@ class StudioController extends Controller
             'roles' => $plan->stakeholders(),
             'tasks' => $plan->initiatives->count(),
             'capacity' => OppmYamlLoader::MAX_TASKS,
+            'objectiveCapacity' => OppmYamlLoader::MAX_OBJECTIVES,
+            'availableObjective' => array_values($this->removedObjectives())[0] ?? null,
             'riskCapacity' => OppmYamlLoader::MAX_RISKS,
             'availableRisk' => $this->availableRisk(),
             'days' => $plan->timeline->horizon_months,
@@ -270,6 +283,124 @@ class StudioController extends Controller
         return to_route('studio');
     }
 
+    /** @return array<int,string> Original column slots and their stable IDs. */
+    private function removedObjectives(): array
+    {
+        $removed = [];
+        foreach (session(self::DRAFT.'.objectives', []) as $slot => $fields) {
+            if (isset($fields['removed'])) {
+                $removed[$slot] = $fields['removed'];
+            }
+        }
+        ksort($removed);
+
+        return $removed;
+    }
+
+    /** @return list<int> Original slots, including any temporarily empty columns. */
+    private function objectiveOrder(): array
+    {
+        return session(self::DRAFT.'.objectiveOrder', range(0, OppmYamlLoader::MAX_OBJECTIVES - 1));
+    }
+
+    private function visibleObjectiveSlots(): array
+    {
+        $removed = $this->removedObjectives();
+
+        return array_filter($this->objectiveOrder(), fn (int $slot): bool => ! isset($removed[$slot]));
+    }
+
+    private function objectiveKey(int $index): string
+    {
+        return 'objectives.'.array_values($this->visibleObjectiveSlots())[$index];
+    }
+
+    public function reorderObjective(StudioReorderRequest $request): RedirectResponse
+    {
+        $slots = $this->visibleObjectiveSlots();
+        $from = $request->integer('from');
+        $to = $request->integer('to');
+        if (max($from, $to) > count($slots)) {
+            throw ValidationException::withMessages(['to' => 'Choose an existing objective column.']);
+        }
+        if ($from !== $to) {
+            $id = $this->sample()->key_results[$from - 1]->id;
+            $this->remember(self::UNDO, 'objectiveOrder', "Move {$id} to column {$to}");
+            session()->forget(self::REDO);
+            session()->put(self::DRAFT.'.objectiveOrder', $this->moveVisibleSlot($this->objectiveOrder(), $slots, $from, $to));
+        }
+
+        return to_route('studio');
+    }
+
+    private function moveVisibleSlot(array $order, array $slots, int $from, int $to): array
+    {
+        $visible = array_values($slots);
+        $moved = array_splice($visible, $from - 1, 1);
+        array_splice($visible, $to - 1, 0, $moved);
+
+        return array_replace($order, array_combine(array_keys($slots), $visible));
+    }
+
+    public function removeObjective(StudioRemoveObjectiveRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $id = $request->validated('id');
+        $index = array_search($id, array_column($plan->keyResults(), 'id'), true);
+        if ($index === false || $plan->key_results->count() <= 1) {
+            throw ValidationException::withMessages(['id' => 'Select an existing objective and keep at least one column.']);
+        }
+
+        return $this->changeObjective($plan, $id, $this->objectiveKey($index), ['removed' => $id]);
+    }
+
+    public function addObjective(StudioObjectiveRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $id = $request->validated('id');
+        $slot = array_search($id, $this->removedObjectives(), true);
+        if ($slot === false || $plan->key_results->count() >= OppmYamlLoader::MAX_OBJECTIVES) {
+            throw ValidationException::withMessages(['id' => 'Choose an available objective column.']);
+        }
+        $tasks = array_map('intval', $request->validated('tasks', []));
+        $impacts = array_filter($request->validated('impacts', []));
+        if (array_diff($tasks, range(1, $plan->initiatives->count())) || array_diff(array_keys($impacts), array_column($plan->risks(), 'id'))) {
+            throw ValidationException::withMessages(['id' => 'Choose tasks and risks from this plan.']);
+        }
+
+        return $this->changeObjective($plan, $id, 'objectives.'.$slot, $request->safe()->only(['short_label', 'target']), $tasks, $impacts);
+    }
+
+    private function changeObjective(OppmData $plan, string $id, string $key, array $fields, array $tasks = [], array $impacts = []): RedirectResponse
+    {
+        $paths = [$key];
+        $changes = [$key => $fields];
+        $order = $this->taskOrder($plan);
+        foreach ($plan->initiatives as $index => $task) {
+            $linked = in_array($index + 1, $tasks, true);
+            if ($linked !== in_array($id, $task->key_results, true)) {
+                $path = (string) $order[$index];
+                $paths[] = $path;
+                $changes[$path.'.plan.key_results'] = $linked ? [...$task->key_results, $id] : array_values(array_diff($task->key_results, [$id]));
+            }
+        }
+        foreach ($plan->risks as $index => $risk) {
+            $impact = $impacts[$risk->id] ?? null;
+            if (($risk->objective_impact[$id] ?? null) !== $impact) {
+                $path = $this->riskKey($index);
+                $paths[] = $path;
+                $changes[$path.'.objective_impact'] = array_filter([...$risk->objective_impact, $id => $impact]);
+            }
+        }
+        $this->remember(self::UNDO, $paths, (isset($fields['removed']) ? 'Remove' : 'Add').' objective '.$id);
+        session()->forget(self::REDO);
+        foreach ($changes as $path => $value) {
+            session()->put(self::DRAFT.'.'.$path, $value);
+        }
+
+        return to_route('studio');
+    }
+
     public function updateObjective(StudioObjectiveRequest $request): RedirectResponse
     {
         $plan = $this->sample();
@@ -282,7 +413,7 @@ class StudioController extends Controller
         $fields = $request->safe()->only(['short_label', 'target']);
         $objective = $plan->key_results[$index];
         if ($objective->short_label !== $fields['short_label'] || $objective->target !== $fields['target']) {
-            $key = 'objectives.'.$index;
+            $key = $this->objectiveKey($index);
             $this->remember(self::UNDO, $key, 'Edit objective '.$id);
             session()->forget(self::REDO);
             session()->put(self::DRAFT.'.'.$key, $fields);
@@ -499,14 +630,10 @@ class StudioController extends Controller
             throw ValidationException::withMessages(['to' => 'Choose a position within the risk register.']);
         }
         if ($from !== $to) {
-            $order = array_values($slots);
             $risk = $this->sample()->risks[$from - 1];
             $this->remember(self::UNDO, 'riskOrder', "Move Risk {$risk->id} to {$to}");
-            $moved = array_splice($order, $from - 1, 1);
-            array_splice($order, $to - 1, 0, $moved);
-            $positions = array_combine(array_keys($slots), $order);
             session()->forget(self::REDO);
-            session()->put(self::DRAFT.'.riskOrder', array_replace($this->riskOrder(), $positions));
+            session()->put(self::DRAFT.'.riskOrder', $this->moveVisibleSlot($this->riskOrder(), $slots, $from, $to));
         }
 
         return to_route('studio');

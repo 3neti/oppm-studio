@@ -67,28 +67,28 @@ export function useGridInspection(
     sheet: Ref<SVGSVGElement | undefined>,
     viewport: Ref<HTMLElement | undefined>,
 ) {
-    const taskCol = data.groups.length;
-    const dayStart = taskCol + 1;
-    const roleStart = dayStart + data.days;
-    const cols = [
-        ...columns(36.375, 57, taskCol),
+    const taskCol = computed(() => data.groups.length);
+    const dayStart = computed(() => taskCol.value + 1);
+    const roleStart = computed(() => dayStart.value + data.days);
+    const cols = computed(() => [
+        ...columns(36.375, 57, taskCol.value),
         { x: 93.375, w: 257.25 },
         ...columns(350.625, 270, data.days),
         ...columns(620.625, 93.75, data.roles.length),
-    ];
+    ]);
     const pitch = computed(() => height / data.rows.length);
     const hover = ref<Cell>();
     const selected = ref<Cell>();
     const active = computed(() => selected.value ?? hover.value);
     const timelineColumn = computed(() =>
-        active.value?.row === -4 ? cols[active.value.col] : undefined,
+        active.value?.row === -4 ? cols.value[active.value.col] : undefined,
     );
     const headerActive = computed(() => active.value?.row === -3);
     const objectiveColumn = computed(() =>
-        active.value?.row === -1 ? cols[active.value.col] : undefined,
+        active.value?.row === -1 ? cols.value[active.value.col] : undefined,
     );
     const roleColumn = computed(() =>
-        active.value?.row === -2 ? cols[active.value.col] : undefined,
+        active.value?.row === -2 ? cols.value[active.value.col] : undefined,
     );
     const riskTop = 322.125;
     const riskPitch = 9.75;
@@ -114,7 +114,7 @@ export function useGridInspection(
                 data.risks.length +
                 data.dashboard.length +
                 index,
-            col: taskCol,
+            col: taskCol.value,
         };
     }
     const dashboardY = computed(() =>
@@ -135,8 +135,8 @@ export function useGridInspection(
         const { row, col } = active.value;
         const task = data.rows[row];
         const group = data.groups[col];
-        const role = data.roles[col - roleStart];
-        const day = col - dayStart + 1;
+        const role = data.roles[col - roleStart.value];
+        const day = col - dayStart.value + 1;
         const total = task.end_month - task.start_month + 1;
         const completed = task.completed_months.length;
         const windowLabel =
@@ -159,7 +159,7 @@ export function useGridInspection(
         } else if (role) {
             heading = role.code + ' · ' + role.name;
             description = meanings[task.raci[role.code]] ?? 'Unassigned';
-        } else if (col !== taskCol) {
+        } else if (col !== taskCol.value) {
             heading = 'Day ' + day;
             description = task.completed_months.includes(day)
                 ? 'Period completed'
@@ -189,10 +189,10 @@ export function useGridInspection(
             .map((r) => r.name);
 
         return {
-            ...cols[col],
+            ...cols.value[col],
             y: top + pitch.value * row,
             row: row + 1,
-            column: col !== taskCol,
+            column: col !== taskCol.value,
             title: task.title,
             heading,
             description,
@@ -219,28 +219,28 @@ export function useGridInspection(
         ).matrixTransform(matrix.inverse());
 
         if (x >= 93 && x < 715.5 && y >= 45.75 && y < 85.5) {
-            return { row: -3, col: taskCol };
+            return { row: -3, col: taskCol.value };
         }
 
         const row = Math.floor((y - top) / pitch.value);
-        const col = cols.findIndex((c) => x >= c.x && x < c.x + c.w);
+        const col = cols.value.findIndex((c) => x >= c.x && x < c.x + c.w);
 
         if (
-            col >= dayStart &&
-            col < roleStart &&
+            col >= dayStart.value &&
+            col < roleStart.value &&
             ((y >= 390.75 && y < 460.125) || (y >= 85.5 && y < top))
         ) {
             return { row: -4, col };
         }
 
         if (
-            col >= roleStart &&
+            col >= roleStart.value &&
             ((y >= 390.75 && y < 460.125) || (y >= 310.875 && y < 322.125))
         ) {
             return { row: -2, col };
         }
 
-        if (col >= 0 && col < taskCol && y >= 390.75 && y < 569.25) {
+        if (col >= 0 && col < taskCol.value && y >= 390.75 && y < 569.25) {
             return { row: -1, col };
         }
 
@@ -256,7 +256,7 @@ export function useGridInspection(
                     data.risks.length +
                     data.dashboard.length +
                     Math.floor((y - summaryTop) / riskPitch),
-                col: taskCol,
+                col: taskCol.value,
             };
         }
 
@@ -268,14 +268,14 @@ export function useGridInspection(
 
             return {
                 row: data.rows.length + data.risks.length + index,
-                col: taskCol,
+                col: taskCol.value,
             };
         }
 
         const risk = Math.floor((y - riskTop) / riskPitch);
 
         if (col >= 0 && risk >= 0 && risk < data.risks.length) {
-            return { row: data.rows.length + risk, col: taskCol };
+            return { row: data.rows.length + risk, col: taskCol.value };
         }
 
         if (row >= 0 && row < data.rows.length && col >= 0) {
@@ -367,7 +367,7 @@ export function useGridInspection(
             if (selected.value) {
                 clear();
             } else {
-                selected.value = hover.value ?? { row: 0, col: dayStart };
+                selected.value = hover.value ?? { row: 0, col: dayStart.value };
             }
 
             return;
@@ -394,7 +394,7 @@ export function useGridInspection(
                 ),
             ),
             col: Math.min(
-                cols.length - 1,
+                cols.value.length - 1,
                 Math.max(
                     0,
                     col +
@@ -405,7 +405,7 @@ export function useGridInspection(
         };
 
         if (selected.value.row >= data.rows.length) {
-            selected.value.col = taskCol;
+            selected.value.col = taskCol.value;
         }
 
         nextTick(() =>

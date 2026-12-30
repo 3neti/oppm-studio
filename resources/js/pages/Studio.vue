@@ -24,7 +24,16 @@ import TaskInspector from '@/components/TaskInspector.vue';
 import TimelineInspector from '@/components/TimelineInspector.vue';
 import { useGridInspection } from '@/composables/useGridInspection';
 import type { GridData } from '@/composables/useGridInspection';
-import { reorderRisk, reorderTask, pdf, progress, reset, undo, redo } from '@/routes/studio';
+import {
+    reorderObjective,
+    reorderRisk,
+    reorderTask,
+    pdf,
+    progress,
+    reset,
+    undo,
+    redo,
+} from '@/routes/studio';
 
 type Primitive = {
     tag: 'line' | 'rect' | 'text' | 'circle';
@@ -47,6 +56,8 @@ const props = defineProps<
         elements: Primitive[];
         tasks: number;
         capacity: number;
+        objectiveCapacity: number;
+        availableObjective: string | null;
         riskCapacity: number;
         availableRisk: { id: string; slot: number; forecast: boolean } | null;
         objectives: number;
@@ -106,6 +117,7 @@ function visitDraft(
           ? reset()
           : progress();
     movedRow.value = undefined;
+    movedColumn.value = undefined;
     const previousCount = props.tasks;
     const previousTask = selected.value
         ? props.rows[selected.value.row]?.title
@@ -227,18 +239,16 @@ const inspecting = computed(
         (selected.value?.row ?? 0) < 0 ||
         selected.value?.col === props.groups.length,
 );
-watch(
-    () => props.risks.length,
-    () => {
-        clear();
-    },
-);
+watch([() => props.risks.length, () => props.groups.length], () => {
+    clear();
+});
 function closeInspector() {
     clear();
     viewport.value?.focus({ preventScroll: true });
 }
 function escapeSelection() {
     movedRow.value = undefined;
+    movedColumn.value = undefined;
     moving.value = undefined;
 
     if (inspector.value) {
@@ -317,6 +327,10 @@ const drag = ref<{
     moved: boolean;
 }>();
 const moving = ref<{
+    column: boolean;
+    startX: number;
+    startY: number;
+    dragged: boolean;
     from: number;
     to: number;
     pointer: number;
@@ -324,6 +338,22 @@ const moving = ref<{
     y: number;
 }>();
 const movedRow = ref<number>();
+const movedColumn = ref<number>();
+const columnWidth = computed(() => 57 / props.groups.length);
+const columnLeft = (index: number) => 36.375 + columnWidth.value * index;
+const highlightedColumn = computed(() =>
+    moving.value?.column ? moving.value.from : movedColumn.value,
+);
+const dropX = computed(() => {
+    const move = moving.value;
+
+    if (move?.column && move.from !== move.to) {
+        return columnLeft(move.to + Number(move.to > move.from));
+    }
+
+    return undefined;
+});
+
 const handles = computed(() => [
     ...props.rows.map((task, i) => ({
         label: 'Task ' + (i + 1),
@@ -348,7 +378,7 @@ const highlightedHandle = computed(
 const dropY = computed(() => {
     const move = moving.value;
 
-    if (!move || move.to === move.from) {
+    if (!move || move.column || move.to === move.from) {
         return;
     }
 
@@ -356,7 +386,7 @@ const dropY = computed(() => {
 
     return target.y + (move.to > move.from ? target.h : 0);
 });
-function startMove(event: PointerEvent, from: number) {
+function startMove(event: PointerEvent, from: number, column = false) {
     if (
         !event.isPrimary ||
         event.button !== 0 ||
@@ -368,8 +398,13 @@ function startMove(event: PointerEvent, from: number) {
 
     clear();
     movedRow.value = undefined;
+    movedColumn.value = undefined;
     viewport.value!.setPointerCapture(event.pointerId);
     moving.value = {
+        column,
+        startX: event.clientX,
+        startY: event.clientY,
+        dragged: false,
         from,
         to: from,
         pointer: event.pointerId,
@@ -390,6 +425,25 @@ function trackMove(event: PointerEvent) {
     );
     move.x = event.clientX;
     move.y = event.clientY;
+
+    if (move.column) {
+        move.dragged ||=
+            Math.hypot(move.x - move.startX, move.y - move.startY) > 4;
+        const target = Math.floor(
+            (point.x - columnLeft(0)) / columnWidth.value,
+        );
+        move.to =
+            move.dragged &&
+            target >= 0 &&
+            target < props.groups.length &&
+            point.y >= top &&
+            point.y <= 569.25
+                ? target
+                : move.from;
+
+        return;
+    }
+
     const { offset, h, count } = handles.value[move.from];
     const index = Math.floor((point.y - handles.value[offset].y) / h);
     move.to =
@@ -397,8 +451,10 @@ function trackMove(event: PointerEvent) {
             ? move.from
             : offset + index;
 }
-function moveRow(from: number, to: number) {
-    const { offset, count } = handles.value[from];
+function moveItem(from: number, to: number, column = false) {
+    const { offset, count } = column
+        ? { offset: 0, count: props.groups.length }
+        : handles.value[from];
 
     if (
         from === to ||
@@ -414,17 +470,26 @@ function moveRow(from: number, to: number) {
     saving.value = true;
     message.value = '';
     router.patch(
-        offset ? reorderRisk.url() : reorderTask.url(),
+        column
+            ? reorderObjective.url()
+            : offset
+              ? reorderRisk.url()
+              : reorderTask.url(),
         { from: from - offset + 1, to: to - offset + 1 },
         {
             preserveScroll: true,
             onSuccess: () => {
                 clear();
-                movedRow.value = to;
+
+                if (column) {
+                    movedColumn.value = to;
+                } else {
+                    movedRow.value = to;
+                }
             },
             onError: (errors) => {
                 message.value =
-                    Object.values(errors)[0] || 'Could not move the row.';
+                    Object.values(errors)[0] || 'Could not move this item.';
             },
             onFinish: () => {
                 saving.value = false;
@@ -432,7 +497,7 @@ function moveRow(from: number, to: number) {
         },
     );
 }
-function keyboardMove(event: KeyboardEvent, index: number) {
+function keyboardMove(event: KeyboardEvent, index: number, column = false) {
     if (event.key === 'Escape') {
         escapeSelection();
 
@@ -443,21 +508,33 @@ function keyboardMove(event: KeyboardEvent, index: number) {
         return;
     }
 
-    if (event.altKey && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
-        event.preventDefault();
-        const to = index + (event.key === 'ArrowUp' ? -1 : 1);
+    const keys = column
+        ? ['ArrowLeft', 'ArrowRight']
+        : ['ArrowUp', 'ArrowDown'];
 
-        const { offset, count } = handles.value[index];
+    if (event.altKey && keys.includes(event.key)) {
+        event.preventDefault();
+        const to = index + (event.key === keys[0] ? -1 : 1);
+
+        const { offset, count } = column
+            ? { offset: 0, count: props.groups.length }
+            : handles.value[index];
 
         if (to >= offset && to < offset + count) {
-            moveRow(index, to);
+            moveItem(index, to, column);
             sheet.value
-                ?.querySelector<SVGElement>('[data-handle="' + to + '"]')
+                ?.querySelector<SVGElement>(
+                    (column ? '[data-objective-handle="' : '[data-handle="') +
+                        to +
+                        '"]',
+                )
                 ?.focus();
         }
     } else if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        selected.value = { row: index, col: props.groups.length };
+        selected.value = column
+            ? { row: -1, col: index }
+            : { row: index, col: props.groups.length };
     }
 }
 function startPan(event: PointerEvent) {
@@ -466,6 +543,7 @@ function startPan(event: PointerEvent) {
     }
 
     movedRow.value = undefined;
+    movedColumn.value = undefined;
     const el = viewport.value!;
     el.setPointerCapture(event.pointerId);
     drag.value = {
@@ -508,9 +586,14 @@ function pan(event: PointerEvent) {
 function endPan(event: PointerEvent) {
     if (moving.value?.pointer === event.pointerId) {
         trackMove(event);
-        const { from, to } = moving.value;
+        const { from, to, column, dragged } = moving.value;
         moving.value = undefined;
-        moveRow(from, to);
+
+        if (column && !dragged) {
+            selected.value = { row: -1, col: from };
+        } else {
+            moveItem(from, to, column);
+        }
 
         return;
     }
@@ -631,6 +714,25 @@ function onScroll() {
                     {{ availableRisk ? '' : '· Full' }}</span
                 >
             </div>
+            <div class="flex items-center gap-1">
+                <button
+                    aria-label="Add objective"
+                    :disabled="inspecting || saving || !availableObjective"
+                    @click="selected = { row: -7, col: groups.length }"
+                >
+                    <Plus :size="15" />Add objective
+                </button>
+                <span
+                    class="text-xs text-slate-500"
+                    :title="
+                        availableObjective
+                            ? 'Available objective column'
+                            : 'Open an objective to remove it and free a column.'
+                    "
+                    >{{ groups.length }}/{{ objectiveCapacity }}
+                    {{ availableObjective ? '' : '· Full' }}</span
+                >
+            </div>
             <div class="flex items-center gap-0.5">
                 <button
                     aria-label="Undo"
@@ -695,7 +797,7 @@ function onScroll() {
             <section
                 ref="viewport"
                 tabindex="0"
-                aria-label="Work plan. Enter to select, arrow keys to inspect, Escape to clear. Drag a task number or risk letter to reorder. Drag elsewhere to pan."
+                aria-label="Work plan. Enter to select, arrow keys to inspect, Escape to clear. Drag task numbers, risk letters or objective labels to reorder. Drag elsewhere to pan."
                 class="workspace flex min-h-0 flex-1 touch-auto overflow-auto select-none focus-visible:outline-teal-700"
                 :class="
                     moving || drag?.moved
@@ -889,6 +991,7 @@ function onScroll() {
                     <g class="print:hidden" v-if="!inspecting">
                         <rect
                             v-if="
+                                !moving?.column &&
                                 highlightedHandle &&
                                 !detail &&
                                 riskY === undefined
@@ -932,7 +1035,10 @@ function onScroll() {
                             <g
                                 class="grip-icon"
                                 pointer-events="none"
-                                :class="{ visibleGrip: moving?.from === i }"
+                                :class="{
+                                    visibleGrip:
+                                        !moving?.column && moving?.from === i,
+                                }"
                             >
                                 <rect
                                     width="14"
@@ -950,6 +1056,99 @@ function onScroll() {
                                     />
                                 </g>
                             </g>
+                        </g>
+                        <rect
+                            v-if="
+                                highlightedColumn !== undefined &&
+                                !objectiveColumn
+                            "
+                            pointer-events="none"
+                            :x="columnLeft(highlightedColumn)"
+                            :width="columnWidth"
+                            y="96.375"
+                            height="472.875"
+                            fill="#14b8a6"
+                            fill-opacity=".17"
+                            stroke="#00796b"
+                            stroke-width=".85"
+                        />
+                        <g
+                            v-for="(group, i) in groups"
+                            :key="'objective-handle' + i"
+                            :data-objective-handle="i"
+                            class="row-grip"
+                            role="button"
+                            tabindex="0"
+                            :aria-label="
+                                'Move ' + group.id + ' · ' + group.short_label
+                            "
+                            aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+                            :transform="
+                                'translate(' + columnLeft(i) + ' 390.75)'
+                            "
+                            @keydown.stop="keyboardMove($event, i, true)"
+                            @pointerdown.stop.prevent="
+                                startMove($event, i, true)
+                            "
+                        >
+                            <title>
+                                Click to inspect {{ group.id }} or drag left or
+                                right to reorder
+                            </title>
+                            <rect
+                                :width="columnWidth"
+                                height="178.5"
+                                fill="transparent"
+                            />
+                            <g
+                                class="grip-icon"
+                                pointer-events="none"
+                                :class="{
+                                    visibleGrip:
+                                        moving?.column && moving.from === i,
+                                }"
+                            >
+                                <rect
+                                    :width="columnWidth"
+                                    y="169"
+                                    height="9"
+                                    fill="#00766b"
+                                />
+                                <g v-for="dy in [172, 175]" :key="dy">
+                                    <circle
+                                        v-for="dx in [-2.5, 0, 2.5]"
+                                        :key="dx"
+                                        :cx="columnWidth / 2 + dx"
+                                        :cy="dy"
+                                        r=".8"
+                                        fill="white"
+                                    />
+                                </g>
+                            </g>
+                        </g>
+                        <g v-if="dropX !== undefined" pointer-events="none">
+                            <line
+                                :x1="dropX"
+                                :x2="dropX"
+                                y1="96.375"
+                                y2="569.25"
+                                stroke="white"
+                                stroke-width="3"
+                            />
+                            <line
+                                :x1="dropX"
+                                :x2="dropX"
+                                y1="96.375"
+                                y2="569.25"
+                                stroke="#00766b"
+                                stroke-width="1.7"
+                            />
+                            <circle
+                                :cx="dropX"
+                                cy="569.25"
+                                r="2.5"
+                                fill="#00766b"
+                            />
                         </g>
                         <g v-if="dropY !== undefined" pointer-events="none">
                             <line
@@ -978,14 +1177,14 @@ function onScroll() {
                     </g>
                 </svg>
                 <div
-                    v-if="moving"
+                    v-if="moving && (!moving.column || moving.dragged)"
                     class="pointer-events-none fixed z-30 flex max-w-[min(360px,95vw)] items-center gap-2 rounded-lg border border-teal-700 bg-white px-3 py-2 text-xs shadow-lg"
                     :style="{
                         left:
                             Math.max(
                                 4,
                                 Math.min(
-                                    moving.x + 18,
+                                    moving.x + (moving.column ? 140 : 18),
                                     (viewport?.clientWidth ?? 0) - 366,
                                 ),
                             ) + 'px',
@@ -995,18 +1194,28 @@ function onScroll() {
                     <GripVertical :size="16" class="shrink-0 text-teal-700" />
                     <div>
                         <strong class="text-teal-800"
-                            >{{ handles[moving.from].label }}
+                            >{{
+                                moving.column
+                                    ? groups[moving.from].id
+                                    : handles[moving.from].label
+                            }}
                             {{
                                 moving.to === moving.from
                                     ? '· Drag to reorder'
-                                    : '→ Position ' +
-                                      (moving.to -
-                                          handles[moving.from].offset +
-                                          1)
+                                    : moving.column
+                                      ? '→ Column ' + (moving.to + 1)
+                                      : '→ Position ' +
+                                        (moving.to -
+                                            handles[moving.from].offset +
+                                            1)
                             }}</strong
                         >
                         <div class="font-medium">
-                            {{ handles[moving.from].title }}
+                            {{
+                                moving.column
+                                    ? groups[moving.from].short_label
+                                    : handles[moving.from].title
+                            }}
                         </div>
                     </div>
                 </div>
@@ -1195,6 +1404,16 @@ function onScroll() {
                 @close="closeInspector"
             />
             <ObjectiveInspector
+                v-else-if="selected?.row === -7 && availableObjective"
+                ref="inspector"
+                :creating="availableObjective"
+                :groups="groups"
+                :rows="rows"
+                :risks="risks"
+                :index="-1"
+                @close="closeInspector"
+            />
+            <ObjectiveInspector
                 v-else-if="selected?.row === -1"
                 :key="selected.col"
                 ref="inspector"
@@ -1289,28 +1508,30 @@ function onScroll() {
             ><span>{{ days }} days</span>
             <span class="ml-auto hidden sm:inline">{{
                 inspecting
-                    ? selected?.row === -6
-                        ? 'Adding risk · Esc to close'
-                        : timelineColumn
-                          ? 'Editing timeline · Esc to close'
-                          : headerActive
-                            ? 'Editing project header · Esc to close'
-                            : roleColumn
-                              ? 'Editing roles · Esc to close'
-                              : objectiveColumn
-                                ? 'Editing objective · Esc to close'
-                                : summaryIndex >= 0
-                                  ? 'Editing forecast · Esc to close'
-                                  : dashboardIndex >= 0
-                                    ? 'Editing dashboard · Esc to close'
-                                    : riskIndex >= 0
-                                      ? 'Editing risk · Esc to close'
-                                      : 'Editing task · Esc to close'
+                    ? selected?.row === -7
+                        ? 'Adding objective · Esc to close'
+                        : selected?.row === -6
+                          ? 'Adding risk · Esc to close'
+                          : timelineColumn
+                            ? 'Editing timeline · Esc to close'
+                            : headerActive
+                              ? 'Editing project header · Esc to close'
+                              : roleColumn
+                                ? 'Editing roles · Esc to close'
+                                : objectiveColumn
+                                  ? 'Editing objective · Esc to close'
+                                  : summaryIndex >= 0
+                                    ? 'Editing forecast · Esc to close'
+                                    : dashboardIndex >= 0
+                                      ? 'Editing dashboard · Esc to close'
+                                      : riskIndex >= 0
+                                        ? 'Editing risk · Esc to close'
+                                        : 'Editing task · Esc to close'
                     : selected
                       ? 'Click again or press Esc to clear'
                       : tasks >= capacity
-                        ? 'Drag a task number or risk letter to reorder · Remove a task or risk to free its row.'
-                        : 'Drag a task number or risk letter to reorder · Click a label to edit'
+                        ? 'Drag task numbers, risk letters or objective labels to reorder · Open an item to remove it.'
+                        : 'Drag task numbers, risk letters or objective labels to reorder · Click a label to edit'
             }}</span>
         </footer>
     </main>

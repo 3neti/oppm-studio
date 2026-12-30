@@ -14,6 +14,8 @@ class OppmYamlLoader
 
     public const MAX_RISKS = 6;
 
+    public const MAX_OBJECTIVES = 6;
+
     public function load(string $path): OppmData
     {
         if (! file_exists($path)) {
@@ -59,7 +61,7 @@ class OppmYamlLoader
             'timeline.start_date' => ($root['timeline']['relative'] ?? false)
                 ? 'prohibited'
                 : 'required_if:timeline.unit,week,day|date_format:Y-m-d',
-            'key_results' => 'required|list|min:1|max:6',
+            'key_results' => 'required|list|min:1|max:'.self::MAX_OBJECTIVES,
             'key_results.*.id' => 'required|string|distinct',
             'key_results.*.short_label' => 'required|string',
             'key_results.*.target' => 'required',

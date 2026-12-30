@@ -587,3 +587,83 @@ it('moves risk rows with their identities, impact, assignments and forecast link
     $this->delete(route('studio.reset'));
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('risks.0.id', 'A')->where('risks.2.id', 'C'));
 });
+
+it('removes and replaces an objective without inheriting links or changing recorded work', function (): void {
+    $this->withoutVite();
+    $add = route('studio.addObjective');
+    $remove = route('studio.removeObjective');
+    $fields = [
+        'id' => 'G3', 'short_label' => 'ACM readiness', 'target' => 'Qualify the pilot kit',
+        'tasks' => [5, 6, 10, 12, 16, 17], 'impacts' => ['C' => 'direct', 'D' => 'direct', 'E' => 'indirect'],
+    ];
+    $this->post($add, $fields)->assertSessionHasErrors('id');
+    $this->delete($remove, ['id' => 'G3'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('availableObjective', 'G3')->where('groups.2.id', 'G4')->where('objectives', 5)
+        ->where('rows.11.key_results', ['G5', 'G6'])->where('rows.5.completed_months', [1, 2, 3])
+        ->missing('risks.2.objective_impact.G3')->where('risks.2.objective_impact.G4', 'indirect'));
+    $this->post($add, ['tasks' => [23]] + $fields)->assertSessionHasErrors('id');
+    $this->post($add, ['impacts' => ['X' => 'direct']] + $fields)->assertSessionHasErrors('id');
+    $this->post($add, $fields)->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('groups.2.short_label', 'ACM readiness')->where('objectives', 6)
+        ->where('rows.4.completed_key_results', fn ($ids): bool => collect($ids)->contains('G3'))
+        ->where('rows.5.completed_key_results', [])->where('rows.5.completed_months', [1, 2, 3])
+        ->where('rows.7.key_results', fn ($ids): bool => ! collect($ids)->contains('G3'))
+        ->where('risks.4.objective_impact.G3', 'indirect')->missing('risks.0.objective_impact.G3'));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $stream = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $stream))->toContain('ACM readiness', 'Qualify the pilot kit')->not->toContain('ACM DRE demo');
+    $this->post(route('studio.undo'));
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('edited', false)->where('groups.2.short_label', 'ACM DRE demo')
+        ->where('rows.11.key_results', ['G3', 'G5', 'G6'])->where('risks.0.objective_impact.G3', 'indirect'));
+    $this->post(route('studio.redo'));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('groups.2.short_label', 'ACM readiness')->where('risks.4.objective_impact.G3', 'indirect'));
+});
+
+it('retains a final objective and edits the right column after earlier columns are removed', function (): void {
+    $this->withoutVite();
+    foreach (['G3', 'G2', 'G5', 'G1', 'G4'] as $id) {
+        $this->delete(route('studio.removeObjective'), compact('id'))->assertSessionHasNoErrors();
+    }
+    $this->delete(route('studio.removeObjective'), ['id' => 'G6'])->assertSessionHasErrors('id');
+    $this->patch(route('studio.updateObjective'), ['id' => 'G6', 'short_label' => 'Funding', 'target' => 'Capital'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('objectives', 1)->where('groups.0.id', 'G6')->where('groups.0.target', 'Capital'));
+    $this->delete(route('studio.reset'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('objectives', 6));
+});
+
+it('moves objective columns while retaining IDs, task completion and risk impacts', function (): void {
+    $this->withoutVite();
+    $url = route('studio.reorderObjective');
+    $this->patch($url, ['from' => 3, 'to' => 1])->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('groups.0.id', 'G3')->where('groups.1.id', 'G1')->where('groups.2.id', 'G2')
+        ->where('rows.4.completed_key_results', fn ($ids): bool => collect($ids)->contains('G3'))
+        ->where('rows.11.key_results', ['G3', 'G5', 'G6'])->where('risks.2.objective_impact.G3', 'direct')
+        ->where('risks.0.objective_impact.G3', 'indirect')->where('undoLabel', 'Move G3 to column 1'));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $page = str_replace("\0", '', gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]));
+    expect($page)->toContain('ACM DRE demo', 'Requirements, architecture and lab');
+    expect(strpos($page, 'ACM DRE demo'))->toBeLessThan(strpos($page, 'Requirements, architecture and lab'));
+    $this->post(route('studio.undo'));
+    $this->patch($url, ['from' => 2, 'to' => 2])->assertSessionHasNoErrors();
+    $this->patch($url, ['from' => 1, 'to' => 7])->assertSessionHasErrors('to');
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('groups.2.id', 'G3')->where('edited', false)->where('redoLabel', 'Move G3 to column 1'));
+    $this->post(route('studio.redo'));
+    $this->delete(route('studio.removeObjective'), ['id' => 'G1'])->assertSessionHasNoErrors();
+    $this->patch($url, ['from' => 1, 'to' => 5])->assertSessionHasNoErrors();
+    $this->patch(route('studio.updateObjective'), ['id' => 'G3', 'short_label' => 'Pilot demo', 'target' => 'Pilot kit'])->assertSessionHasNoErrors();
+    $this->post(route('studio.addObjective'), ['id' => 'G1', 'short_label' => 'Readiness', 'target' => 'Checklist'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('groups.1.id', 'G1')->where('groups.5.id', 'G3')->where('groups.5.short_label', 'Pilot demo')
+        ->where('risks.2.objective_impact.G3', 'direct'));
+    $this->delete(route('studio.reset'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('groups.2.short_label', 'ACM DRE demo'));
+});
