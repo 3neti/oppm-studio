@@ -1,33 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { assignments, options, assignmentWarnings } from '@/composables/raci';
 import type { GridData } from '@/composables/useGridInspection';
 
 defineProps<Pick<GridData, 'roles'>>();
 const assignmentsByRole = defineModel<Record<string, string>>({
     required: true,
 });
-const assignments = ['A', 'R', 'A/R', 'C', 'I'];
-const options: Record<string, string> = {
-    A: 'Accountable',
-    R: 'Responsible',
-    'A/R': 'Both',
-    C: 'Consulted',
-    I: 'Informed',
-};
-const warnings = computed(() => {
-    const values = Object.values(assignmentsByRole.value);
-    const problems = [];
-
-    if (values.filter((v) => v.includes('A')).length !== 1) {
-        problems.push('Choose one accountable role.');
-    }
-
-    if (!values.some((v) => v.includes('R'))) {
-        problems.push('Assign a responsible role.');
-    }
-
-    return problems;
-});
+const warnings = computed(() => assignmentWarnings(assignmentsByRole.value));
 </script>
 <template>
     <fieldset>

@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\OppmYamlLoader;
 use Inertia\Testing\AssertableInertia as Assert;
 
 it('draws the Day 3 sample with readable SVG primitives for local guests', function (): void {
@@ -283,4 +284,69 @@ it('shares forecast edits with the risk inspector and protects computed fields',
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('edited', false));
     $this->post(route('studio.redo'));
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('risks.2.summary', 'Review scanner rules.'));
+});
+
+it('edits an objective in the grid and PDF while preserving its links and accomplishments', function (): void {
+    $this->withoutVite();
+    $url = route('studio.updateObjective');
+    $fields = ['id' => 'G3', 'short_label' => 'ACM pilot', 'target' => 'Annex B-2 evidence'];
+    $this->patch($url, $fields)->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('groups.2.id', 'G3')->where('groups.2.short_label', 'ACM pilot')
+        ->where('groups.2.target', 'Annex B-2 evidence')
+        ->where('rows.11.key_results', ['G3', 'G5', 'G6'])
+        ->where('rows.4.completed_key_results', fn ($ids): bool => collect($ids)->contains('G3'))
+        ->where('risks.2.objective_impact.G3', 'direct')
+        ->where('undoLabel', 'Edit objective G3'));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $page))->toContain('ACM pilot', 'Annex B-2 evidence');
+    foreach (['id' => 'G7', 'short_label' => '', 'target' => str_repeat('a', 49)] as $field => $value) {
+        $this->patch($url, [$field => $value] + $fields)->assertSessionHasErrors($field);
+    }
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('groups.2.short_label', 'ACM DRE demo')->where('edited', false));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('groups.2.target', 'Annex B-2 evidence'));
+    $this->delete(route('studio.reset'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('groups.2.target', 'Annex B-2'));
+});
+
+it('applies role names and both RACI matrices as one undoable edit without changing progress', function (): void {
+    $this->withoutVite();
+    $plan = app(OppmYamlLoader::class)->load(resource_path('oppm/fastrac_task_7_partial_progress.yaml'));
+    $names = array_column($plan->stakeholders(), 'name', 'code');
+    $matrix = fn (array $rows): array => array_map(fn (array $row): array => $row['raci'] + array_fill_keys(array_keys($names), null), $rows);
+    $tasks = $matrix($plan->initiatives());
+    $risks = $matrix($plan->risks());
+    $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 5, 'complete' => true])->assertSessionHasNoErrors();
+    $this->patch(route('studio.updateSummary'), ['heading' => 'Risk C', 'note' => 'Review scanner rules.'])->assertSessionHasNoErrors();
+    $names['PL'] = 'Delivery lead';
+    $tasks[11]['PL'] = 'I';
+    $risks[2]['PL'] = 'C';
+    $risks[2]['QD'] = 'A/R';
+    $url = route('studio.updateRoles');
+    $payload = compact('names', 'tasks', 'risks');
+    $this->patch($url, $payload)->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('roles.1.name', 'Delivery lead')->where('rows.11.raci.PL', 'I')
+        ->where('risks.2.raci.QD', 'A/R')->where('risks.2.raci.PL', 'C')
+        ->where('undoLabel', 'Edit roles and RACI'));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $page))->toContain('Delivery lead');
+    $this->patch($url, ['names' => $names + ['XYZ' => 'Unknown']] + $payload)->assertSessionHasErrors('raci');
+    $this->patch($url, ['tasks' => array_slice($tasks, 1)] + $payload)->assertSessionHasErrors('tasks');
+    $payload['risks'][2]['PL'] = 'X';
+    $this->patch($url, $payload)->assertSessionHasErrors('risks.2.PL');
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('roles.1.name', 'Project lead')->where('rows.11.raci.PL', 'C')
+        ->where('risks.2.raci.QD', 'R')->where('rows.11.completed_months', [5])
+        ->where('risks.2.summary', 'Review scanner rules.'));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page
+        ->where('roles.1.name', 'Delivery lead')->where('rows.11.raci.PL', 'I')
+        ->where('risks.2.raci.QD', 'A/R')->where('rows.11.completed_months', [5]));
 });

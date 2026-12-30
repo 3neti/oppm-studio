@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Data\DashboardItemData;
 use App\Data\OppmData;
 use App\Http\Requests\StudioDashboardRequest;
+use App\Http\Requests\StudioObjectiveRequest;
 use App\Http\Requests\StudioProgressRequest;
 use App\Http\Requests\StudioRiskRequest;
+use App\Http\Requests\StudioRolesRequest;
 use App\Http\Requests\StudioSummaryRequest;
 use App\Http\Requests\StudioTaskRequest;
 use App\Services\OppmYamlLoader;
@@ -62,7 +64,15 @@ class StudioController extends Controller
         if (($draft['notes']['Startup'] ?? '') !== '') {
             $plan->summary['Startup'] .= ' '.$draft['notes']['Startup'];
         }
-        unset($draft['risks'], $draft['dashboard'], $draft['notes']);
+        foreach ($draft['objectives'] ?? [] as $index => $fields) {
+            $objective = $plan->key_results[$index];
+            $objective->short_label = $fields['short_label'];
+            $objective->target = $fields['target'];
+        }
+        foreach ($plan->stakeholders as $role) {
+            $role->name = $draft['names'][$role->code] ?? $role->name;
+        }
+        unset($draft['names'], $draft['objectives'], $draft['risks'], $draft['dashboard'], $draft['notes']);
         foreach ($draft as $index => $progress) {
             $task = $plan->initiatives[$index];
             foreach ($progress['plan'] ?? [] as $field => $value) {
@@ -123,6 +133,63 @@ class StudioController extends Controller
         }
 
         return $rows;
+    }
+
+    public function updateRoles(StudioRolesRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $names = $this->validateRoles($plan, $request->validated('names'));
+        $changes = [];
+        $paths = [];
+        if ($names != array_column($plan->stakeholders(), 'name', 'code')) {
+            $changes['names'] = $names;
+            $paths[] = 'names';
+        }
+        foreach (['tasks' => $plan->initiatives, 'risks' => $plan->risks] as $section => $rows) {
+            $matrix = $request->validated($section);
+            if (count($matrix) !== $rows->count()) {
+                throw ValidationException::withMessages([$section => 'Include every row in the plan.']);
+            }
+            foreach ($rows as $index => $row) {
+                $assignments = $this->validateRoles($plan, $matrix[$index]);
+                if ($assignments != $row->raci) {
+                    $path = $section === 'tasks' ? (string) $index : 'risks.'.$index;
+                    $paths[] = $path;
+                    $key = $path.($section === 'tasks' ? '.plan.raci' : '.raci');
+                    $changes[$key] = $assignments;
+                }
+            }
+        }
+        if ($changes !== []) {
+            $this->remember(self::UNDO, $paths, 'Edit roles and RACI');
+            session()->forget(self::REDO);
+            foreach ($changes as $key => $value) {
+                session()->put(self::DRAFT.'.'.$key, $value);
+            }
+        }
+
+        return to_route('studio');
+    }
+
+    public function updateObjective(StudioObjectiveRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $id = $request->validated('id');
+        $index = array_search($id, array_column($plan->keyResults(), 'id'), true);
+        if ($index === false) {
+            throw ValidationException::withMessages(['id' => 'Select an existing objective.']);
+        }
+
+        $fields = $request->safe()->only(['short_label', 'target']);
+        $objective = $plan->key_results[$index];
+        if ($objective->short_label !== $fields['short_label'] || $objective->target !== $fields['target']) {
+            $key = 'objectives.'.$index;
+            $this->remember(self::UNDO, $key, 'Edit objective '.$id);
+            session()->forget(self::REDO);
+            session()->put(self::DRAFT.'.'.$key, $fields);
+        }
+
+        return to_route('studio');
     }
 
     public function updateSummary(StudioSummaryRequest $request): RedirectResponse
@@ -233,7 +300,7 @@ class StudioController extends Controller
             throw ValidationException::withMessages(['raci' => 'Include each project role exactly once.']);
         }
 
-        return array_filter($raci);
+        return array_filter($raci, fn ($value) => $value !== null && $value !== '');
     }
 
     public function updateRisk(StudioRiskRequest $request): RedirectResponse
@@ -298,9 +365,11 @@ class StudioController extends Controller
         return to_route('studio');
     }
 
-    private function remember(string $stack, int|string $index, string $label): void
+    private function remember(string $stack, int|string|array $index, string $label): void
     {
-        $previous = session(self::DRAFT.'.'.$index);
+        $previous = is_array($index)
+            ? array_map(fn (string $key) => session(self::DRAFT.'.'.$key), $index)
+            : session(self::DRAFT.'.'.$index);
         session()->push($stack, compact('index', 'label', 'previous'));
     }
 
@@ -310,11 +379,15 @@ class StudioController extends Controller
         $entry = array_pop($history);
         if ($entry !== null) {
             $this->remember($to, $entry['index'], $entry['label']);
-            $key = self::DRAFT.'.'.$entry['index'];
-            if ($entry['previous'] === null) {
-                session()->forget($key);
-            } else {
-                session()->put($key, $entry['previous']);
+            $multiple = is_array($entry['index']);
+            foreach ((array) $entry['index'] as $i => $path) {
+                $previous = $multiple ? $entry['previous'][$i] : $entry['previous'];
+                $key = self::DRAFT.'.'.$path;
+                if ($previous === null) {
+                    session()->forget($key);
+                } else {
+                    session()->put($key, $previous);
+                }
             }
             session()->put($from, $history);
         }

@@ -80,6 +80,12 @@ export function useGridInspection(
     const hover = ref<Cell>();
     const selected = ref<Cell>();
     const active = computed(() => selected.value ?? hover.value);
+    const objectiveColumn = computed(() =>
+        active.value?.row === -1 ? cols[active.value.col] : undefined,
+    );
+    const roleColumn = computed(() =>
+        active.value?.row === -2 ? cols[active.value.col] : undefined,
+    );
     const riskTop = 322.125;
     const riskPitch = 9.75;
     const riskIndex = computed(() =>
@@ -118,7 +124,12 @@ export function useGridInspection(
             : undefined,
     );
     const detail = computed(() => {
-        if (!active.value || riskIndex.value >= 0) {
+        if (
+            !active.value ||
+            roleColumn.value ||
+            objectiveColumn.value ||
+            riskIndex.value >= 0
+        ) {
             return;
         }
 
@@ -209,6 +220,17 @@ export function useGridInspection(
         ).matrixTransform(matrix.inverse());
         const row = Math.floor((y - top) / pitch);
         const col = cols.findIndex((c) => x >= c.x && x < c.x + c.w);
+
+        if (
+            col >= roleStart &&
+            ((y >= 390.75 && y < 460.125) || (y >= 310.875 && y < 322.125))
+        ) {
+            return { row: -2, col };
+        }
+
+        if (col >= 0 && col < taskCol && y >= 390.75 && y < 569.25) {
+            return { row: -1, col };
+        }
 
         if (
             x >= 93 &&
@@ -375,6 +397,9 @@ export function useGridInspection(
     }
 
     return {
+        roleColumn,
+        roleStart,
+        objectiveColumn,
         summaryIndex,
         summaryY,
         selectSummary,

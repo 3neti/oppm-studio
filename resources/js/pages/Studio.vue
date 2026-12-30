@@ -14,7 +14,9 @@ import {
 } from '@lucide/vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import DashboardInspector from '@/components/DashboardInspector.vue';
+import ObjectiveInspector from '@/components/ObjectiveInspector.vue';
 import RiskInspector from '@/components/RiskInspector.vue';
+import RolesInspector from '@/components/RolesInspector.vue';
 import SummaryInspector from '@/components/SummaryInspector.vue';
 import TaskInspector from '@/components/TaskInspector.vue';
 import { useGridInspection } from '@/composables/useGridInspection';
@@ -146,6 +148,9 @@ const focus = ref(false);
 const viewport = ref<HTMLElement>();
 const sheet = ref<SVGSVGElement>();
 const {
+    roleColumn,
+    roleStart,
+    objectiveColumn,
     summaryIndex,
     summaryY,
     selectSummary,
@@ -171,13 +176,20 @@ const {
 const inspector =
     ref<
         InstanceType<
+            | typeof RolesInspector
+            | typeof ObjectiveInspector
             | typeof TaskInspector
             | typeof RiskInspector
             | typeof DashboardInspector
             | typeof SummaryInspector
         >
     >();
-const inspecting = computed(() => selected.value?.col === props.groups.length);
+const inspecting = computed(
+    () =>
+        selected.value?.row === -2 ||
+        selected.value?.row === -1 ||
+        selected.value?.col === props.groups.length,
+);
 function closeInspector() {
     clear();
     viewport.value?.focus({ preventScroll: true });
@@ -437,7 +449,9 @@ function onScroll() {
                 :class="
                     drag?.moved
                         ? 'cursor-grabbing'
-                        : detail ||
+                        : roleColumn ||
+                            objectiveColumn ||
+                            detail ||
                             riskY !== undefined ||
                             dashboardY !== undefined ||
                             summaryY !== undefined
@@ -480,6 +494,43 @@ function onScroll() {
                     >
                         {{ item.text }}
                     </component>
+                    <rect
+                        v-if="roleColumn"
+                        data-cell
+                        :x="roleColumn.x"
+                        y="85.5"
+                        :width="roleColumn.w"
+                        height="374.625"
+                        fill="#0d9488"
+                        fill-opacity=".12"
+                        stroke="#00695d"
+                        :stroke-width="selected ? 1.2 : 0.6"
+                        pointer-events="none"
+                    />
+                    <g
+                        v-if="objectiveColumn"
+                        pointer-events="none"
+                        aria-hidden="true"
+                    >
+                        <rect
+                            :x="objectiveColumn.x"
+                            y="96.375"
+                            :width="objectiveColumn.w"
+                            height="472.875"
+                            fill="#0d9488"
+                            fill-opacity=".13"
+                        />
+                        <rect
+                            data-cell
+                            :x="objectiveColumn.x"
+                            y="390.75"
+                            :width="objectiveColumn.w"
+                            height="178.5"
+                            stroke="#00695d"
+                            :stroke-width="selected ? 1.2 : 0.6"
+                            fill="none"
+                        />
+                    </g>
                     <rect
                         v-if="
                             riskY !== undefined ||
@@ -668,10 +719,46 @@ function onScroll() {
                     >
                         Inspect task
                     </button>
+                    <button
+                        v-if="selected && selected.col < groups.length"
+                        class="mt-1 w-full text-teal-800"
+                        @click="selected = { row: -1, col: selected.col }"
+                    >
+                        Inspect objective
+                    </button>
+                    <button
+                        v-if="selected && selected.col >= roleStart"
+                        class="mt-1 w-full text-teal-800"
+                        @click="selected = { row: -2, col: selected.col }"
+                    >
+                        Inspect role
+                    </button>
                 </aside>
             </section>
+            <RolesInspector
+                v-if="selected?.row === -2"
+                ref="inspector"
+                :roles="roles"
+                :rows="rows"
+                :risks="risks"
+                :index="selected.col - roleStart"
+                @choose="selected = { row: -2, col: roleStart + $event }"
+                @close="closeInspector"
+            />
+            <ObjectiveInspector
+                v-else-if="selected?.row === -1"
+                :key="selected.col"
+                ref="inspector"
+                :groups="groups"
+                :rows="rows"
+                :risks="risks"
+                :index="selected.col"
+                @choose="selected = { row: -1, col: $event }"
+                @inspect="selected = { row: $event, col: groups.length }"
+                @close="closeInspector"
+            />
             <SummaryInspector
-                v-if="inspecting && summaryIndex >= 0"
+                v-else-if="inspecting && summaryIndex >= 0"
                 :key="summaryIndex"
                 ref="inspector"
                 :summary="summary"
@@ -733,16 +820,20 @@ function onScroll() {
             ><span>{{ days }} days</span>
             <span class="ml-auto hidden sm:inline">{{
                 inspecting
-                    ? summaryIndex >= 0
-                        ? 'Editing forecast · Esc to close'
-                        : dashboardIndex >= 0
-                          ? 'Editing dashboard · Esc to close'
-                          : riskIndex >= 0
-                            ? 'Editing risk · Esc to close'
-                            : 'Editing task · Esc to close'
+                    ? roleColumn
+                        ? 'Editing roles · Esc to close'
+                        : objectiveColumn
+                          ? 'Editing objective · Esc to close'
+                          : summaryIndex >= 0
+                            ? 'Editing forecast · Esc to close'
+                            : dashboardIndex >= 0
+                              ? 'Editing dashboard · Esc to close'
+                              : riskIndex >= 0
+                                ? 'Editing risk · Esc to close'
+                                : 'Editing task · Esc to close'
                     : selected
                       ? 'Click again or press Esc to clear'
-                      : 'Click a task, risk, measure or forecast to edit · Click a cell to pin'
+                      : 'Click a label to edit · Click a cell to pin'
             }}</span>
         </footer>
     </main>

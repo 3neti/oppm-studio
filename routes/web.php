@@ -8,6 +8,8 @@ Route::inertia('/', 'Welcome')->name('home');
 Route::prefix('studio')->controller(StudioController::class)->group(function (): void {
     Route::get('/', '__invoke')->name('studio');
     Route::get('pdf', 'pdf')->name('studio.pdf');
+    Route::patch('roles', 'updateRoles')->name('studio.updateRoles');
+    Route::patch('objective', 'updateObjective')->name('studio.updateObjective');
     Route::patch('summary', 'updateSummary')->name('studio.updateSummary');
     Route::patch('dashboard', 'updateDashboard')->name('studio.updateDashboard');
     Route::patch('risk', 'updateRisk')->name('studio.updateRisk');
