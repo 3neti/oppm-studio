@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
 import { X, Check, SlidersHorizontal } from '@lucide/vue';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { watch, computed, onMounted, onUnmounted, ref } from 'vue';
 import RoleAssignments from '@/components/RoleAssignments.vue';
+import { scheduleImpact } from '@/composables/scheduleImpact';
 import type { GridData } from '@/composables/useGridInspection';
 import { updateTask, addTask, removeTask } from '@/routes/studio';
 
@@ -45,6 +46,37 @@ const outside = computed(() =>
     ),
 );
 const duration = computed(() => form.end_month - form.start_month + 1);
+const validDates = computed(
+    () =>
+        Number.isInteger(form.start_month) &&
+        Number.isInteger(form.end_month) &&
+        form.start_month >= 1 &&
+        duration.value >= 1 &&
+        form.end_month <= props.days,
+);
+const impact = computed(() => {
+    if (
+        props.creating ||
+        !validDates.value ||
+        outside.value.length ||
+        (task.start_month === form.start_month &&
+            task.end_month === form.end_month)
+    ) {
+        return null;
+    }
+
+    return scheduleImpact(task, duration.value, form.key_results);
+});
+const acknowledged = ref(false);
+watch(impact, () => {
+    acknowledged.value = false;
+});
+const blocked = computed(
+    () =>
+        !validDates.value ||
+        outside.value.length > 0 ||
+        (!!impact.value?.transition && !acknowledged.value),
+);
 function canClose() {
     return (
         !form.processing &&
@@ -67,12 +99,7 @@ function remove() {
     });
 }
 function save() {
-    if (
-        confirming.value ||
-        !form.isDirty ||
-        form.processing ||
-        outside.value.length
-    ) {
+    if (confirming.value || !form.isDirty || form.processing || blocked.value) {
         return;
     }
 
@@ -179,13 +206,80 @@ defineExpose({ canClose, close });
                         /></label>
                     </div>
                     <p
-                        v-if="outside.length"
+                        v-if="!validDates"
+                        role="alert"
+                        class="mt-2 text-xs text-red-700"
+                    >
+                        Choose days 1–{{ days }} with the end on or after the
+                        start.
+                    </p>
+                    <p
+                        v-else-if="outside.length"
                         role="alert"
                         class="mt-1 text-xs text-red-700"
                     >
                         Reopen recorded days {{ outside.join(', ') }} before
                         removing them from the schedule.
                     </p>
+                    <div
+                        v-else-if="impact"
+                        class="mt-3 space-y-1 rounded-lg border p-3 text-xs leading-5"
+                        :class="
+                            impact.transition
+                                ? 'border-amber-300 bg-amber-50 text-amber-950'
+                                : 'border-slate-200 bg-slate-50 text-slate-700'
+                        "
+                    >
+                        <div role="status" aria-live="polite">
+                            <p class="text-[13px] font-semibold">
+                                {{
+                                    impact.transition
+                                        ? 'Task ' +
+                                          form.task +
+                                          ' will ' +
+                                          (impact.transition === 'complete'
+                                              ? 'be marked complete'
+                                              : 'reopen')
+                                        : 'Schedule change'
+                                }}
+                            </p>
+                            <p>
+                                Days {{ task.start_month }}–{{ task.end_month }}
+                                →
+                                {{
+                                    form.start_month === form.end_month
+                                        ? 'Day ' + form.start_month
+                                        : 'Days ' +
+                                          form.start_month +
+                                          '–' +
+                                          form.end_month
+                                }}
+                            </p>
+                            <p>
+                                {{ impact.recorded }} of {{ impact.original }} →
+                                {{ impact.recorded }} of {{ duration }} days
+                                complete. Recorded work stays the same.
+                            </p>
+                            <p v-if="impact.fill.length">
+                                Objective circles will fill for
+                                {{ impact.fill.join(', ') }}.
+                            </p>
+                            <p v-if="impact.reopen.length">
+                                Objective circles will reopen for
+                                {{ impact.reopen.join(', ') }}.
+                            </p>
+                            <p v-if="task.on_hold">This task stays on hold.</p>
+                        </div>
+                        <label
+                            v-if="impact.transition"
+                            class="flex cursor-pointer items-center gap-2 border-t border-amber-200 pt-2 font-semibold"
+                            ><input
+                                type="checkbox"
+                                class="accent-teal-700"
+                                v-model="acknowledged"
+                            />I understand this status change</label
+                        >
+                    </div>
                 </div>
                 <fieldset>
                     <legend>Objectives served</legend>
@@ -289,9 +383,7 @@ defineExpose({ canClose, close });
                     </button>
                     <button
                         type="submit"
-                        :disabled="
-                            form.processing || !form.isDirty || !!outside.length
-                        "
+                        :disabled="form.processing || !form.isDirty || blocked"
                         class="flex items-center gap-2 rounded-lg bg-teal-800 px-4 py-2 font-semibold text-white disabled:opacity-50"
                     >
                         <Check :size="15" />{{

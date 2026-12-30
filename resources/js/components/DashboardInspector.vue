@@ -10,6 +10,7 @@ const props = defineProps<{
     measures: (GridData['dashboard'][number] & { hidden: boolean })[];
     dashboard: GridData['dashboard'];
     capacity: number;
+    editing: boolean;
     selectedLabel?: string;
 }>();
 const emit = defineEmits<{ close: [] }>();
@@ -196,7 +197,7 @@ defineExpose({ canClose, close });
                         }}
                     </div>
                 </div>
-                <div>
+                <div v-if="!editing">
                     <label for="receipt" class="font-semibold"
                         >Additional receipt (USD)</label
                     >
@@ -231,6 +232,7 @@ defineExpose({ canClose, close });
                     <span class="font-semibold"
                         >Metrics {{ visible }}/{{ capacity }}</span
                     ><button
+                        v-if="editing"
                         type="button"
                         class="font-semibold text-teal-800 disabled:text-slate-400"
                         :disabled="
@@ -318,10 +320,17 @@ defineExpose({ canClose, close });
                                     :min="field === 'current' ? 0 : 1"
                                     max="999999999"
                                     step="1"
+                                    :disabled="
+                                        editing
+                                            ? field === 'current' &&
+                                              !added.includes(i)
+                                            : field === 'target'
+                                    "
+                                    class="disabled:bg-slate-100 disabled:text-slate-500"
                                     v-model.number="row[field]"
                             /></label>
                         </div>
-                        <div class="mt-2 text-xs">
+                        <div v-if="editing" class="mt-2 text-xs">
                             <div
                                 v-if="removing === i"
                                 class="space-y-2 rounded-md bg-red-50 p-2"

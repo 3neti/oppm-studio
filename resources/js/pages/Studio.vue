@@ -2,6 +2,9 @@
 import { Head, router } from '@inertiajs/vue3';
 import {
     GripVertical,
+    Eye,
+    PencilRuler,
+    ListChecks,
     FileText,
     Focus,
     Maximize,
@@ -77,6 +80,33 @@ const props = defineProps<
     }
 >();
 
+const workModes = [
+    { name: 'Update Progress', icon: ListChecks },
+    { name: 'Edit Plan', icon: PencilRuler },
+    { name: 'Preview', icon: Eye },
+] as const;
+type WorkMode = (typeof workModes)[number]['name'];
+const workMode = ref<WorkMode>('Update Progress');
+const editing = computed(() => workMode.value === 'Edit Plan');
+const preview = computed(() => workMode.value === 'Preview');
+const updating = computed(() => workMode.value === 'Update Progress');
+function switchMode(mode: WorkMode) {
+    if (
+        mode === workMode.value ||
+        saving.value ||
+        moving.value ||
+        (inspector.value && !inspector.value.canClose())
+    ) {
+        return;
+    }
+
+    clear();
+    movedRow.value = undefined;
+    movedColumn.value = undefined;
+    pointer = undefined;
+    message.value = '';
+    workMode.value = mode;
+}
 const saving = ref(false);
 const message = ref('');
 function visitDraft(
@@ -93,6 +123,8 @@ function visitDraft(
     const history = operation === 'undo' || operation === 'redo';
 
     if (
+        preview.value ||
+        (!resetDraft && !history && !updating.value) ||
         inspecting.value ||
         moving.value ||
         saving.value ||
@@ -167,6 +199,10 @@ function visitDraft(
 }
 
 function historyShortcut(event: KeyboardEvent) {
+    if (preview.value) {
+        return;
+    }
+
     if (event.key === 'Escape' && moving.value) {
         moving.value = undefined;
 
@@ -232,7 +268,7 @@ const {
     pitch,
     top,
     height,
-} = useGridInspection(props, sheet, viewport);
+} = useGridInspection(props, sheet, viewport, editing);
 const inspector =
     ref<
         InstanceType<
@@ -249,7 +285,8 @@ const inspector =
 const inspecting = computed(
     () =>
         (selected.value?.row ?? 0) < 0 ||
-        selected.value?.col === props.groups.length,
+        (selected.value?.col === props.groups.length &&
+            (editing.value || selected.value.row >= props.tasks)),
 );
 watch(
     [
@@ -666,8 +703,10 @@ function pan(event: PointerEvent) {
     const start = drag.value;
 
     if (!start) {
-        pointer = event;
-        inspect(event);
+        if (!preview.value) {
+            pointer = event;
+            inspect(event);
+        }
 
         return;
     }
@@ -706,7 +745,7 @@ function endPan(event: PointerEvent) {
     }
 
     if (event.isPrimary && drag.value && !drag.value.moved) {
-        if (!saving.value) {
+        if (!saving.value && !preview.value) {
             select(event, () => inspector.value?.canClose() ?? true);
         }
     }
@@ -728,7 +767,7 @@ function onScroll() {
     >
         <Head :title="project" />
         <header
-            class="flex min-h-15 items-center gap-4 border-b border-slate-200 px-4 sm:px-6"
+            class="flex min-h-15 flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2 sm:gap-4 sm:px-6"
         >
             <div
                 class="flex items-center gap-2.5 text-base font-semibold tracking-tight"
@@ -751,6 +790,7 @@ function onScroll() {
             </div>
             <button
                 type="button"
+                v-if="editing"
                 aria-label="Edit project header"
                 :disabled="saving"
                 class="hidden truncate border-l border-slate-200 pl-4 font-medium text-slate-600 hover:text-teal-800 md:block"
@@ -761,11 +801,35 @@ function onScroll() {
             >
                 {{ project }}
             </button>
+            <span
+                v-else
+                class="hidden min-w-0 truncate border-l border-slate-200 pl-4 font-medium text-slate-600 lg:block"
+                >{{ project }}</span
+            >
+            <div
+                role="group"
+                aria-label="Working mode"
+                class="order-last mx-auto flex shrink-0 rounded-lg bg-slate-100 p-1 text-xs sm:order-none sm:mr-0"
+            >
+                <button
+                    v-for="mode in workModes"
+                    :key="mode.name"
+                    :aria-pressed="workMode === mode.name"
+                    :disabled="saving || !!moving"
+                    @click="switchMode(mode.name)"
+                >
+                    <component
+                        :is="mode.icon"
+                        :size="15"
+                        class="hidden sm:block"
+                    />{{ mode.name }}
+                </button>
+            </div>
             <a
                 :href="pdf.url()"
                 target="_blank"
                 rel="noopener"
-                class="ml-auto flex items-center gap-2 rounded-lg bg-[#096758] px-3.5 py-2 font-semibold text-white hover:bg-teal-900"
+                class="ml-auto flex shrink-0 items-center gap-2 rounded-lg bg-[#096758] px-3.5 py-2 font-semibold text-white hover:bg-teal-900 sm:ml-0"
                 >View PDF <ArrowUpRight :size="15"
             /></a>
         </header>
@@ -783,79 +847,81 @@ function onScroll() {
                     <component :is="mode.icon" :size="15" />{{ mode.name }}
                 </button>
             </div>
-            <div class="flex items-center gap-1">
-                <button
-                    aria-label="Add task"
-                    :disabled="inspecting || saving || tasks >= capacity"
-                    @click="selected = { row: -5, col: groups.length }"
-                >
-                    <Plus :size="15" />Add task
-                </button>
-                <span
-                    class="text-xs text-slate-500"
-                    :title="
-                        tasks >= capacity
-                            ? 'Open a task and remove it to free a row.'
-                            : 'Tasks on this page'
-                    "
-                    >{{ tasks }}/{{ capacity }}
-                    {{ tasks >= capacity ? '· Full' : '' }}</span
-                >
-            </div>
-            <div class="flex items-center gap-1">
-                <button
-                    aria-label="Add risk"
-                    :disabled="inspecting || saving || !availableRisk"
-                    @click="selected = { row: -6, col: groups.length }"
-                >
-                    <Plus :size="15" />Add risk
-                </button>
-                <span
-                    class="text-xs text-slate-500"
-                    :title="
-                        availableRisk
-                            ? 'Available risk row'
-                            : 'Open a risk to remove it and free a row.'
-                    "
-                    >{{ risks.length }}/{{ riskCapacity }}
-                    {{ availableRisk ? '' : '· Full' }}</span
-                >
-            </div>
-            <div class="flex items-center gap-1">
-                <button
-                    aria-label="Add objective"
-                    :disabled="inspecting || saving || !availableObjective"
-                    @click="selected = { row: -7, col: groups.length }"
-                >
-                    <Plus :size="15" />Add objective
-                </button>
-                <span
-                    class="text-xs text-slate-500"
-                    :title="
-                        availableObjective
-                            ? 'Available objective column'
-                            : 'Open an objective to remove it and free a column.'
-                    "
-                    >{{ groups.length }}/{{ objectiveCapacity }}
-                    {{ availableObjective ? '' : '· Full' }}</span
-                >
-            </div>
-            <div class="flex items-center gap-1">
-                <button
-                    aria-label="Add role"
-                    :disabled="
-                        inspecting || saving || roles.length >= roleCapacity
-                    "
-                    @click="selected = { row: -8, col: groups.length }"
-                >
-                    <Plus :size="15" />Add role
-                </button>
-                <span class="text-xs text-slate-500"
-                    >{{ roles.length }}/{{ roleCapacity }}
-                    {{ roles.length >= roleCapacity ? '· Full' : '' }}</span
-                >
-            </div>
-            <div class="flex items-center gap-0.5">
+            <template v-if="editing">
+                <div class="flex items-center gap-1">
+                    <button
+                        aria-label="Add task"
+                        :disabled="inspecting || saving || tasks >= capacity"
+                        @click="selected = { row: -5, col: groups.length }"
+                    >
+                        <Plus :size="15" />Add task
+                    </button>
+                    <span
+                        class="text-xs text-slate-500"
+                        :title="
+                            tasks >= capacity
+                                ? 'Open a task and remove it to free a row.'
+                                : 'Tasks on this page'
+                        "
+                        >{{ tasks }}/{{ capacity }}
+                        {{ tasks >= capacity ? '· Full' : '' }}</span
+                    >
+                </div>
+                <div class="flex items-center gap-1">
+                    <button
+                        aria-label="Add risk"
+                        :disabled="inspecting || saving || !availableRisk"
+                        @click="selected = { row: -6, col: groups.length }"
+                    >
+                        <Plus :size="15" />Add risk
+                    </button>
+                    <span
+                        class="text-xs text-slate-500"
+                        :title="
+                            availableRisk
+                                ? 'Available risk row'
+                                : 'Open a risk to remove it and free a row.'
+                        "
+                        >{{ risks.length }}/{{ riskCapacity }}
+                        {{ availableRisk ? '' : '· Full' }}</span
+                    >
+                </div>
+                <div class="flex items-center gap-1">
+                    <button
+                        aria-label="Add objective"
+                        :disabled="inspecting || saving || !availableObjective"
+                        @click="selected = { row: -7, col: groups.length }"
+                    >
+                        <Plus :size="15" />Add objective
+                    </button>
+                    <span
+                        class="text-xs text-slate-500"
+                        :title="
+                            availableObjective
+                                ? 'Available objective column'
+                                : 'Open an objective to remove it and free a column.'
+                        "
+                        >{{ groups.length }}/{{ objectiveCapacity }}
+                        {{ availableObjective ? '' : '· Full' }}</span
+                    >
+                </div>
+                <div class="flex items-center gap-1">
+                    <button
+                        aria-label="Add role"
+                        :disabled="
+                            inspecting || saving || roles.length >= roleCapacity
+                        "
+                        @click="selected = { row: -8, col: groups.length }"
+                    >
+                        <Plus :size="15" />Add role
+                    </button>
+                    <span class="text-xs text-slate-500"
+                        >{{ roles.length }}/{{ roleCapacity }}
+                        {{ roles.length >= roleCapacity ? '· Full' : '' }}</span
+                    >
+                </div>
+            </template>
+            <div v-if="!preview" class="flex items-center gap-0.5">
                 <button
                     aria-label="Undo"
                     aria-keyshortcuts="Meta+Z Control+Z"
@@ -919,7 +985,13 @@ function onScroll() {
             <section
                 ref="viewport"
                 tabindex="0"
-                aria-label="Work plan. Enter to select, arrow keys to inspect, Escape to clear. Drag task numbers, risk letters or objective labels to reorder. Drag elsewhere to pan."
+                :aria-label="
+                    preview
+                        ? 'Work plan preview. Drag to pan.'
+                        : editing
+                          ? 'Edit plan. Drag labels to reorder or click to edit.'
+                          : 'Update progress. Select a timeline square to record work.'
+                "
                 class="workspace flex min-h-0 flex-1 touch-auto overflow-auto select-none focus-visible:outline-teal-700"
                 :class="
                     moving || drag?.moved
@@ -945,7 +1017,7 @@ function onScroll() {
                 @pointerleave="hover = undefined"
                 @scroll="onScroll"
                 scroll-region
-                @keydown="!inspecting && navigate($event)"
+                @keydown="!preview && !inspecting && navigate($event)"
                 @keydown.+.prevent="scale(0.25)"
                 @keydown.-.prevent="scale(-0.25)"
                 @keydown.0="fit()"
@@ -1110,7 +1182,7 @@ function onScroll() {
                             rx="1"
                         />
                     </g>
-                    <g class="print:hidden" v-if="!inspecting">
+                    <g class="print:hidden" v-if="editing && !inspecting">
                         <rect
                             v-if="
                                 !moving?.column &&
@@ -1442,7 +1514,7 @@ function onScroll() {
                         }}
                     </p>
                     <button
-                        v-if="selected && detail.action"
+                        v-if="updating && selected && detail.action"
                         type="button"
                         class="action mt-3 w-full"
                         :disabled="saving"
@@ -1461,7 +1533,7 @@ function onScroll() {
                         }}
                     </button>
                     <div
-                        v-if="selected && detail.action"
+                        v-if="updating && selected && detail.action"
                         class="mt-1 grid gap-1"
                     >
                         <button
@@ -1495,40 +1567,42 @@ function onScroll() {
                             >
                         </button>
                     </div>
-                    <button
-                        v-if="selected"
-                        class="mt-1 w-full text-teal-800"
-                        :disabled="saving"
-                        @click="openInspector"
-                    >
-                        Inspect task
-                    </button>
-                    <button
-                        v-if="selected && selected.col < groups.length"
-                        class="mt-1 w-full text-teal-800"
-                        @click="selected = { row: -1, col: selected.col }"
-                    >
-                        Inspect objective
-                    </button>
-                    <button
-                        v-if="selected && selected.col >= roleStart"
-                        class="mt-1 w-full text-teal-800"
-                        @click="selected = { row: -2, col: selected.col }"
-                    >
-                        Inspect role
-                    </button>
-                    <button
-                        v-if="
-                            selected &&
-                            selected.col >= dayStart &&
-                            selected.col < roleStart
-                        "
-                        class="mt-1 w-full text-teal-800"
-                        :disabled="saving"
-                        @click="selected = { row: -4, col: selected.col }"
-                    >
-                        Inspect timeline
-                    </button>
+                    <template v-if="editing">
+                        <button
+                            v-if="selected"
+                            class="mt-1 w-full text-teal-800"
+                            :disabled="saving"
+                            @click="openInspector"
+                        >
+                            Inspect task
+                        </button>
+                        <button
+                            v-if="selected && selected.col < groups.length"
+                            class="mt-1 w-full text-teal-800"
+                            @click="selected = { row: -1, col: selected.col }"
+                        >
+                            Inspect objective
+                        </button>
+                        <button
+                            v-if="selected && selected.col >= roleStart"
+                            class="mt-1 w-full text-teal-800"
+                            @click="selected = { row: -2, col: selected.col }"
+                        >
+                            Inspect role
+                        </button>
+                        <button
+                            v-if="
+                                selected &&
+                                selected.col >= dayStart &&
+                                selected.col < roleStart
+                            "
+                            class="mt-1 w-full text-teal-800"
+                            :disabled="saving"
+                            @click="selected = { row: -4, col: selected.col }"
+                        >
+                            Inspect timeline
+                        </button>
+                    </template>
                 </aside>
             </section>
             <TimelineInspector
@@ -1588,6 +1662,7 @@ function onScroll() {
                 :key="summaryIndex"
                 ref="inspector"
                 :summary="summary"
+                :editing="editing"
                 :index="summaryIndex"
                 :risks="risks"
                 :capacity="forecastCapacity"
@@ -1598,6 +1673,7 @@ function onScroll() {
             <DashboardInspector
                 v-else-if="inspecting && dashboardIndex >= 0"
                 ref="inspector"
+                :editing="editing"
                 :measures="measures"
                 :dashboard="dashboard"
                 :capacity="metricCapacity"
@@ -1626,6 +1702,7 @@ function onScroll() {
                 v-else-if="inspecting && riskIndex >= 0"
                 :key="riskIndex"
                 ref="inspector"
+                :editing="editing"
                 :risk="risks[riskIndex]"
                 :index="riskIndex"
                 :roles="roles"
@@ -1650,6 +1727,7 @@ function onScroll() {
             />
         </div>
         <footer
+            v-if="!preview"
             class="flex items-center gap-3 border-t border-slate-200 px-4 py-2 text-xs text-slate-600 sm:px-6"
         >
             <span class="flex items-center gap-1.5 font-medium text-teal-800"
@@ -1694,9 +1772,11 @@ function onScroll() {
                                           : 'Editing task · Esc to close'
                     : selected
                       ? 'Click again or press Esc to clear'
-                      : tasks >= capacity
-                        ? 'Drag task numbers, risk letters or objective labels to reorder · Open an item to remove it.'
-                        : 'Drag task numbers, risk letters or objective labels to reorder · Click a label to edit'
+                      : updating
+                        ? 'Select a square to record work · Open a risk, metric or forecast to update it'
+                        : tasks >= capacity
+                          ? 'Drag task numbers, risk letters or objective labels to reorder · Open an item to remove it.'
+                          : 'Drag task numbers, risk letters or objective labels to reorder · Click a label to edit'
             }}</span>
         </footer>
     </main>

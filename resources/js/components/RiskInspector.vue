@@ -11,6 +11,7 @@ const props = defineProps<
         risk: GridData['risks'][number];
         index: number;
         creating?: boolean;
+        editing?: boolean;
     }
 >();
 const emit = defineEmits<{ close: [] }>();
@@ -125,9 +126,10 @@ defineExpose({ canClose, close });
                         class="field mt-1"
                         required
                         maxlength="65"
+                        :disabled="!editing && !creating"
                         v-model="form.title"
                 /></label>
-                <fieldset>
+                <fieldset :disabled="editing && !creating">
                     <legend>Status</legend>
                     <div class="mt-1 flex gap-1 text-xs">
                         <label
@@ -160,10 +162,11 @@ defineExpose({ canClose, close });
                         rows="2"
                         required
                         maxlength="110"
+                        :disabled="!editing && !creating"
                         v-model="form.target_or_threshold"
                     />
                 </label>
-                <fieldset>
+                <fieldset :disabled="!editing && !creating">
                     <legend>Objective impact</legend>
                     <div
                         class="mt-1 grid grid-cols-2 gap-1.5 min-[380px]:grid-cols-3"
@@ -201,7 +204,9 @@ defineExpose({ canClose, close });
                         v-model="form.summary"
                     />
                 </label>
-                <RoleAssignments v-model="form.raci" :roles="roles" />
+                <fieldset :disabled="!editing && !creating">
+                    <RoleAssignments v-model="form.raci" :roles="roles" />
+                </fieldset>
             </div>
             <div class="border-t border-slate-200 px-5 py-3">
                 <p
@@ -244,7 +249,7 @@ defineExpose({ canClose, close });
                 </div>
                 <div v-else class="flex items-center justify-between">
                     <button
-                        v-if="!creating"
+                        v-if="editing && !creating"
                         type="button"
                         class="text-red-700 disabled:opacity-40"
                         :disabled="form.processing || form.isDirty"

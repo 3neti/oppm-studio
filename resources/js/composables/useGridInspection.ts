@@ -66,6 +66,7 @@ export function useGridInspection(
     data: GridData,
     sheet: Ref<SVGSVGElement | undefined>,
     viewport: Ref<HTMLElement | undefined>,
+    editing: Ref<boolean>,
 ) {
     const taskCol = computed(() => data.groups.length);
     const dayStart = computed(() => taskCol.value + 1);
@@ -217,6 +218,15 @@ export function useGridInspection(
             event.clientX,
             event.clientY,
         ).matrixTransform(matrix.inverse());
+
+        if (
+            !editing.value &&
+            (y < top ||
+                (y >= 390.75 && y < 460.125) ||
+                (x < 93.375 && y >= 390.75))
+        ) {
+            return;
+        }
 
         if (x >= 93 && x < 715.5 && y >= 45.75 && y < 85.5) {
             return { row: -3, col: taskCol.value };

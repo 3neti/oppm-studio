@@ -10,6 +10,7 @@ const props = defineProps<
     Pick<GridData, 'summary' | 'risks'> & {
         index: number;
         capacity: number;
+        editing: boolean;
         hidden: string[];
     }
 >();
@@ -159,6 +160,7 @@ defineExpose({ canClose, close });
                             Page preview · {{ summary.length }}/{{ capacity }}
                         </h3>
                         <button
+                            v-if="editing"
                             type="button"
                             class="font-semibold text-teal-800 disabled:text-slate-400"
                             :disabled="
@@ -323,7 +325,7 @@ defineExpose({ canClose, close });
                         </p>
                     </template>
                     <button
-                        v-if="mode === 'edit'"
+                        v-if="editing && mode === 'edit'"
                         type="button"
                         class="font-semibold text-red-700 disabled:opacity-40"
                         :disabled="

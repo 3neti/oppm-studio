@@ -901,5 +901,25 @@ it('reorders custom entries using only visible forecast positions', function ():
     $this->patch(route('studio.reorderForecast'), ['from' => 4, 'to' => 1])->assertSessionHasErrors('to');
     $this->patch($change, ['action' => 'add', 'heading' => 'Pilot', 'note' => 'Test one kit.', 'status' => 'in_progress'])->assertSessionHasNoErrors();
     $this->patch(route('studio.reorderForecast'), ['from' => 4, 'to' => 1])->assertSessionHasNoErrors();
-    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.0.heading', 'Pilot')->where('summary.0.note','Test one kit.')->where('summary.1.heading','Progress')->where('hiddenForecasts.0','Startup'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.0.heading', 'Pilot')->where('summary.0.note', 'Test one kit.')->where('summary.1.heading', 'Progress')->where('hiddenForecasts.0', 'Startup'));
+});
+
+it('derives completion after shortening or extending a schedule without recording work', function (): void {
+    $this->withoutVite();
+    $task = $this->get(route('studio'))->inertiaProps('rows.2');
+    $fields = array_intersect_key($task, array_flip(['title', 'start_month', 'key_results', 'raci', 'tor_references'])) + ['task' => 3];
+    $check = function (int $end, array $circles): void {
+        $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('rows.2.end_month', $end)->where('rows.2.completed_months', [1, 2, 3])->where('rows.2.completed_key_results', $circles));
+    };
+    $this->patch(route('studio.updateTask'), $fields + ['end_month' => 3])->assertSessionHasNoErrors();
+    $check(3, ['G1', 'G6']);
+    $this->patch(route('studio.updateTask'), $fields + ['end_month' => 4])->assertSessionHasNoErrors();
+    $check(4, []);
+    $this->post(route('studio.undo'));
+    $check(3, ['G1', 'G6']);
+    $this->post(route('studio.undo'));
+    $this->patch(route('studio.changePeriod'), ['action' => 'remove', 'day' => 4, 'days' => 21])->assertSessionHasNoErrors();
+    $check(3, ['G1', 'G6']);
+    $this->patch(route('studio.changePeriod'), ['action' => 'before', 'day' => 2, 'days' => 20])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('rows.2.completed_months', [1, 3, 4])->where('rows.2.completed_key_results',[]));
 });

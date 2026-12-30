@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
 import { X, Check, SlidersHorizontal } from '@lucide/vue';
-import { onMounted, onUnmounted, ref, computed } from 'vue';
+import { watch, onMounted, onUnmounted, ref, computed } from 'vue';
 
+import { scheduleImpact } from '@/composables/scheduleImpact';
 import type { GridData } from '@/composables/useGridInspection';
 import { changePeriod, updateTimeline } from '@/routes/studio';
 
@@ -60,16 +61,38 @@ const removalBlock = computed(() => {
 
     return '';
 });
-const spanning = computed(
-    () =>
-        props.rows.filter(
-            (task) =>
-                task.start_month < position.value &&
-                task.end_month >= position.value,
-        ).length,
+const affected = computed(() =>
+    props.rows.flatMap((task, index) => {
+        const start = task.start_month,
+            end = task.end_month;
+
+        if (
+            position.value > end ||
+            (removing.value ? start > position.value : start >= position.value)
+        ) {
+            return [];
+        }
+
+        const impact = scheduleImpact(
+            task,
+            end - start + 1 + (removing.value ? -1 : 1),
+        );
+
+        return [{ ...impact, number: index + 1 }];
+    }),
+);
+const transitions = computed(() =>
+    affected.value.filter((item) => item.transition),
+);
+const acknowledged = ref(false);
+watch([action, position], () => {
+    acknowledged.value = false;
+});
+const needsReview = computed(
+    () => transitions.value.length > 0 && !acknowledged.value,
 );
 function applyPeriod() {
-    if (!action.value || form.processing || form.isDirty) {
+    if (!action.value || form.processing || form.isDirty || needsReview.value) {
         return;
     }
 
@@ -259,9 +282,45 @@ defineExpose({ canClose, close });
                         <p v-else>
                             Later work and milestones move one day forward.
                             Tasks spanning the new day gain an open square ({{
-                                spanning
+                                affected.length
                             }}).
                         </p>
+                        <div
+                            v-if="transitions.length"
+                            class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950"
+                        >
+                            <div role="status">
+                                <p class="font-semibold">
+                                    Tasks that will
+                                    {{
+                                        removing
+                                            ? 'be marked complete'
+                                            : 'reopen'
+                                    }}
+                                </p>
+                                <p
+                                    v-for="item in transitions"
+                                    :key="item.number"
+                                >
+                                    Task {{ item.number
+                                    }}<span v-if="item.fill.length">
+                                        · Fill {{ item.fill.join(', ') }}</span
+                                    ><span v-if="item.reopen.length">
+                                        · Reopen
+                                        {{ item.reopen.join(', ') }}</span
+                                    >
+                                </p>
+                                <p>Recorded work stays the same.</p>
+                            </div>
+                            <label
+                                class="mt-2 flex cursor-pointer items-center gap-2 border-t border-amber-200 pt-2 font-semibold"
+                                ><input
+                                    v-model="acknowledged"
+                                    type="checkbox"
+                                    class="accent-teal-700"
+                                />I understand these status changes</label
+                            >
+                        </div>
                         <p class="text-amber-800">
                             Review dates in notes and risk descriptions. They
                             stay as written.
@@ -275,8 +334,12 @@ defineExpose({ canClose, close });
                                 Back</button
                             ><button
                                 type="button"
-                                :disabled="form.processing || form.isDirty"
-                                class="rounded-md px-3 py-2 font-semibold text-white"
+                                :disabled="
+                                    form.processing ||
+                                    form.isDirty ||
+                                    needsReview
+                                "
+                                class="rounded-md px-3 py-2 font-semibold text-white disabled:opacity-40"
                                 :class="removing ? 'bg-red-700' : 'bg-teal-800'"
                                 @click="applyPeriod"
                             >
