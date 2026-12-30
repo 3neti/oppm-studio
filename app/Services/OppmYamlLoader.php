@@ -43,6 +43,13 @@ class OppmYamlLoader
         if (! isset($root['presentation']) && is_file($layout)) {
             $root['presentation'] = Yaml::parseFile($layout);
         }
+
+        return $this->fromArray($root);
+    }
+
+    /** @param array<string,mixed> $root */
+    public function fromArray(array $root): OppmData
+    {
         $root['header']['subtitle'] ??= '';
         $root['timeline']['stage_bands'] ??= [];
         $root['risks'] ??= [];

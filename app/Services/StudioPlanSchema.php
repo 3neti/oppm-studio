@@ -1,0 +1,182 @@
+<?php
+
+namespace App\Services;
+
+use App\Data\OppmData;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+
+class StudioPlanSchema
+{
+    public function __construct(private OppmYamlLoader $loader) {}
+
+    /**
+     * @param  array<string,mixed>  $document
+     * @return array<string,mixed>
+     */
+    public function draft(array $document): array
+    {
+        if (count($document, COUNT_RECURSIVE) > 4096) {
+            $this->invalid('This plan contains too many fields for one page. Use the limits in the starter.');
+        }
+        $validator = Validator::make($document, [
+            'oppm' => 'required|array:header,timeline,key_results,stakeholders,initiatives,risks,dashboard,summary',
+        ]);
+        if ($validator->fails() || array_keys($document) !== ['oppm']) {
+            $this->invalid('Use one oppm root with the fields in the starter. Do not include Studio metadata.');
+        }
+        $root = $document['oppm'];
+        $integer = 'integer:strict';
+        $assignment = 'string|in:R,A,A/R,C,I';
+        $validator = Validator::make($root, [
+            'header' => 'required|array:project,project_leader,date,wig',
+            'header.project' => 'required|string|max:64',
+            'header.project_leader' => 'required|string|max:36',
+            'header.date' => 'required|string|regex:/^Day [1-9][0-9]? of [1-9][0-9]?$/D',
+            'header.wig' => 'required|array:text',
+            'header.wig.text' => 'required|string|max:180',
+            'timeline' => 'required|array:unit,relative,periods,stage_bands',
+            'timeline.unit' => 'required|in:day',
+            'timeline.relative' => 'required|boolean:strict|accepted',
+            'timeline.periods' => "required|$integer|between:1,".OppmYamlLoader::MAX_PERIODS,
+            'timeline.stage_bands' => 'list|max:36',
+            'timeline.stage_bands.*' => 'array:label,start,end',
+            'timeline.stage_bands.*.label' => 'required|string|max:10',
+            'timeline.stage_bands.*.start' => "required|$integer|min:1|distinct|lte:timeline.periods",
+            'timeline.stage_bands.*.end' => "required|$integer|same:timeline.stage_bands.*.start",
+            'key_results' => 'required|list|max:'.OppmYamlLoader::MAX_OBJECTIVES,
+            'key_results.*' => 'array:id,short_label,target',
+            'key_results.*.id' => 'required|string|distinct|regex:/^[A-Z][A-Z0-9]{0,5}$/D',
+            'key_results.*.short_label' => 'required|string|max:24',
+            'key_results.*.target' => 'required|string|max:48',
+            'stakeholders' => 'required|list|max:'.OppmYamlLoader::MAX_ROLES,
+            'stakeholders.*' => 'array:code,name',
+            'stakeholders.*.code' => 'required|string|distinct|regex:/^[A-Z][A-Z0-9]{0,2}$/D',
+            'stakeholders.*.name' => 'required|string|max:24',
+            'initiatives' => 'required|list|max:'.OppmYamlLoader::MAX_TASKS,
+            'initiatives.*' => 'array:title,start,end,completed_periods,key_results,raci,tor_references,on_hold',
+            'initiatives.*.title' => 'required|string|max:100',
+            'initiatives.*.start' => "required|$integer|min:1",
+            'initiatives.*.end' => "required|$integer|gte:initiatives.*.start|lte:timeline.periods",
+            'initiatives.*.completed_periods' => 'list|max:36',
+            'initiatives.*.completed_periods.*' => $integer,
+            'initiatives.*.key_results' => 'required|list|max:6',
+            'initiatives.*.key_results.*' => 'string',
+            'initiatives.*.raci' => 'required|array|max:8',
+            'initiatives.*.raci.*' => $assignment,
+            'initiatives.*.tor_references' => 'list|max:2',
+            'initiatives.*.tor_references.*' => 'required|string|max:80',
+            'initiatives.*.on_hold' => 'boolean:strict',
+            'risks' => 'list|max:'.OppmYamlLoader::MAX_RISKS,
+            'risks.*' => 'array:id,title,status,target_or_threshold,review_day,objective_impact,raci',
+            'risks.*.id' => 'required|string|distinct|regex:/^[A-Z]$/D',
+            'risks.*.title' => 'required|string|max:65',
+            'risks.*.status' => 'required|string|in:resolved,pending,immediate',
+            'risks.*.target_or_threshold' => 'required|string|max:110',
+            'risks.*.review_day' => "$integer|min:1|lte:timeline.periods",
+            'risks.*.objective_impact' => 'array|max:6',
+            'risks.*.objective_impact.*' => 'string|in:direct,indirect',
+            'risks.*.raci' => 'required|array|max:8',
+            'risks.*.raci.*' => $assignment,
+            'dashboard' => 'required|list|max:'.OppmYamlLoader::MAX_METRICS,
+            'dashboard.*' => 'array:label,current,target,currency',
+            'dashboard.*.label' => 'required|string|max:18|distinct:ignore_case',
+            'dashboard.*.current' => "required|$integer|between:0,999999999",
+            'dashboard.*.target' => "required|$integer|between:1,999999999",
+            'dashboard.*.currency' => 'boolean:strict',
+            'summary' => 'array|max:'.OppmYamlLoader::MAX_FORECASTS,
+            'summary.*' => 'required|string|max:160|not_regex:/[{}\r\n]/',
+        ]);
+        if ($validator->fails()) {
+            $this->invalid($validator->errors()->keys()[0].' — '.$validator->errors()->first());
+        }
+        $periods = $root['timeline']['periods'];
+        [$day,$total] = sscanf($root['header']['date'], 'Day %d of %d');
+        if ($day > $periods || $total !== $periods) {
+            $this->invalid("header.date must be Day 1 through Day $periods of $periods.");
+        }
+        $ids = array_column($root['key_results'], 'id');
+        $codes = array_column($root['stakeholders'], 'code');
+        $root['risks'] ??= [];
+        foreach (['initiatives', 'risks'] as $section) {
+            foreach ($root[$section] as $i => $row) {
+                $name = ($section === 'risks' ? 'Risk ' : 'Task ').($i + 1);
+                $links = $row['key_results'] ?? array_keys($row['objective_impact'] ?? []);
+                if (array_diff($links, $ids) || count(array_unique($links)) !== count($links)) {
+                    $this->invalid("$name must use unique objectives from ".implode(', ', $ids).'.');
+                }
+                $unknown = array_diff(array_keys($row['raci']), $codes);
+                if ($unknown) {
+                    $code = mb_substr((string) reset($unknown), 0, 24);
+                    $this->invalid("$name has an unknown role “{$code}” in RACI. Choose ".implode(', ', $codes).'.');
+                }
+            }
+        }
+        foreach ($root['initiatives'] as $i => $task) {
+            $days = $task['completed_periods'] ?? [];
+            if (array_diff($days, range($task['start'], $task['end'])) || count(array_unique($days)) !== count($days)) {
+                $this->invalid('Task '.($i + 1).' needs unique completed days between '.$task['start'].' and '.$task['end'].'.');
+            }
+        }
+        $headings = array_map('strtolower', array_keys($root['summary'] ?? []));
+        if (count($headings) !== count(array_unique($headings)) || (in_array('progress', $headings, true) && ! isset($root['summary']['Progress']))) {
+            $this->invalid('Use distinct summary headings and spell Progress with a capital P.');
+        }
+        $draft = [];
+        foreach ($root['summary'] ?? [] as $heading => $note) {
+            if (! is_string($heading) || ! preg_match('/^[A-Za-z][A-Za-z0-9 &-]{0,11}$/D', $heading) || preg_match('/^(startup$|risk )/i', $heading)) {
+                $this->invalid('Use summary headings up to 12 characters. Startup and Risk headings are reserved.');
+            }
+            if ($heading === 'Progress') {
+                if (mb_strlen($note) > 100) {
+                    $this->invalid('summary.Progress must fit 100 characters.');
+                }
+                $draft['notes']['Progress'] = $note;
+            } else {
+                $draft['customForecasts'][$heading] = ['note' => $note, 'status' => 'in_progress'];
+            }
+        }
+        if (count($draft['customForecasts'] ?? []) >= OppmYamlLoader::MAX_FORECASTS) {
+            $this->invalid('Leave a row for the automatic Progress summary.');
+        }
+        foreach (['key_results' => ['objectives', 'G', OppmYamlLoader::MAX_OBJECTIVES], 'risks' => ['risks', '', OppmYamlLoader::MAX_RISKS]] as $section => [$key,$prefix,$limit]) {
+            $used = array_column($root[$section], 'id');
+            for ($slot = count($used),$candidate = 1; $slot < $limit; $slot++) {
+                do {
+                    $id = $prefix === '' ? chr(64 + $candidate) : $prefix.$candidate;
+                    $candidate++;
+                } while (in_array($id, $used, true));
+                $draft[$section === 'risks' ? 'riskIds' : 'objectiveIds'][$slot] = $id;
+                $draft[$key][$slot] = ['removed' => $id, 'forecast' => false];
+            }
+        }
+        $draft['source'] = $root;
+        try {
+            $this->baseline($root);
+        } catch (\InvalidArgumentException $exception) {
+            $this->invalid($exception->getMessage());
+        }
+
+        return $draft;
+    }
+
+    /** @param array<string,mixed> $root */
+    public function baseline(array $root): OppmData
+    {
+        foreach ($root['dashboard'] as $i => $row) {
+            foreach (['current', 'target'] as $field) {
+                $root['dashboard'][$i][$field] = (! empty($row['currency']) ? '$' : '').number_format($row[$field]);
+            }
+            unset($root['dashboard'][$i]['currency']);
+        }
+        $root['summary'] = ['Progress' => '{complete} of {total} tasks complete, {in_progress} in progress, {not_started} pending.'];
+        $root['presentation'] = ['color_tasks' => true, 'summary_status' => ['Progress' => 'in_progress']];
+
+        return $this->loader->fromArray($root);
+    }
+
+    private function invalid(string $message): never
+    {
+        throw ValidationException::withMessages(['yaml' => $message]);
+    }
+}

@@ -17,24 +17,26 @@ class ProjectNoteReview
     {
         $warnings = [];
         $suggestion = $note;
-        $received = $measures[1]['current'];
-        $budget = $measures[1]['target'];
+        $received = $measures[1]['current'] ?? 0;
+        $budget = $measures[1]['target'] ?? 1;
         $counts = array_count_values(array_map(fn (InitiativeData $task): string => $task->status(), $plan->initiatives->all()));
         $total = $plan->initiatives->count();
         $complete = $counts['complete'] ?? 0;
         $money = '\$(?:\d{1,3}(?:,\d{3})+|\d+)(?![\w]|[.,]\d)';
         $claim = '(?:^|[.;]\s+|,\s+)(?:currently\s+)?\K';
         $rules = [];
-        foreach ([
-            ['Startup cash', 'startup cash|initial funding', $measures[0]['current']],
-            ['Total received', 'total received|received|funds received', $received],
-            ['Budget', 'budget|funding target', $budget],
-            ['Remaining funds', 'remaining|remaining funds|funding gap|still needed', max(0, $budget - $received)],
-        ] as [$label, $keywords, $amount]) {
-            $rules[] = ["/{$claim}(?:{$keywords})(?: is| of)?[: ]+\\K{$money}/i", $label, '$'.number_format($amount)];
-            $rules[] = ["/{$claim}{$money}(?=\\s+(?:{$keywords})\\b)/i", $label, '$'.number_format($amount)];
+        if ($measures) {
+            foreach ([
+                ['Startup cash', 'startup cash|initial funding', $measures[0]['current']],
+                ['Total received', 'total received|received|funds received', $received],
+                ['Budget', 'budget|funding target', $budget],
+                ['Remaining funds', 'remaining|remaining funds|funding gap|still needed', max(0, $budget - $received)],
+            ] as [$label, $keywords, $amount]) {
+                $rules[] = ["/{$claim}(?:{$keywords})(?: is| of)?[: ]+\\K{$money}/i", $label, '$'.number_format($amount)];
+                $rules[] = ["/{$claim}{$money}(?=\\s+(?:{$keywords})\\b)/i", $label, '$'.number_format($amount)];
+            }
+            $rules[] = ['/'.$claim.'\d+(?:\.\d+)?%(?=\s+funded\b)/i', 'Budget funded', round(100 * $received / $budget, 1).'%'];
         }
-        $rules[] = ['/'.$claim.'\d+(?:\.\d+)?%(?=\s+funded\b)/i', 'Budget funded', round(100 * $received / $budget, 1).'%'];
         $rules[] = ['/'.$claim.'\d+ of \d+(?= tasks? (?:complete|completed|done)\b)/i', 'Tasks complete', "{$complete} of {$total}"];
         foreach (['complete' => 'complete|completed|done', 'in_progress' => 'in progress', 'not_started' => 'pending|not started', 'on_hold' => 'on hold'] as $key => $words) {
             $rules[] = ["/{$claim}\\d+(?= tasks? (?:{$words})\\b)/i", ucfirst(str_replace('_', ' ', $key)).' tasks', (string) ($counts[$key] ?? 0)];

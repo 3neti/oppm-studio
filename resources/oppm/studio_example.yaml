@@ -1,0 +1,88 @@
+# Studio starter. Replace the values and keep the field names.
+# Use relative days (1–36), 1–6 objectives, 1–8 roles, 1–22 tasks,
+# up to 6 risks and 1–4 metrics. Use R, A, A/R, C or I for assignments.
+oppm:
+  header:
+    project: Community Library Launch
+    project_leader: Ana Reyes
+    date: Day 4 of 12
+    wig:
+      text: Open the reading room with 400 catalogued books and 12 trained volunteers.
+  timeline:
+    unit: day
+    relative: true
+    periods: 12
+    stage_bands:
+      - {label: SETUP, start: 3, end: 3}
+      - {label: REVIEW, start: 8, end: 8}
+      - {label: OPEN, start: 12, end: 12}
+  key_results:
+    - {id: G1, short_label: Collection, target: 400 books ready}
+    - {id: G2, short_label: People, target: 12 trained volunteers}
+    - {id: G3, short_label: Opening, target: Welcome 50 readers}
+  stakeholders:
+    - {code: PL, name: Project lead}
+    - {code: LIB, name: Librarian}
+    - {code: VC, name: Volunteer lead}
+  initiatives:
+    - title: Confirm room access and opening hours
+      start: 1
+      end: 2
+      completed_periods: [1, 2]
+      key_results: [G3]
+      raci: {PL: A/R, LIB: C, VC: I}
+    - title: Inventory donated books
+      start: 1
+      end: 3
+      completed_periods: [1, 2, 3]
+      key_results: [G1]
+      raci: {PL: A, LIB: R}
+    - title: Catalogue and shelve the collection
+      start: 3
+      end: 8
+      completed_periods: [3, 4]
+      key_results: [G1]
+      raci: {PL: A, LIB: R, VC: C}
+    - title: Recruit and schedule volunteers
+      start: 2
+      end: 6
+      completed_periods: [2, 3, 4]
+      key_results: [G2]
+      raci: {PL: A, VC: R}
+    - title: Train volunteers on the lending desk
+      start: 7
+      end: 9
+      key_results: [G1, G2]
+      raci: {LIB: A, VC: R}
+    - title: Run a practice checkout
+      start: 10
+      end: 11
+      key_results: [G2, G3]
+      raci: {PL: A, LIB: R, VC: C}
+    - title: Host opening day
+      start: 12
+      end: 12
+      key_results: [G3]
+      raci: {PL: A, LIB: R, VC: R}
+  risks:
+    - id: A
+      title: Two weekend shifts are still unfilled
+      status: immediate
+      target_or_threshold: Call reserve volunteers and confirm coverage.
+      review_day: 5
+      objective_impact: {G2: direct, G3: indirect}
+      raci: {PL: A, VC: R}
+    - id: B
+      title: Shelf labels may arrive late
+      status: pending
+      target_or_threshold: Prepare printable labels as a backup.
+      review_day: 6
+      objective_impact: {G1: direct}
+      raci: {PL: A, LIB: R}
+  dashboard:
+    - {label: Books catalogued, current: 156, target: 400}
+    - {label: Volunteers, current: 8, target: 12}
+    - {label: Readers signed up, current: 21, target: 50}
+  summary:
+    Progress: Finish cataloguing before the Day 8 review.
+    Outlook: Opening depends on weekend staffing and the checkout rehearsal.

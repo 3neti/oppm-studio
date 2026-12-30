@@ -9,15 +9,17 @@ class StudioDashboardRequest extends FormRequest
     /** @return array<string,string> */
     public function rules(): array
     {
+        $independent = session()->has('studio.task7.day3.source');
+
         return [
-            'measures' => 'required|list|min:2|max:6',
+            'measures' => $independent ? 'required|list|min:1|max:4' : 'required|list|min:2|max:6',
             'measures.*' => 'array:current,target,label,currency,hidden',
             'measures.*.label' => 'sometimes|required|string|max:18|distinct:ignore_case|not_regex:/[\r\n]/',
             'measures.*.currency' => 'sometimes|boolean',
             'measures.*.hidden' => 'sometimes|boolean',
             'measures.*.current' => 'required|integer|min:0|max:999999999',
             'measures.*.target' => 'required|integer|min:1|max:999999999',
-            'measures.1.current' => 'required|integer|gte:measures.0.current|max:999999999',
+            'measures.1.current' => $independent ? 'sometimes|integer|min:0|max:999999999' : 'required|integer|gte:measures.0.current|max:999999999',
         ];
     }
 }

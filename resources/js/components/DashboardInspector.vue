@@ -10,6 +10,7 @@ const props = defineProps<{
     measures: (GridData['dashboard'][number] & { hidden: boolean })[];
     dashboard: GridData['dashboard'];
     capacity: number;
+    linkedFunding: boolean;
     editing: boolean;
     selectedLabel?: string;
 }>();
@@ -62,7 +63,7 @@ function removeMetric(index: number) {
         return;
     }
 
-    if (index < 2) {
+    if (props.linkedFunding && index < 2) {
         form.measures[index].hidden = true;
     } else {
         form.measures.splice(index, 1);
@@ -86,11 +87,16 @@ const remaining = computed(() =>
     Math.max(0, funding.value.target - funding.value.current),
 );
 const invalid = computed(
-    () => funding.value.current < form.measures[0].current,
+    () =>
+        props.linkedFunding && funding.value.current < form.measures[0].current,
 );
 watch(
     () => form.measures[0].current,
     (value, old) => {
+        if (!props.linkedFunding) {
+            return;
+        }
+
         funding.value.current =
             Number(funding.value.current) + Number(value) - Number(old);
     },
@@ -157,10 +163,6 @@ defineExpose({ canClose, close });
             >
                 Dashboard inspector
             </h2>
-            <span
-                class="rounded-md bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-800"
-                >Task 7</span
-            >
             <button
                 aria-label="Close dashboard inspector"
                 class="ml-auto rounded-md p-1.5 hover:bg-slate-100"
@@ -172,6 +174,7 @@ defineExpose({ canClose, close });
         <form class="flex min-h-0 flex-1 flex-col" @submit.prevent="save">
             <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
                 <div
+                    v-if="linkedFunding"
                     class="rounded-xl bg-teal-900 p-4 text-white"
                     aria-live="polite"
                 >
@@ -197,7 +200,7 @@ defineExpose({ canClose, close });
                         }}
                     </div>
                 </div>
-                <div v-if="!editing">
+                <div v-if="linkedFunding && !editing">
                     <label for="receipt" class="font-semibold"
                         >Additional receipt (USD)</label
                     >
@@ -339,7 +342,7 @@ defineExpose({ canClose, close });
                                     Remove {{ row.label || 'this metric' }} from
                                     the dashboard?
                                     {{
-                                        i < 2
+                                        linkedFunding && i < 2
                                             ? 'Funding figures will remain available for the forecast.'
                                             : 'Its values will be removed when you apply changes.'
                                     }}
@@ -395,7 +398,7 @@ defineExpose({ canClose, close });
                 <p v-if="invalid" role="alert" class="text-red-700">
                     Total received must include startup cash.
                 </p>
-                <p class="text-xs text-slate-500">
+                <p v-if="linkedFunding" class="text-xs text-slate-500">
                     The funding forecast updates automatically. Review task and
                     risk wording if amounts or targets change.
                 </p>

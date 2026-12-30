@@ -4,7 +4,7 @@ import { FileDown, FileUp } from '@lucide/vue';
 import { ref } from 'vue';
 import { exportYaml, importYaml } from '@/routes/studio';
 
-defineProps<{ disabled: boolean }>();
+const props = defineProps<{ disabled: boolean; starter: string }>();
 const emit = defineEmits<{ imported: [] }>();
 const modal = ref<HTMLDialogElement>();
 const picker = ref<HTMLInputElement>();
@@ -47,6 +47,21 @@ async function choose(event: Event) {
     } finally {
         busy.value = false;
     }
+}
+function loadStarter() {
+    if (
+        yaml.value &&
+        !window.confirm('Replace the text in this box with the starter?')
+    ) {
+        return;
+    }
+
+    if (picker.value) {
+        picker.value.value = '';
+    }
+
+    yaml.value = props.starter;
+    error.value = '';
 }
 function submit() {
     if (new Blob([yaml.value]).size > limit) {
@@ -103,7 +118,7 @@ function submit() {
         >
             <div class="flex items-center justify-between">
                 <h2 id="yaml-title" class="text-lg font-semibold">
-                    Task 7 · YAML
+                    OPPM · YAML
                 </h2>
                 <button
                     class="text-xs font-medium text-teal-800"
@@ -125,14 +140,19 @@ function submit() {
                 ><FileDown :size="15" />Export YAML</a
             >
             <div class="mt-5 border-t border-slate-200 pt-4">
-                <label for="yaml-file" class="font-semibold"
-                    >Open a Task 7 file</label
-                >
+                <label for="yaml-file" class="font-semibold">Open a plan</label>
                 <p class="mt-1 text-xs text-slate-600">
-                    Choose or paste an export from this Studio installation or
-                    the original Day 3 sample. Import sends up to 1 MB to the
-                    server for validation.
+                    Write your own or ask your AI to follow the starter format.
+                    You can also open an unchanged Studio export. Import sends
+                    up to 1 MB to the server for validation.
                 </p>
+                <button
+                    class="mt-3 text-xs font-semibold text-teal-800"
+                    :disabled="busy"
+                    @click="loadStarter"
+                >
+                    Load editable starter
+                </button>
                 <input
                     ref="picker"
                     id="yaml-file"
@@ -151,7 +171,11 @@ function submit() {
                     :disabled="busy"
                     @input="error = ''"
                 ></textarea>
-                <p v-if="error" role="alert" class="mt-2 text-red-800">
+                <p
+                    v-if="error"
+                    role="alert"
+                    class="mt-2 text-xs break-words text-red-800"
+                >
                     {{ error }}
                 </p>
                 <div class="mt-3 flex justify-end">

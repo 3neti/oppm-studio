@@ -1112,3 +1112,48 @@ it('round trips Task 7 editor state, rendered content and funding through YAML',
     $this->post(route('studio.importYaml'), ['yaml' => file_get_contents(resource_path('oppm/fastrac_task_7_partial_progress.yaml'))])->assertSessionHasNoErrors();
     expect($this->get(route('studio'))->inertiaProps('edited'))->toBeFalse();
 });
+
+it('imports an unsigned independent plan and retains edits through export and recovery', function (): void {
+    $this->withoutVite();
+    $yaml = file_get_contents(resource_path('oppm/studio_example.yaml'));
+    $url = route('studio.importYaml');
+    $this->post($url, compact('yaml'))->assertSessionHasNoErrors();
+    $page = $this->get(route('studio'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('independent', true)->where('project', 'Community Library Launch')->where('tasks', 7)->where('days', 12)
+        ->where('rows.0.completed_key_results', ['G3'])->where('rows.2.completed_key_results', [])
+        ->has('roles', 3)->has('groups', 3)->has('risks', 2)->has('dashboard', 3)->has('summary', 2));
+    $measures = $page->inertiaProps('measures');
+    $measures[0]['current'] = 200;
+    $this->patch(route('studio.updateDashboard'), compact('measures'))->assertSessionHasNoErrors();
+    $this->patch(route('studio.progress'), ['task' => 3, 'kind' => 'day', 'marker' => 5, 'scope' => 'entire', 'complete' => true])->assertSessionHasNoErrors();
+    $edited = $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('dashboard.0.current', 200)->where('rows.2.completed_key_results', ['G1'])->has('summary', 2));
+    $this->get(route('studio.pdf'))->assertOk();
+    $export = $this->get(route('studio.exportYaml'))->assertDownload('studio-plan.yaml')->getContent();
+    $this->delete(route('studio.reset'));
+    $this->post($url, ['yaml' => $export])->assertSessionHasNoErrors();
+    expect($this->get(route('studio'))->inertiaProps('elements'))->toBe($edited->inertiaProps('elements'));
+    foreach (['[G3]' => '[G9]', 'LIB: R' => 'XYZ: R', '[3, 4]' => '[3, 9]', 'end: 12' => 'end: 13', 'periods: 12' => 'periods: 37', 'current: 156' => 'current: -1', 'project_leader:' => 'unknown:'] as $from => $to) {
+        $this->post($url, ['yaml' => str_replace($from, $to, $yaml)])->assertSessionHasErrors('yaml');
+    }
+    expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($edited->inertiaProps('revision'));
+});
+
+it('renders a one-day unsigned plan without risks or funding and edits its sole metric', function (): void {
+    $this->withoutVite();
+    $yaml = <<<'YAML'
+oppm:
+  header: {project: Workshop, project_leader: Kim, date: Day 1 of 1, wig: {text: Teach a class}}
+  timeline: {unit: day, relative: true, periods: 1}
+  stakeholders: [{code: K, name: Kim}]
+  key_results: [{id: CLASS, short_label: Attendance, target: Ten people}]
+  initiatives: [{title: Teach, start: 1, end: 1, raci: {K: A/R}, key_results: [CLASS]}]
+  dashboard: [{label: Attendees, current: 5, target: 10}]
+YAML;
+    $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasNoErrors();
+    $page = $this->get(route('studio'))->assertOk()->assertInertia(fn (Assert $page) => $page->has('risks', 0)->has('summary', 1)->where('days', 1)->where('tasks', 1));
+    $measures = $page->inertiaProps('measures');
+    $measures[0]['current'] = 10;
+    $this->patch(route('studio.updateDashboard'), compact('measures'))->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('dashboard.0.current', 10));
+    $this->get(route('studio.pdf'))->assertOk();
+});

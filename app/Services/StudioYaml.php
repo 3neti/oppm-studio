@@ -46,10 +46,13 @@ class StudioYaml
         if ($document === Yaml::parseFile(resource_path(self::SAMPLE))) {
             return [];
         }
+        if (is_array($document) && ! array_key_exists('studio', $document) && ! array_key_exists('signature', $document)) {
+            return app(StudioPlanSchema::class)->draft($document);
+        }
         if (! is_array($document) || ! is_array($document['oppm'] ?? null)
             || ($document['studio']['baseline'] ?? null) !== $this->baseline()
             || ! is_array($document['studio']['changes'] ?? null)) {
-            throw ValidationException::withMessages(['yaml' => 'Choose a Task 7 export from this version of Studio or the original Day 3 sample.']);
+            throw ValidationException::withMessages(['yaml' => 'Use the starter format or an unchanged Studio export.']);
         }
         $signature = $document['signature'] ?? null;
         unset($document['signature']);

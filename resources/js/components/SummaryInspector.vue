@@ -141,10 +141,6 @@ defineExpose({ canClose, close });
             >
                 Summary &amp; Forecast
             </h2>
-            <span
-                class="rounded-md bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-800"
-                >Task 7</span
-            >
             <button
                 aria-label="Close summary inspector"
                 class="ml-auto rounded-md p-1.5 hover:bg-slate-100"

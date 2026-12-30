@@ -82,6 +82,8 @@ const props = defineProps<
         availableRisk: { id: string; slot: number; forecast: boolean } | null;
         objectives: number;
         edited: boolean;
+        independent: boolean;
+        starterYaml: string;
         snapshot: string | null;
         revision: string;
         currentStats: DraftStats;
@@ -151,7 +153,7 @@ function visitDraft(
     if (resetDraft) {
         if (
             !window.confirm(
-                'Reset this session to Day 3? Any saved browser copy will remain available.',
+                'Replace this session with the Task 7 Day 3 sample? Any saved browser copy will remain available.',
             )
         ) {
             return;
@@ -1758,6 +1760,7 @@ function onScroll() {
                 ref="inspector"
                 :editing="editing"
                 :measures="measures"
+                :linked-funding="!independent"
                 :dashboard="dashboard"
                 :capacity="metricCapacity"
                 :selected-label="dashboard[dashboardIndex]?.label"
@@ -1822,6 +1825,7 @@ function onScroll() {
                 {{ edited ? 'Session draft' : 'Day 3 sample' }}</span
             >
             <StudioYaml
+                :starter="starterYaml"
                 :disabled="saving || inspecting || !!moving"
                 @imported="closeInspector"
             />

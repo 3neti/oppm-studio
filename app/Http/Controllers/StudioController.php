@@ -31,6 +31,7 @@ use App\Services\OppmYamlLoader;
 use App\Services\ProjectNoteReview;
 use App\Services\RiskCommentary;
 use App\Services\RiskNoteReview;
+use App\Services\StudioPlanSchema;
 use App\Services\StudioYaml;
 use App\Services\WorkPlanContent;
 use App\Services\WorkPlanRenderer;
@@ -58,15 +59,22 @@ class StudioController extends Controller
         abort_unless(app()->environment('local', 'testing'), 404);
     }
 
+    private function baseline(): OppmData
+    {
+        $source = session(self::DRAFT.'.source');
+
+        return $source ? app(StudioPlanSchema::class)->baseline($source) : $this->loader->load(resource_path(self::SAMPLE));
+    }
+
     private function sample(bool $includeHidden = false): OppmData
     {
-        $plan = $this->loader->load(resource_path(self::SAMPLE));
+        $plan = $this->baseline();
         $plan->presentation['baseline_milestones'] = $this->milestones($plan);
         $draft = session(self::DRAFT, []);
         $risks = [];
         $contexts = [];
         foreach ($this->riskOrder() as $index) {
-            $risk = $plan->risks[$index];
+            $risk = $plan->risks[$index] ?? new RiskData($draft['riskIds'][$index], '');
             $fields = $draft['risks'][$index] ?? [];
             $heading = 'Risk '.$risk->id;
             if (preg_match('/^By Day (\d+),/', $plan->summary[$heading] ?? '', $match)) {
@@ -123,7 +131,7 @@ class StudioController extends Controller
         }
         $objectives = [];
         foreach ($this->objectiveOrder() as $index) {
-            $objective = $plan->key_results[$index];
+            $objective = $plan->key_results[$index] ?? new KeyResultData($draft['objectiveIds'][$index], '', '');
             $fields = $draft['objectives'][$index] ?? null;
             if (isset($fields['removed'])) {
                 continue;
@@ -198,9 +206,11 @@ class StudioController extends Controller
 
         $draft = array_filter(session(self::DRAFT, [])) !== [] ? session(self::DRAFT) : [];
         $payload = json_encode(['version' => $this->draftVersion(), 'changes' => $draft], JSON_THROW_ON_ERROR);
-        $baseline = $this->loader->load(resource_path(self::SAMPLE));
+        $baseline = $this->baseline();
 
         return Inertia::render('Studio', [
+            'independent' => isset($draft['source']),
+            'starterYaml' => file_get_contents(resource_path('oppm/studio_example.yaml')),
             'snapshot' => $draft ? Crypt::encryptString($payload) : null,
             'revision' => hash('sha256', $payload),
             'baselineStats' => $this->draftStats($baseline),
@@ -252,7 +262,7 @@ class StudioController extends Controller
                 default => $commentary ? $plan->summary[$heading] : $text,
             };
             $review = $commentary || $note === '' ? null : $this->projectReview->review(
-                $note, $plan, $measures, $milestones,
+                $note, $plan, session()->has(self::DRAFT.'.source') ? [] : $measures, $milestones,
                 session(self::DRAFT.'.noteMilestones.'.$heading, $heading === 'Progress' ? $plan->presentation['baseline_milestones'] : [])
             );
             $rows[] = [
@@ -844,6 +854,9 @@ class StudioController extends Controller
         $order = array_flip(session(self::DRAFT.'.metricOrder', []));
         $visible = collect($visible)->sortBy(fn (DashboardItemData $item): int => $order[$item->label] ?? PHP_INT_MAX);
         $plan->dashboard = new DataCollection(DashboardItemData::class, $visible->values()->all());
+        if (session()->has(self::DRAFT.'.source')) {
+            return;
+        }
         [$startup, $funding] = $items;
         if ($original === [$startup->toArray(), $funding->toArray()]) {
             return;
@@ -900,6 +913,7 @@ class StudioController extends Controller
     {
         $rows = $this->editorMeasures($this->sample());
         $input = $request->validated('measures');
+        $independent = session()->has(self::DRAFT.'.source');
         ksort($input);
         $values = [];
         foreach ($input as $i => $row) {
@@ -909,7 +923,10 @@ class StudioController extends Controller
             $label = $row['label'] ?? $rows[$i]['label'];
             $currency = (bool) ($row['currency'] ?? $rows[$i]['currency']);
             $hidden = (bool) ($row['hidden'] ?? $rows[$i]['hidden'] ?? false);
-            if (($i < 2 && ($label !== $rows[$i]['label'] || ! $currency)) || ($i >= 2 && $hidden)) {
+            if ($independent && $hidden) {
+                throw ValidationException::withMessages(['measures' => 'Remove a metric to take it off the dashboard.']);
+            }
+            if (! $independent && (($i < 2 && ($label !== $rows[$i]['label'] || ! $currency)) || ($i >= 2 && $hidden))) {
                 throw ValidationException::withMessages(['measures' => 'Keep the two funding sources in USD. Only funding metrics can be hidden.']);
             }
             $values[] = ['label' => $label, 'current' => (int) $row['current'], 'target' => (int) $row['target'], 'currency' => $currency, 'hidden' => $hidden];
@@ -1289,9 +1306,11 @@ class StudioController extends Controller
 
     public function exportYaml(StudioYaml $yaml): Response
     {
+        $filename = session()->has(self::DRAFT.'.source') ? 'studio-plan.yaml' : 'fastrac-task-7.yaml';
+
         return response($yaml->export($this->sample(), session(self::DRAFT, [])), 200, [
             'Content-Type' => 'application/yaml; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="fastrac-task-7.yaml"',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
             'Cache-Control' => 'private, no-store',
         ]);
     }

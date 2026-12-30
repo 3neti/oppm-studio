@@ -174,7 +174,7 @@ function restore() {
         >
             <div class="flex items-center justify-between">
                 <h2 id="draft-title" class="text-lg font-semibold">
-                    Task 7 · Local draft
+                    Local draft
                 </h2>
                 <button
                     class="text-xs font-medium text-teal-800"
@@ -192,7 +192,7 @@ function restore() {
                 <thead class="bg-slate-100 text-xs text-slate-600">
                     <tr>
                         <th class="p-2 text-left">Progress</th>
-                        <th>Day 3</th>
+                        <th>Baseline</th>
                         <th class="text-teal-800">Session</th>
                         <th class="pr-2">Saved</th>
                     </tr>
