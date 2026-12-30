@@ -30,6 +30,7 @@ use App\Http\Requests\StudioTimelineRequest;
 use App\Http\Requests\StudioUpdateRequest;
 use App\Http\Requests\StudioYamlRequest;
 use App\Services\OppmYamlLoader;
+use App\Services\PlanComparison;
 use App\Services\ProjectNoteReview;
 use App\Services\RiskCommentary;
 use App\Services\RiskNoteReview;
@@ -205,13 +206,14 @@ class StudioController extends Controller
         return $plan;
     }
 
-    public function __invoke(): InertiaResponse
+    public function __invoke(PlanComparison $comparison): InertiaResponse
     {
         $plan = $this->sample();
 
         $draft = array_filter(session(self::DRAFT, [])) !== [] ? session(self::DRAFT) : [];
         $payload = $this->draftPayload();
         $baseline = $this->baseline();
+        $measures = $this->editorMeasures($plan);
 
         return Inertia::render('Studio', [
             'independent' => isset($draft['source']),
@@ -219,8 +221,9 @@ class StudioController extends Controller
             'starterYaml' => file_get_contents(resource_path('oppm/studio_example.yaml')),
             'snapshot' => $draft ? Crypt::encryptString($payload) : null,
             'revision' => hash('sha256', $payload),
-            'baselineStats' => $this->draftStats($baseline),
-            'currentStats' => $this->draftStats($plan),
+            'comparison' => $comparison->compare($baseline, $plan, $this->dashboardRows($baseline), $measures, ! isset($draft['source'])),
+            'baselineStats' => $comparison->progress($baseline),
+            'currentStats' => $comparison->progress($plan),
             'paper' => [0, 0, ...WorkPlanRenderer::PAGE_SIZE],
             'project' => $plan->project(),
             'header' => $this->headerFields($plan),
@@ -229,7 +232,7 @@ class StudioController extends Controller
             'rows' => $plan->initiatives(),
             'dashboard' => $this->dashboardRows($plan),
             'metricCapacity' => OppmYamlLoader::MAX_METRICS,
-            'measures' => $this->editorMeasures($plan),
+            'measures' => $measures,
             'forecastCapacity' => OppmYamlLoader::MAX_FORECASTS,
             'hiddenForecasts' => array_values(array_intersect(session(self::DRAFT.'.hiddenForecasts', []), ['Startup', 'Progress', ...array_map(fn (array $risk): string => 'Risk '.$risk['id'], $plan->risks())])),
             'summary' => $this->summaryRows($plan),
@@ -1311,22 +1314,6 @@ class StudioController extends Controller
     public function redo(): RedirectResponse
     {
         return $this->restore(self::REDO, self::UNDO);
-    }
-
-    /** @return array{tasks: int, complete: int, squares: int} */
-    private function draftStats(OppmData $plan): array
-    {
-        $tasks = $plan->initiatives();
-        $complete = 0;
-        $squares = 0;
-        foreach ($tasks as $task) {
-            $squares += count($task['completed_months']);
-            if (count($task['completed_months']) === $task['end_month'] - $task['start_month'] + 1) {
-                $complete++;
-            }
-        }
-
-        return ['tasks' => count($tasks), 'complete' => $complete, 'squares' => $squares];
     }
 
     private function draftVersion(): string

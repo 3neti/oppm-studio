@@ -1155,7 +1155,7 @@ YAML;
     $measures = $page->inertiaProps('measures');
     $measures[0]['current'] = 10;
     $this->patch(route('studio.updateDashboard'), compact('measures'))->assertSessionHasNoErrors();
-    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('dashboard.0.current', 10));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('dashboard.0.current', 10)->missing('comparison.Funding')->where('comparison.Dashboard.0.baseline', 5)->where('comparison.Dashboard.0.delta', 5));
     $this->get(route('studio.pdf'))->assertOk();
 });
 
@@ -1187,6 +1187,18 @@ it('previews without writes and approves a reversible AI progress batch against 
     expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($base->inertiaProps('revision'));
     $this->post($apply, $payload)->assertSessionHasNoErrors();
     $edited = $this->get(route('studio'))->assertInertia(fn (Assert $p) => $p->where('dashboard.1.current', 75000)->where('dashboard.0.current', 50000)->where('risks.2.status', 'resolved')->where('currentStats.complete', 4)->where('rows.11.completed_key_results', ['G3', 'G5', 'G6'])->where('undoLabel', 'AI Update'));
+    $rows = collect($edited->inertiaProps('comparison'))->collapse()->keyBy('label');
+    expect($rows['Tasks complete']['delta'])->toBe(4.5);
+    foreach ([
+        'Completed tasks' => [3, 4, 1],
+        'Filled timeline squares' => [29, 35, 6],
+        'Total received' => [50000, 75000, 25000],
+        'Budget funded' => [25, 37.5, 12.5],
+        'Remaining funding' => [150000, 125000, -25000],
+        'Immediate attention' => [2, 1, -1],
+    ] as $label => $expected) {
+        expect([$rows[$label]['baseline'], $rows[$label]['current'], $rows[$label]['delta']])->toEqual($expected);
+    }
     $this->post($apply, $payload)->assertSessionHasErrors('proposal');
     $this->post(route('studio.undo'));
     expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($base->inertiaProps('revision'));
@@ -1194,7 +1206,7 @@ it('previews without writes and approves a reversible AI progress batch against 
     expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($edited->inertiaProps('revision'));
     $this->post(route('studio.undo'));
     $this->post($apply, ['approved' => ['metric-2', 'risk-3']] + $payload)->assertSessionHasNoErrors();
-    $this->get(route('studio'))->assertInertia(fn (Assert $p) => $p->where('currentStats.complete', 3)->where('dashboard.1.current', 75000)->where('risks.2.status', 'resolved'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $p) => $p->where('currentStats.complete', 3)->where('dashboard.1.current', 75000)->where('risks.2.status', 'resolved')->where('comparison.Progress.1.delta', 0)->where('comparison.Risks.0.delta', -1));
 });
 
 it('previews and downloads the current session as a single landscape PDF', function (string $size, string $appearance): void {

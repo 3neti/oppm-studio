@@ -31,13 +31,13 @@ Closure checks passed in both views with the Day 3 simulation. The regression su
 - **Local recovery.** Save one encrypted IndexedDB copy per browser profile and site. Restore it after session loss, reset the session independently or delete the saved copy. Compare task count, completed tasks and filled squares against the baseline and saved copy. This is a progress comparison, not a field-by-field history.
 - **YAML.** Upload or paste an independent relative-day plan matching the [starter](../resources/oppm/studio_example.yaml). Preserve the open plan on validation errors. Signed Studio exports retain editor state, including hidden entries. Reimport requires an unchanged export, the same installation key and a compatible baseline. Undo history starts fresh. Task 7 round trips matched all 821 sheet elements in both views, the PDF page content and the re-exported YAML.
 - **Bring your own AI.** [Create, Review and Update](interactive_oppm.md#bring-your-own-ai) work through clipboard exchange. The Task 7 simulation exercised preview, discard, selective and full approval, undo and redo in Paper and Focus. Tests used simulated replies. Live provider behavior remains unverified.
-- **PDF.** View PDF renders the current session as A4. Artisan can also render A3 from a file.
+- **PDF.** Export PDF previews and downloads one landscape A4 or A3 page in full color or monochrome. The dialog discloses server rendering and suggests an editable project filename. Paper and Focus produced identical rasterized output for each tested variant.
+- **Baseline comparison.** Compare the Day 3 sample or the original imported plan with the session. Changes only filters the progress, funding, dashboard and risk indicators. Saving and restoring a local copy leaves the reference intact.
 
 ### Remaining acceptance checks
 
-1. **Next delivery — PDF export from the editor.** Offer A4 and A3 in Paper, Focus and Preview, disclose server rendering before export, and derive the filename from the active project. Preserve the approved landscape geometry and one-page layout.
-2. **Close the loop.** Apply the Task 7 simulation, save a local copy, export YAML, reset and reimport. Verify the same visible content in both PDF sizes and both browser views. Repeat on the fictional starter to catch Task 7 assumptions. Check that hidden entries stay out of the printed page.
-3. **Check recovery before replacement.** Make the distinction between an independent starter, a signed backup and a browser copy clear. Confirm what will change before replacing a session and verify that malformed input leaves it intact. Decide whether progress totals meet the baseline comparison goal before closing the milestone.
+1. **Close the loop.** Apply the Task 7 simulation, save a local copy, export YAML, reset and reimport. Verify the same visible content in both PDF sizes and both browser views. Repeat on the fictional starter to catch Task 7 assumptions. Check that hidden entries stay out of the printed page.
+2. **Check recovery before replacement.** Make the distinction between an independent starter, a signed backup and a browser copy clear. Confirm what will change before replacing a session and verify that malformed input leaves it intact. Decide whether progress totals meet the baseline comparison goal before closing the milestone.
 
 ## 6. Polish and acceptance
 

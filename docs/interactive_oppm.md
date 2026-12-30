@@ -26,6 +26,13 @@ php artisan oppm:render resources/oppm/fastrac_task_7_partial_progress.yaml --si
 
 The sample has 22 tasks, 21 relative days, six objectives and six roles. Three tasks are complete, nine are underway and ten have yet to start. The single simulated $50,000 receipt fills the startup bar and one quarter of the $200,000 project target. Risks C and F require immediate attention. Linked forecasts update with the plan. Plan Health flags discrepancies in supported written claims for human review.
 
+## Compare, save and export
+
+1. In Update Progress or Edit Plan, choose **Compare baseline**. Use **Changes only** to see changed indicators. The reference is the original imported plan or Day 3 simulation. The table compares management indicators, not every line of prose.
+2. **Local draft** keeps one encrypted copy in this browser. Reset returns to the Day 3 sample. Restore replaces the session and clears undo history. Delete copy leaves the open session intact.
+3. **YAML → Export YAML** saves the full editor state, including hidden entries. Keep this signed file unchanged and private. Restore it on the same installation with a compatible baseline. For an independently authored plan use the [editable starter](../resources/oppm/studio_example.yaml).
+4. **Export PDF** uses applied session changes. Choose landscape A4 or A3, full color or monochrome, and edit the filename if desired. Preview opens a new tab. Download saves the same page content. Both use the Studio server. The current zoom and working view do not crop the report.
+
 ## Bring your own AI
 
 Studio works without AI. No provider login or API key is required by Studio. Copying a prompt puts it on the clipboard. Pasting it into an external assistant shares its contents with that provider. Check names, financial figures, notes and procurement details first.

@@ -37,6 +37,11 @@ Does the change make the next project decision easier to see on one page? Can th
 - Generate risk commentary from linked facts. Keep manual notes editable and separate. Show missing ownership or deadlines explicitly. Never invent a date or assume a planned action happened. Keep the browser and printed report consistent.
 - Flag discrepancies in explicit claims against live facts. Keep suggestions optional and preserve authored text until the user accepts a change.
 
+## Baselines and reporting
+
+- Compare the working plan with its original sample or imported starting point. Saving a local draft must preserve that baseline. Show changes in context, including urgent risks. Calculate percentage-point changes before rounding.
+- Paper and Focus control the workspace. Both must print the full one-page report. Preserve labels, markers and contrast in monochrome. Explain server rendering before preview or download.
+
 ## Hybrid AI strategy
 
 - Keep the one-page plan usable without AI. Offer a free, provider-independent copy-and-paste path for Create, Review and Update. Users keep their AI credentials with their chosen provider.

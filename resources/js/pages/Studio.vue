@@ -21,6 +21,8 @@ import DashboardInspector from '@/components/DashboardInspector.vue';
 import HeaderInspector from '@/components/HeaderInspector.vue';
 import LocalDraft from '@/components/LocalDraft.vue';
 import ObjectiveInspector from '@/components/ObjectiveInspector.vue';
+import PlanComparison from '@/components/PlanComparison.vue';
+import type { ComparisonRow } from '@/components/PlanComparison.vue';
 import PlanHealth from '@/components/PlanHealth.vue';
 import RiskInspector from '@/components/RiskInspector.vue';
 import RolesInspector from '@/components/RolesInspector.vue';
@@ -91,6 +93,7 @@ const props = defineProps<
         revision: string;
         currentStats: DraftStats;
         baselineStats: DraftStats;
+        comparison: Record<string, ComparisonRow[]>;
         undoLabel: string | null;
         redoLabel: string | null;
     }
@@ -1841,7 +1844,7 @@ function onScroll() {
         </div>
         <footer
             v-if="!preview"
-            class="flex items-center gap-3 border-t border-slate-200 px-4 py-2 text-xs text-slate-600 sm:px-6"
+            class="flex flex-wrap items-center gap-3 border-t border-slate-200 px-4 py-2 text-xs text-slate-600 sm:px-6"
         >
             <span class="flex items-center gap-1.5 font-medium text-teal-800"
                 ><Check :size="14" />
@@ -1858,6 +1861,15 @@ function onScroll() {
                 :plan="props"
                 :disabled="saving || inspecting || !!moving"
                 @applied="closeInspector"
+            />
+            <PlanComparison
+                :sections="comparison"
+                :project="project"
+                :independent="independent"
+                :disabled="saving || inspecting || !!moving"
+                :urgent="
+                    health.urgent.map((item) => item.label + ' · ' + item.title)
+                "
             />
             <LocalDraft
                 :disabled="saving || inspecting || !!moving"
