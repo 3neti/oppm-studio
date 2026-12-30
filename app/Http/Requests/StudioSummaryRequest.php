@@ -10,7 +10,8 @@ class StudioSummaryRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'heading' => 'required|string|in:Startup,Progress,Risk C,Risk F',
+            'status' => 'sometimes|in:complete,in_progress,on_hold',
+            'heading' => 'required|string|max:12',
             'note' => ['present', 'nullable', 'required_unless:heading,Startup', 'string', 'max:160', 'not_regex:/[{}\r\n]/'],
         ];
     }

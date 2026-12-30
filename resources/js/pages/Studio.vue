@@ -28,6 +28,7 @@ import {
     reorderObjective,
     reorderRole,
     reorderMetric,
+    reorderForecast,
     reorderPeriod,
     reorderRisk,
     reorderTask,
@@ -63,6 +64,8 @@ const props = defineProps<
         roleCapacity: number;
         periodCapacity: number;
         metricCapacity: number;
+        forecastCapacity: number;
+        hiddenForecasts: string[];
         measures: (GridData['dashboard'][number] & { hidden: boolean })[];
         availableObjective: string | null;
         riskCapacity: number;
@@ -207,6 +210,7 @@ const {
     objectiveColumn,
     summaryIndex,
     summaryY,
+    summaryTop,
     selectSummary,
     dashboardIndex,
     dashboardY,
@@ -253,6 +257,7 @@ watch(
         () => props.groups.length,
         () => props.roles.length,
         () => props.dashboard.length,
+        () => props.summary.length,
         () => props.days,
     ],
     () => {
@@ -454,6 +459,18 @@ const handles = computed(() => [
         h: dashboardPitch,
         offset: props.tasks + props.risks.length,
         count: props.dashboard.length,
+    })),
+    ...props.summary.map((entry, i) => ({
+        left: 93.375,
+        grip: 93.375,
+        gripWidth: 58,
+        url: reorderForecast.url(),
+        label: 'Forecast ' + (i + 1),
+        title: entry.heading,
+        y: summaryTop + i * riskPitch,
+        h: riskPitch,
+        offset: props.tasks + props.risks.length + props.dashboard.length,
+        count: props.summary.length,
     })),
 ]);
 const highlightedHandle = computed(
@@ -1572,6 +1589,9 @@ function onScroll() {
                 ref="inspector"
                 :summary="summary"
                 :index="summaryIndex"
+                :risks="risks"
+                :capacity="forecastCapacity"
+                :hidden="hiddenForecasts"
                 @choose="selectSummary"
                 @close="closeInspector"
             />

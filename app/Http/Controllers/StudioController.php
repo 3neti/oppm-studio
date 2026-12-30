@@ -10,6 +10,7 @@ use App\Data\RiskData;
 use App\Data\StageBandData;
 use App\Data\StakeholderData;
 use App\Http\Requests\StudioDashboardRequest;
+use App\Http\Requests\StudioForecastRequest;
 use App\Http\Requests\StudioHeaderRequest;
 use App\Http\Requests\StudioObjectiveRequest;
 use App\Http\Requests\StudioPeriodRequest;
@@ -47,7 +48,7 @@ class StudioController extends Controller
         abort_unless(app()->environment('local', 'testing'), 404);
     }
 
-    private function sample(): OppmData
+    private function sample(bool $includeHidden = false): OppmData
     {
         $plan = $this->loader->load(resource_path('oppm/fastrac_task_7_partial_progress.yaml'));
         $draft = session(self::DRAFT, []);
@@ -86,6 +87,19 @@ class StudioController extends Controller
         }
         if (($draft['notes']['Startup'] ?? '') !== '') {
             $plan->summary['Startup'] .= ' '.$draft['notes']['Startup'];
+        }
+        foreach ($draft['customForecasts'] ?? [] as $heading => $entry) {
+            $plan->summary[$heading] = $entry['note'];
+            $plan->presentation['summary_status'][$heading] = $entry['status'];
+        }
+        if (! $includeHidden) {
+            foreach ($draft['hiddenForecasts'] ?? [] as $heading) {
+                unset($plan->summary[$heading]);
+            }
+        }
+        if (isset($draft['forecastOrder'])) {
+            $positions = array_flip($draft['forecastOrder']);
+            uksort($plan->summary, fn (string $a, string $b): int => ($positions[$a] ?? PHP_INT_MAX) <=> ($positions[$b] ?? PHP_INT_MAX));
         }
         $objectives = [];
         foreach ($this->objectiveOrder() as $index) {
@@ -157,6 +171,8 @@ class StudioController extends Controller
             'dashboard' => $this->dashboardRows($plan),
             'metricCapacity' => OppmYamlLoader::MAX_METRICS,
             'measures' => $this->editorMeasures($plan),
+            'forecastCapacity' => OppmYamlLoader::MAX_FORECASTS,
+            'hiddenForecasts' => array_values(array_intersect(session(self::DRAFT.'.hiddenForecasts', []), ['Startup', 'Progress', ...array_map(fn (array $risk): string => 'Risk '.$risk['id'], $plan->risks())])),
             'summary' => $this->summaryRows($plan),
             'risks' => array_map(fn (array $risk): array => $risk + [
                 'summary' => $plan->summary['Risk '.$risk['id']] ?? null,
@@ -609,14 +625,102 @@ class StudioController extends Controller
         return to_route('studio');
     }
 
+    public function reorderForecast(StudioReorderRequest $request): RedirectResponse
+    {
+        $headings = array_keys($this->sample()->summary);
+        $from = $request->integer('from');
+        $to = $request->integer('to');
+        if (max($from, $to) > count($headings)) {
+            throw ValidationException::withMessages(['to' => 'Choose a visible forecast entry.']);
+        }
+        if ($from !== $to) {
+            $heading = $headings[$from - 1];
+            $this->remember(self::UNDO, 'forecastOrder', "Move {$heading} forecast to position {$to}");
+            session()->forget(self::REDO);
+            session()->put(self::DRAFT.'.forecastOrder', $this->moveVisibleSlot($headings, $headings, $from, $to));
+        }
+
+        return to_route('studio');
+    }
+
+    public function changeForecast(StudioForecastRequest $request): RedirectResponse
+    {
+        $plan = $this->sample();
+        $heading = $request->validated('heading');
+        $action = $request->validated('action');
+        $hidden = session(self::DRAFT.'.hiddenForecasts', []);
+        $custom = session(self::DRAFT.'.customForecasts', []);
+        $key = 'hiddenForecasts';
+        $count = count($plan->summary);
+        if ($action !== 'remove' && $count >= OppmYamlLoader::MAX_FORECASTS) {
+            throw ValidationException::withMessages(['heading' => 'Remove an entry to free a forecast row.']);
+        }
+
+        switch ($action) {
+            case 'remove':
+                if ($count <= 1 || ! isset($plan->summary[$heading])) {
+                    throw ValidationException::withMessages(['heading' => 'Choose an existing entry and keep at least one row.']);
+                }
+                if (isset($custom[$heading])) {
+                    unset($custom[$heading]);
+                    $key = 'customForecasts';
+                    $value = $custom;
+                } else {
+                    $value = [...$hidden, $heading];
+                }
+                break;
+            case 'restore':
+                if (! in_array($heading, $hidden, true) || ! isset($this->sample(true)->summary[$heading])) {
+                    throw ValidationException::withMessages(['heading' => 'Choose a removed entry with an active source.']);
+                }
+                $value = array_values(array_diff($hidden, [$heading]));
+                break;
+            case 'link':
+                $index = array_search($heading, array_map(fn (array $risk): string => 'Risk '.$risk['id'], $plan->risks()), true);
+                if ($index === false || isset($plan->summary[$heading]) || in_array($heading, $hidden, true)) {
+                    throw ValidationException::withMessages(['heading' => 'Choose a risk without a forecast.']);
+                }
+                $key = $this->riskKey($index);
+                $value = session(self::DRAFT.'.'.$key, []);
+                $value['summary'] = $request->validated('note');
+                break;
+            default:
+                if (preg_match('/^risk /i', $heading) || in_array(strtolower($heading), array_map('strtolower', [...array_keys($plan->summary), ...$hidden]), true)) {
+                    throw ValidationException::withMessages(['heading' => 'Choose a unique heading. Risk headings are reserved for linked risks.']);
+                }
+                $key = 'customForecasts';
+                $value = $custom;
+                $value[$heading] = $request->safe()->only(['note', 'status']);
+        }
+        $this->remember(self::UNDO, $key, ucfirst($action).' '.$heading.' forecast');
+        session()->forget(self::REDO);
+        session()->put(self::DRAFT.'.'.$key, $value);
+
+        return to_route('studio');
+    }
+
     public function updateSummary(StudioSummaryRequest $request): RedirectResponse
     {
         $plan = $this->sample();
         $heading = $request->validated('heading');
         $note = $request->validated('note') ?? '';
         $row = collect($this->summaryRows($plan))->firstWhere('heading', $heading);
-        if (! $row || mb_strlen($note) > $row['limit']) {
+        if (! $row) {
+            throw ValidationException::withMessages(['heading' => 'Choose a visible forecast.']);
+        }
+        if (mb_strlen($note) > $row['limit']) {
             throw ValidationException::withMessages(['note' => 'Shorten the note to fit the page.']);
+        }
+        $custom = session(self::DRAFT.'.customForecasts', []);
+        if (isset($custom[$heading])) {
+            $entry = ['note' => $note, 'status' => $request->validated('status', $row['status'])];
+            if ($custom[$heading] != $entry) {
+                $this->remember(self::UNDO, 'customForecasts', 'Edit '.$heading.' forecast');
+                session()->forget(self::REDO);
+                session()->put(self::DRAFT.'.customForecasts.'.$heading, $entry);
+            }
+
+            return to_route('studio');
         }
         if ($row['note'] === $note) {
             return to_route('studio');
@@ -913,6 +1017,9 @@ class StudioController extends Controller
         if ($slot['forecast'] !== isset($fields['summary'])) {
             throw ValidationException::withMessages(['summary' => 'Include a fresh note only for a linked forecast row.']);
         }
+        if ($slot['forecast'] && count($plan->summary) >= OppmYamlLoader::MAX_FORECASTS && ! in_array('Risk '.$slot['id'], session(self::DRAFT.'.hiddenForecasts', []), true)) {
+            throw ValidationException::withMessages(['summary' => 'Free a forecast row before restoring this linked risk.']);
+        }
         $key = 'risks.'.($request->integer('risk') - 1);
         $this->remember(self::UNDO, $key, 'Add Risk '.$slot['id']);
         session()->forget(self::REDO);
@@ -929,11 +1036,14 @@ class StudioController extends Controller
             throw ValidationException::withMessages(['risk' => 'Select an existing risk.']);
         }
         $key = $this->riskKey($request->integer('risk') - 1);
+        if (count($plan->summary) === 1 && isset($plan->summary['Risk '.$risk->id])) {
+            throw ValidationException::withMessages(['risk' => 'Add another forecast before removing the last linked entry.']);
+        }
         $this->remember(self::UNDO, $key, 'Remove Risk '.$risk->id);
         session()->forget(self::REDO);
         session()->put(self::DRAFT.'.'.$key, [
             'removed' => $risk->id,
-            'forecast' => isset($plan->summary['Risk '.$risk->id]),
+            'forecast' => isset($this->sample(true)->summary['Risk '.$risk->id]),
         ]);
 
         return to_route('studio');
@@ -949,7 +1059,7 @@ class StudioController extends Controller
         }
         $fields = $this->riskFields($request, $plan);
         $heading = 'Risk '.$risk->id;
-        $current = $risk->toArray() + ['summary' => $plan->summary[$heading] ?? null];
+        $current = $risk->toArray() + ['summary' => $this->sample(true)->summary[$heading] ?? null];
         if (isset($fields['summary']) && $current['summary'] === null) {
             throw ValidationException::withMessages(['summary' => 'This risk has no forecast entry.']);
         }

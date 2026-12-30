@@ -20,6 +20,8 @@ Route::prefix('studio')->controller(StudioController::class)->group(function ():
     Route::post('objective', 'addObjective')->name('studio.addObjective');
     Route::delete('objective', 'removeObjective')->name('studio.removeObjective');
     Route::patch('objective', 'updateObjective')->name('studio.updateObjective');
+    Route::patch('summary/order', 'reorderForecast')->name('studio.reorderForecast');
+    Route::patch('summary/entries', 'changeForecast')->name('studio.changeForecast');
     Route::patch('summary', 'updateSummary')->name('studio.updateSummary');
     Route::patch('dashboard/order', 'reorderMetric')->name('studio.reorderMetric');
     Route::patch('dashboard', 'updateDashboard')->name('studio.updateDashboard');

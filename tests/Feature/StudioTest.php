@@ -834,3 +834,72 @@ it('reorders visible dashboard metrics independently of funding and preserves or
     $this->patch($url, ['from' => 3, 'to' => 1])->assertSessionHasNoErrors();
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('dashboard', 3)->where('dashboard.0.current', 75000)->where('measures.0.hidden', true));
 });
+
+it('replaces a linked forecast with an editable custom entry without deleting the risk', function (): void {
+    $this->withoutVite();
+    $url = route('studio.changeForecast');
+    $entry = ['action' => 'add', 'heading' => 'Pilot', 'note' => 'Qualify one kit by Day 10.', 'status' => 'in_progress'];
+    $this->patch($url, $entry)->assertSessionHasErrors('heading');
+    $this->patch($url, ['action' => 'remove', 'heading' => 'Risk F'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('summary', 3)->has('risks', 6)->where('hiddenForecasts.0', 'Risk F'));
+    $this->patch($url, ['heading' => 'progress'] + $entry)->assertSessionHasErrors('heading');
+    $this->patch($url, $entry)->assertSessionHasNoErrors();
+    $check = fn (Assert $page) => $page->where('summary.3.heading', 'Pilot')->where('summary.3.status', 'in_progress')->where('summary.3.note', $entry['note']);
+    $this->get(route('studio'))->assertInertia($check);
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $page))->toContain($entry['note'])->not->toContain('five-day schedule gap');
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('summary', 3));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia($check);
+    $this->patch(route('studio.updateSummary'), ['heading' => 'Pilot', 'note' => 'One kit qualified.', 'status' => 'complete'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.3.status', 'complete')->where('summary.3.note', 'One kit qualified.'));
+    $this->patch($url, ['action' => 'remove', 'heading' => 'Pilot'])->assertSessionHasNoErrors();
+    $this->patch($url, ['action' => 'restore', 'heading' => 'Risk F'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.2.heading', 'Risk F')->where('summary.2.note', fn ($text) => str_contains($text, 'five-day schedule gap')));
+});
+
+it('links new risk forecasts and protects the final summary row', function (): void {
+    $this->withoutVite();
+    $url = route('studio.changeForecast');
+    foreach (['Progress', 'Startup', 'Risk C'] as $heading) {
+        $this->patch($url, ['action' => 'remove', 'heading' => $heading])->assertSessionHasNoErrors();
+    }
+    $this->patch($url, ['action' => 'remove', 'heading' => 'Risk F'])->assertSessionHasErrors('heading');
+    $this->patch($url, ['action' => 'link', 'heading' => 'Risk A', 'note' => 'Funds received.'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.1.heading', 'Risk A')->where('summary.1.status', 'complete')->where('risks.0.summary', 'Funds received.'));
+    $this->patch($url, ['action' => 'restore', 'heading' => 'Progress'])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.0.automatic', fn ($text) => str_contains($text, 'of 22 tasks')));
+});
+
+it('moves risk forecasts with their status and source while preserving automatic rows and PDF order', function (): void {
+    $this->withoutVite();
+    $url = route('studio.reorderForecast');
+    $this->patch($url, ['from' => 3, 'to' => 5])->assertSessionHasErrors('to');
+    $this->patch($url, ['from' => 3, 'to' => 1])->assertSessionHasNoErrors();
+    $moved = fn (Assert $page) => $page->where('summary.0.heading', 'Risk F')->where('summary.0.status', 'on_hold')
+        ->where('summary.1.heading', 'Startup')->where('summary.2.heading', 'Progress')
+        ->where('summary.2.automatic', fn ($text) => str_contains($text, 'of 22 tasks'))->where('undoLabel', 'Move Risk F forecast to position 1');
+    $this->get(route('studio'))->assertInertia($moved);
+    $this->post(route('studio.undo'));
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.2.heading', 'Risk F'));
+    $this->post(route('studio.redo'));
+    $this->get(route('studio'))->assertInertia($moved);
+    $note = 'Review the schedule gap with Mike.';
+    $this->patch(route('studio.updateSummary'), ['heading' => 'Risk F', 'note' => $note])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.0.note', $note)->where('risks.5.summary', $note));
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    expect(str_replace("\0", '', $page))->toMatch('/Review the schedule gap with Mike.*Day 1 funding.*of 22 tasks.*Risk C/s');
+});
+
+it('reorders custom entries using only visible forecast positions', function (): void {
+    $this->withoutVite();
+    $change = route('studio.changeForecast');
+    $this->patch($change, ['action' => 'remove', 'heading' => 'Startup'])->assertSessionHasNoErrors();
+    $this->patch(route('studio.reorderForecast'), ['from' => 4, 'to' => 1])->assertSessionHasErrors('to');
+    $this->patch($change, ['action' => 'add', 'heading' => 'Pilot', 'note' => 'Test one kit.', 'status' => 'in_progress'])->assertSessionHasNoErrors();
+    $this->patch(route('studio.reorderForecast'), ['from' => 4, 'to' => 1])->assertSessionHasNoErrors();
+    $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.0.heading', 'Pilot')->where('summary.0.note','Test one kit.')->where('summary.1.heading','Progress')->where('hiddenForecasts.0','Startup'));
+});

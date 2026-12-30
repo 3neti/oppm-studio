@@ -10,6 +10,8 @@ use Symfony\Component\Yaml\Yaml;
 
 class OppmYamlLoader
 {
+    public const MAX_FORECASTS = 4;
+
     public const MAX_METRICS = 4;
 
     public const MAX_PERIODS = 36;
@@ -109,7 +111,7 @@ class OppmYamlLoader
             'presentation.pipeline.input' => 'required_with:presentation.pipeline|string',
             'presentation.pipeline.output' => 'required_with:presentation.pipeline|string',
             'presentation.outlook' => 'required_with:presentation.pipeline|array|required_array_keys:met,empty,covered,pending',
-            'summary' => 'array|max:4',
+            'summary' => 'array|max:'.self::MAX_FORECASTS,
             'summary.*' => 'required|string',
         ]);
         if ($validation->fails()) {

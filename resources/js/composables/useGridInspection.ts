@@ -427,6 +427,7 @@ export function useGridInspection(
         objectiveColumn,
         summaryIndex,
         summaryY,
+        summaryTop,
         selectSummary,
         dashboardIndex,
         dashboardY,
