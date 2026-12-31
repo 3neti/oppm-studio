@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Data\DashboardItemData;
+use App\Http\Middleware\RequireStudioPlan;
+use App\Services\PlanComparison;
 use App\Services\StudioExamples;
+use App\Services\StudioPlanBuilder;
 use App\Services\WorkPlanRenderer;
 use Illuminate\Http\Response;
 use Inertia\Inertia;
@@ -13,11 +16,19 @@ class GalleryController extends Controller
 {
     public function __construct(private StudioExamples $examples, private WorkPlanRenderer $renderer) {}
 
-    public function index(): InertiaResponse
+    public function index(StudioPlanBuilder $builder, PlanComparison $comparison): InertiaResponse
     {
+        $active = null;
+        if (RequireStudioPlan::active()) {
+            $draft = session(RequireStudioPlan::DRAFT);
+            $plan = $builder->guestPlan($draft);
+            $active = ['project' => $plan->project(), 'stats' => $comparison->progress($plan), 'revision' => hash('sha256', StudioPlanBuilder::payload($draft)),
+                'budget' => collect($plan->dashboard())->firstWhere('label', 'Budget spent')['target'] ?? null];
+        }
+
         return Inertia::render('Welcome', [
             'missingPlan' => session('missingPlan', false), 'currencies' => DashboardItemData::CURRENCIES,
-            'hasWork' => StudioController::hasWork(),
+            'hasWork' => $active !== null, 'activePlan' => $active,
             'examples' => array_map(function (string $key): array {
                 $plan = $this->examples->plan($key);
 

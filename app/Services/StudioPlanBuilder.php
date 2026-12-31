@@ -9,11 +9,28 @@ use App\Data\OppmData;
 use App\Data\RiskData;
 use App\Data\StageBandData;
 use App\Data\StakeholderData;
+use Illuminate\Validation\ValidationException;
 use Spatie\LaravelData\DataCollection;
 
 class StudioPlanBuilder
 {
     public function __construct(private RiskCommentary $commentary, private RiskNoteReview $noteReview) {}
+
+    /** @param array<int|string,mixed> $draft */
+    public static function payload(array $draft): string
+    {
+        return json_encode(['version' => StudioYaml::version(), 'changes' => array_filter($draft) ? $draft : []], JSON_THROW_ON_ERROR);
+    }
+
+    /** @param array<int|string,mixed> $draft */
+    public function guestPlan(array $draft): OppmData
+    {
+        if (empty($draft['source'])) {
+            throw ValidationException::withMessages(['snapshot' => 'The saved copy has no starting plan.']);
+        }
+
+        return $this->renderDraft(app(StudioPlanSchema::class)->baseline($draft['source']), $draft);
+    }
 
     /** @param array<string,mixed> $draft */
     public function renderDraft(OppmData $plan, array $draft, bool $includeHidden = false): OppmData

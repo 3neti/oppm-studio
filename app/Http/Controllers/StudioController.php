@@ -1074,7 +1074,7 @@ class StudioController extends Controller
     {
         $draft = session(self::DRAFT, []);
 
-        return json_encode(['version' => StudioYaml::version(), 'changes' => array_filter($draft) ? $draft : []], JSON_THROW_ON_ERROR);
+        return StudioPlanBuilder::payload($draft);
     }
 
     public function updateProposal(StudioUpdateRequest $request, StudioUpdate $service): JsonResponse|RedirectResponse
@@ -1182,7 +1182,8 @@ class StudioController extends Controller
         return $this->restore(self::REDO, self::UNDO);
     }
 
-    public function restoreDraft(StudioDraftRequest $request): RedirectResponse
+    /** @return array<int|string,mixed> */
+    private function savedChanges(StudioDraftRequest $request): array
     {
         try {
             $data = json_decode(Crypt::decryptString($request->validated('snapshot')), true, flags: JSON_THROW_ON_ERROR);
@@ -1193,7 +1194,27 @@ class StudioController extends Controller
             throw ValidationException::withMessages(['snapshot' => 'This copy is damaged or belongs to another workspace. Your session is unchanged.']);
         }
 
-        return $this->replaceDraft($data['changes']);
+        return $data['changes'];
+    }
+
+    public function restoreDraft(StudioDraftRequest $request): RedirectResponse
+    {
+        $expected = $request->validated('expectedRevision');
+        if ($expected !== null && $expected !== (self::hasWork() ? hash('sha256', $this->draftPayload()) : 'none')) {
+            throw ValidationException::withMessages(['snapshot' => 'The session changed in another tab. Refresh before restoring.']);
+        }
+
+        return $this->replaceDraft($this->savedChanges($request));
+    }
+
+    public function savedPdf(StudioDraftRequest $request): Response
+    {
+        $plan = $this->builder->guestPlan($this->savedChanges($request));
+
+        return response($this->renderer->render($plan), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$this->pdfName($plan).'-A4-color.pdf"',
+        ]);
     }
 
     public function exportYaml(StudioYaml $yaml): Response

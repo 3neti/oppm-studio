@@ -25,6 +25,7 @@ import { computed, nextTick, ref } from 'vue';
 import ExampleSchedule from '@/components/ExampleSchedule.vue';
 import ExampleSheet from '@/components/ExampleSheet.vue';
 import MagnifiedSheet from '@/components/MagnifiedSheet.vue';
+import ReturningPlan from '@/components/ReturningPlan.vue';
 import { studio } from '@/routes';
 import { download } from '@/routes/examples';
 import { startExample } from '@/routes/studio';
@@ -50,6 +51,7 @@ type Example = {
 };
 const props = defineProps<{
     examples: Example[];
+    activePlan: InstanceType<typeof ReturningPlan>['$props']['active'];
     hasWork: boolean;
     missingPlan: boolean;
     currencies: string[];
@@ -207,12 +209,6 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                         class="hidden font-normal text-[#536862] sm:block"
                         >No account needed</span
                     >
-                    <Link
-                        v-if="hasWork"
-                        :href="studio()"
-                        class="text-teal-800 hover:underline"
-                        >Resume<span class="hidden sm:inline"> plan</span></Link
-                    >
                     <button
                         :disabled="busy"
                         class="blank"
@@ -223,14 +219,9 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                 </nav>
             </div>
         </header>
-        <p
-            v-if="missingPlan"
-            role="status"
-            class="bg-amber-50 px-4 py-3 text-center text-sm text-amber-950"
-        >
-            No active plan. Start blank or open an example to restore a saved
-            draft or import YAML.
-        </p>
+        <div class="wrap">
+            <ReturningPlan :active="activePlan" :missing="missingPlan" />
+        </div>
         <main class="wrap stage">
             <section>
                 <h1>Your project,<br /><em>on one page.</em></h1>

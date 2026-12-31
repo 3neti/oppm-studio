@@ -1985,6 +1985,7 @@ function onScroll() {
             />
             <LocalDraft
                 ref="localDialog"
+                :project="project"
                 :disabled="saving || inspecting || !!moving"
                 :snapshot="snapshot"
                 :revision="revision"

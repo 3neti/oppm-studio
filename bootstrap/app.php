@@ -33,6 +33,6 @@ return Application::configure(basePath: dirname(__DIR__))
             return $response;
         });
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->routeIs('studio.previewUpdate', 'studio.previewPlan', 'studio.exampleSchedule'),
+            fn (Request $request) => $request->is('api/*') || $request->routeIs('studio.previewUpdate', 'studio.previewPlan', 'studio.exampleSchedule', 'studio.savedPdf'),
         );
     })->create();

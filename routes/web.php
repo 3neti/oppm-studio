@@ -49,6 +49,7 @@ Route::prefix('studio')->middleware(RequireStudioPlan::class)->controller(Studio
     Route::post('updates/apply', 'updateProposal')->name('studio.applyUpdate');
     Route::get('yaml', 'exportYaml')->name('studio.exportYaml');
     Route::post('yaml', 'importYaml')->name('studio.importYaml');
+    Route::post('draft/pdf', 'savedPdf')->middleware('throttle:30,1')->name('studio.savedPdf');
     Route::post('draft/restore', 'restoreDraft')->name('studio.restoreDraft');
     Route::delete('progress', 'reset')->name('studio.reset');
 });

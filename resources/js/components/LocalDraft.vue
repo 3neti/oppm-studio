@@ -2,11 +2,12 @@
 import { router } from '@inertiajs/vue3';
 import { HardDrive } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
+import { guestDraft } from '@/lib/guestDraft';
+import type { Copy, Stats } from '@/lib/guestDraft';
 import { restoreDraft } from '@/routes/studio';
 
-type Stats = { tasks: number; complete: number; squares: number };
-type Copy = { snapshot: string; revision: string; stats: Stats; time: number };
 const props = defineProps<{
+    project: string;
     snapshot: string | null;
     revision: string;
     baseline: Stats;
@@ -24,7 +25,6 @@ const labels = {
     complete: 'Completed tasks',
     squares: 'Filled squares',
 };
-const key = 'guest-v1';
 
 async function access(action: 'read' | 'save' | 'delete') {
     if (busy.value) {
@@ -35,63 +35,24 @@ async function access(action: 'read' | 'save' | 'delete') {
     error.value = '';
 
     try {
-        const db = await new Promise<IDBDatabase>((resolve, reject) => {
-            const request = indexedDB.open('oppm-studio', 1);
-            request.onupgradeneeded = () =>
-                request.result.createObjectStore('drafts');
-            request.onerror = () => reject(request.error);
-            request.onsuccess = () => resolve(request.result);
-        });
-
-        try {
-            saved.value = await new Promise<Copy | undefined>(
-                (resolve, reject) => {
-                    const tx = db.transaction(
-                        'drafts',
-                        action === 'read' ? 'readonly' : 'readwrite',
-                    );
-                    tx.onabort = () => reject(tx.error);
-                    const store = tx.objectStore('drafts');
-                    const read = store.get(key);
-                    read.onsuccess = () => {
-                        const existing: Copy | undefined = read.result;
-
-                        if (
-                            action !== 'read' &&
-                            existing?.time !== saved.value?.time
-                        ) {
-                            saved.value = existing;
-                            error.value =
-                                'Another tab changed this draft. Review the latest copy and try again.';
-                            tx.oncomplete = () => resolve(existing);
-
-                            return;
-                        }
-
-                        if (action === 'save' && props.snapshot) {
-                            const copy = {
-                                snapshot: props.snapshot,
-                                revision: props.revision,
-                                stats: { ...props.current },
-                                time: Date.now(),
-                            };
-                            store.put(copy, key);
-                            tx.oncomplete = () => resolve(copy);
-                        } else if (action === 'delete') {
-                            store.delete(key);
-                            tx.oncomplete = () => resolve(undefined);
-                        } else {
-                            tx.oncomplete = () => resolve(existing);
-                        }
-                    };
-                },
-            );
-        } finally {
-            db.close();
-        }
-    } catch {
+        saved.value = await guestDraft(
+            action,
+            saved.value?.time,
+            action === 'save' && props.snapshot
+                ? {
+                      project: props.project,
+                      snapshot: props.snapshot,
+                      revision: props.revision,
+                      stats: { ...props.current },
+                      time: Date.now(),
+                  }
+                : undefined,
+        );
+    } catch (e) {
         error.value =
-            'Browser storage is unavailable. Check site permissions and free space, then reopen Local draft.';
+            e instanceof Error && e.message.startsWith('Another tab')
+                ? e.message
+                : 'Browser storage is unavailable. Check site permissions and free space, then reopen Local draft.';
     } finally {
         busy.value = false;
     }
@@ -186,8 +147,9 @@ function restore() {
                 </button>
             </div>
             <p class="mt-2 text-slate-600">
-                One encrypted copy stays in this browser. Restoring sends it to
-                this Studio server. Reset affects only the session.
+                This browser keeps one encrypted plan. Its title, progress and
+                save time are visible here and on the home page. Restoring or
+                printing sends the copy to Studio.
             </p>
             <table class="my-5 w-full text-right text-sm tabular-nums">
                 <thead class="bg-slate-100 text-xs text-slate-600">

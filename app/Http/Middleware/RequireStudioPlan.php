@@ -25,7 +25,7 @@ class RequireStudioPlan
     {
         if (! self::active() && ! StudioYaml::testFixture() && ! $request->routeIs(
             'studio.exampleSchedule', 'studio.startExample', 'studio.previewPlan', 'studio.createPlan',
-            'studio.blankPdf', 'studio.importYaml', 'studio.restoreDraft'
+            'studio.blankPdf', 'studio.importYaml', 'studio.restoreDraft', 'studio.savedPdf'
         )) {
             if ($request->expectsJson() || $request->routeIs('studio.pdf', 'studio.exportYaml', 'studio.previewUpdate')) {
                 return response()->json(['message' => 'No active plan. Open an example or restore a saved plan.'], 410);

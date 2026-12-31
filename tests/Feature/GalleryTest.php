@@ -242,3 +242,27 @@ it('uses a weekly example for the housing journey and keeps the buyer in control
     expect($page['periodDays'])->toBe(7)->and($page['roles'][0]['name'])->toBe('Buyer');
     expect(implode(' ', array_column($page['rows'], 'title')))->toContain('KYC', 'seminar', 'income proof', 'loan papers', 'keys');
 });
+
+it('summarizes active work and prints a different saved draft without replacing it', function (): void {
+    $this->withoutVite();
+    expect($this->get(route('home'))->inertiaProps('activePlan'))->toBeNull();
+    $this->post(route('studio.startExample', 'website'), ['mode' => 'mine', 'project' => 'Harbor Books', 'leader' => 'Mia', 'objective' => 'Launch', 'budget' => 25000, 'currency_code' => 'PHP']);
+    $this->patch(route('studio.progress'), ['task' => 1, 'kind' => 'day', 'marker' => 1, 'complete' => true])->assertSessionHasNoErrors();
+    $plan = $this->get(route('studio'))->inertiaProps();
+    $snapshot = $plan['snapshot'];
+    $summary = $this->get(route('home'))->inertiaProps('activePlan');
+    expect($summary)->toMatchArray(['project' => 'Harbor Books', 'stats' => $plan['currentStats'], 'revision' => $plan['revision'], 'budget' => 'PHP 25,000'])->not->toHaveKey('snapshot');
+    $this->post(route('studio.startExample', 'event'), ['replace' => true]);
+    $current = $this->get(route('studio'))->inertiaProps('revision');
+    $this->post(route('studio.savedPdf'), compact('snapshot'))->assertDownload('harbor-books-day-1-A4-color.pdf');
+    $this->post(route('studio.restoreDraft'), ['snapshot' => $snapshot, 'expectedRevision' => $plan['revision']])->assertSessionHasErrors('snapshot');
+    $this->postJson(route('studio.savedPdf'), ['snapshot' => 'invalid'])->assertUnprocessable();
+    expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($current);
+    $this->post(route('studio.restoreDraft'), ['snapshot' => $snapshot, 'expectedRevision' => $current])->assertSessionHasNoErrors();
+    expect($this->get(route('home'))->inertiaProps('activePlan'))->toEqual($summary);
+    $this->flushSession();
+    $this->post(route('studio.savedPdf'), compact('snapshot'))->assertDownload('harbor-books-day-1-A4-color.pdf');
+    expect($this->get(route('home'))->inertiaProps('activePlan'))->toBeNull();
+    $this->post(route('studio.restoreDraft'), ['snapshot' => $snapshot, 'expectedRevision' => 'none'])->assertSessionHasNoErrors();
+    expect($this->get(route('home'))->inertiaProps('activePlan'))->toEqual($summary);
+});

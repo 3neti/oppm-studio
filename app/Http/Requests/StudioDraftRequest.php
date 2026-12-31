@@ -23,6 +23,7 @@ class StudioDraftRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'expectedRevision' => ['sometimes', 'string', 'max:64'],
             'snapshot' => ['required', 'string', 'max:2000000'],
         ];
     }
