@@ -29,7 +29,7 @@ import GuestPrivacy from '@/components/GuestPrivacy.vue';
 import MagnifiedSheet from '@/components/MagnifiedSheet.vue';
 import OrderReview from '@/components/OrderReview.vue';
 import ReturningPlan from '@/components/ReturningPlan.vue';
-import { studio } from '@/routes';
+import { article, studio } from '@/routes';
 import { download } from '@/routes/examples';
 import { startExample } from '@/routes/studio';
 
@@ -292,8 +292,12 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
             <section>
                 <h1>Your project,<br /><em>on one page.</em></h1>
                 <p v-if="featured" class="intro">
-                    The work is on schedule. Is the goal? Follow one store
-                    through three project reviews.
+                    The work is on schedule. Is the goal?
+                    <a
+                        class="font-semibold text-teal-800 underline underline-offset-4"
+                        :href="article.url()"
+                        >Read the story →</a
+                    >
                 </p>
                 <p v-else class="intro">
                     Pick an example to see how tasks, dates, people and risks

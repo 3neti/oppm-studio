@@ -6,6 +6,7 @@ use App\Http\Middleware\RequireStudioPlan;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [GalleryController::class, 'index'])->middleware('throttle:60,1,gallery')->name('home');
+Route::get('the-first-100-orders', [GalleryController::class, 'article'])->middleware('throttle:60,1,gallery')->name('article');
 Route::delete('studio/guest-data', [GalleryController::class, 'clearGuestData'])->middleware('throttle:20,1,clear')->name('studio.clearGuestData');
 Route::get('examples/{example}.{format}', [GalleryController::class, 'download'])
     ->whereIn('format', ['pdf', 'yaml'])->middleware('throttle:30,1,downloads')->name('examples.download');

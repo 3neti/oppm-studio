@@ -11,6 +11,7 @@ use App\Services\StudioPlanBuilder;
 use App\Services\WorkPlanRenderer;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 
@@ -32,11 +33,7 @@ class GalleryController extends Controller
             'missingPlan' => session('missingPlan', false),
             'currencies' => DashboardItemData::CURRENCIES,
             'hasWork' => $active !== null, 'activePlan' => $active,
-            'orderReviews' => collect(StudioExamples::REVIEWS)->map(function (int $day, string $key): array {
-                $plan = $this->examples->plan($key);
-
-                return ['key' => $key, 'day' => $day, 'score' => $this->orderScore($plan), 'elements' => $this->renderer->canvas($plan)->elements];
-            })->values()->all(),
+            'orderReviews' => $this->orderReviews(StudioExamples::REVIEWS),
             'examples' => array_map(function (string $key): array {
                 $plan = $this->examples->plan($key);
 
@@ -52,6 +49,34 @@ class GalleryController extends Controller
                 ];
             }, $this->examples->keys()),
         ]);
+    }
+
+    public function article(): InertiaResponse
+    {
+        $markdown = file_get_contents(resource_path('launch_article.md'));
+        $sections = explode("\n## ", trim($markdown));
+
+        return Inertia::render('Article', [
+            'sections' => array_map(function (string $section): array {
+                [$heading, $body] = explode("\n", $section, 2);
+
+                return [
+                    'heading' => ltrim($heading, '# '),
+                    'html' => Str::markdown($body, ['html_input' => 'strip', 'allow_unsafe_links' => false]),
+                ];
+            }, $sections),
+            'reviews' => $this->orderReviews(['orders' => 1] + StudioExamples::REVIEWS),
+        ]);
+    }
+
+    /** @param array<string, int> $days */
+    private function orderReviews(array $days): array
+    {
+        return collect($days)->map(function (int $day, string $key): array {
+            $plan = $this->examples->plan($key);
+
+            return ['key' => $key, 'day' => $day, 'score' => $this->orderScore($plan), 'elements' => $this->renderer->canvas($plan)->elements];
+        })->values()->all();
     }
 
     private function orderScore(OppmData $plan): string

@@ -301,3 +301,19 @@ it('resumes only an unchanged demo after a lost response without replacing work'
     $this->post($url, $retry)->assertSessionHasErrors('example');
     expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($revision);
 });
+
+it('publishes all three illustrated reviews without exposing guest drafts', function (): void {
+    $this->withoutVite();
+    app()->instance('env', 'production');
+    $response = $this->get(route('article'))->assertOk()->assertDontSee('FASTrAC');
+    $sections = $response->inertiaProps('sections');
+    expect($sections)->toHaveCount(6)
+        ->and($sections[0]['heading'])->toBe('The work is on schedule. Is the goal?')
+        ->and($sections[3]['html'])->toContain('<table>', '16 orders')
+        ->and($response->inertiaProps('activePlan'))->toBeNull();
+    foreach ($response->inertiaProps('reviews') as $index => $review) {
+        expect($sections[$index + 2]['heading'])->toStartWith('Day '.$review['day'].' ·')
+            ->and($review['elements'])->not->toBeEmpty();
+    }
+    expect(array_column($response->inertiaProps('reviews'), 'score'))->toBe(['0 / 100 paid orders', '24 / 100 paid orders', '49 / 100 paid orders']);
+});
