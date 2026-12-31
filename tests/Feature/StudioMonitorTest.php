@@ -50,3 +50,28 @@ it('creates a private report with simulated data and no credentials or visitor r
         File::deleteDirectory($temp);
     }
 });
+
+it('keeps a rolling anonymous production history without visitor details', function (): void {
+    Http::preventStrayRequests();
+    Http::fake(['*/up' => Http::response('Application up'), '*/studio/blank.pdf' => Http::response('%PDF-'), '*' => Http::response('Website Redesign')]);
+    Process::fake(['*command:run*' => Process::result(output: "{}\n".json_encode(['exitCode' => 0, 'output' => "80\n100\n100000 100000\nusage_usec 0\nusage_usec 1000000\nACTIVITY\n".json_encode(['2026-12-31' => ['visit' => 25, 'explore' => 18, 'create' => 11, 'export' => 8, 'resume' => 2]])])), '*' => Process::result(output: '[]')]);
+    $original = storage_path();
+    $temp = sys_get_temp_dir().'/beta-'.bin2hex(random_bytes(8));
+    try {
+        app()->useStoragePath($temp);
+        $this->artisan('oppm:monitor --production --feedback-open=-1')->assertExitCode(2);
+        $this->artisan('oppm:monitor --production --feedback-open=2')->assertSuccessful();
+        $this->travel(1)->day();
+        $this->artisan('oppm:monitor --production')->assertSuccessful();
+        $file = storage_path('app/private/beta-observations.json');
+        expect(File::json($file))->toHaveCount(2);
+        expect(File::get(storage_path('app/private/beta-monitor.html')))->toContain('PUBLIC BETA', '50.0%', '80.0%', 'Product activity', '<td>25</td>', 'Example only', 'Not reviewed', 'Review')->not->toContain('Private staging password');
+        $this->travel(7)->days();
+        $this->artisan('oppm:monitor --production')->assertSuccessful();
+        expect(File::json($file))->toHaveCount(2);
+        Http::assertNotSent(fn ($request) => $request->hasHeader('Authorization') || ! str_starts_with($request->url(), 'https://oppm-studio.3neti.com/'));
+    } finally {
+        app()->useStoragePath($original);
+        File::deleteDirectory($temp);
+    }
+});

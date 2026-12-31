@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CountBetaActivity;
 use App\Http\Middleware\GuestSecurity;
 use App\Http\Middleware\GuestStudioOnly;
 use App\Http\Middleware\HandleAppearance;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
+            CountBetaActivity::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

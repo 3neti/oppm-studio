@@ -396,8 +396,19 @@ async function clear() {
                         <summary
                             class="cursor-pointer font-bold text-slate-900"
                         >
-                            Hosting logs and email
+                            Usage counts, hosting logs and email
                         </summary>
+                        <p class="mt-2">
+                            On the public beta we count gallery visits, demo
+                            starts, plan creation, PDF downloads and resumed
+                            work once per action per session each UTC day. We
+                            use the existing session to avoid repeat counts. The
+                            counters contain no identifiers or plan content. We
+                            keep daily totals for up to seven days. Clearing
+                            your session leaves those totals unchanged. We skip
+                            counting when your browser sends Do Not Track or
+                            Global Privacy Control.
+                        </p>
                         <p class="mt-2">
                             Our hosting and network providers process IP
                             addresses, browser details, request paths, times and

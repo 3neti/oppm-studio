@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\BetaActivity;
 use App\Services\KwycReferenceRenderer;
 use App\Services\OppmYamlLoader;
 use App\Services\WorkPlanRenderer;
@@ -29,3 +30,7 @@ Artisan::command('oppm:hptf {--a3} {--sample : Render the partial progress simul
     File::put($path, $renderer->render($data, $a3));
     $this->info($path);
 })->purpose('Render HPTF using the approved KwYC grid');
+
+Artisan::command('oppm:activity', function (BetaActivity $activity): void {
+    $this->line(json_encode($activity->week(), JSON_THROW_ON_ERROR));
+})->purpose('Read seven UTC days of aggregate beta session counts');

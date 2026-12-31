@@ -261,7 +261,10 @@ async function useCopy(print: boolean) {
                     </button>
                 </template>
                 <template v-else>
-                    <Link class="primary" :href="studio()"
+                    <Link
+                        class="primary"
+                        :href="studio()"
+                        :headers="{ 'X-Studio-Continue': '1' }"
                         >Continue working <ArrowRight :size="16"
                     /></Link>
                     <a

@@ -7,11 +7,12 @@ class StudioMonitor
     public const APP_ID = 'app-a396d027-da6b-43d5-9760-2c819ebf6861';
 
     /** @return list<array{string,string,string,string}> */
-    public function assess(array $checks, ?array $logs, ?array $usage): array
+    public function assess(array $checks, ?array $logs, ?array $usage, bool $production = false): array
     {
         $rows = [];
         foreach ($checks as $name => [$code, $ms, $valid]) {
             $state = match (true) {
+                $production && $code === 401 => 'Critical',
                 in_array($code, [401, 403, 429], true) => 'Unknown',
                 ! $valid => 'Critical',
                 $ms > ($name === 'PDF export' ? 2000 : 1000) => 'Warning',
@@ -19,7 +20,7 @@ class StudioMonitor
             };
             $rows[] = [$name, $state, ($code ? "HTTP $code" : 'No response')." · $ms ms", match ($state) {
                 'Critical' => 'Repeat the check. Inspect Cloud health and deployment logs. Roll back a confirmed regression.',
-                'Unknown' => 'Check staging credentials or quota before declaring an outage.',
+                'Unknown' => 'Check edge restrictions, authentication or quota before declaring an outage.',
                 'Warning' => 'Retest warm. Check logs for slow requests and cold starts.',
                 default => 'Expected response received.',
             }];
@@ -53,6 +54,22 @@ class StudioMonitor
             $rows[] = [$label, ! $known ? 'Unknown' : ($spent >= $limit ? 'Critical' : ($spent >= $limit * 0.8 ? 'Warning' : 'OK')),
                 $known ? sprintf('$%.2f of $%.2f', $spent / 100, $limit / 100) : ($limit ? sprintf('Unverified · $%.2f target', $limit / 100) : 'Unavailable'),
                 $label === 'Organization' ? 'All applications combined. Review shared resources and billing alerts separately.' : 'Review the application line item at 80% of the proposed budget. Check shared charges separately.'];
+        }
+
+        return $rows;
+    }
+
+    /** @return list<array{string,string,string,string}> */
+    public function resources(?string $sample): array
+    {
+        $cpu = $memory = null;
+        if (preg_match('/^(\d+)\s+(\d+)\s+(\d+) (\d+)\s+usage_usec (\d+)\s+usage_usec (\d+)$/', trim($sample ?? ''), $m) && min($m[2], $m[3], $m[4]) > 0 && $m[6] >= $m[5]) {
+            $memory = 100 * $m[1] / $m[2];
+            $cpu = 100 * ($m[6] - $m[5]) * $m[4] / (2000000 * $m[3]);
+        }
+        $rows = [];
+        foreach (['CPU' => [$cpu, 70], 'Memory' => [$memory, 75]] as $label => [$value,$limit]) {
+            $rows[] = [$label, $value === null ? 'Unknown' : ($value >= $limit ? 'Warning' : 'OK'), $value === null ? 'Unavailable' : sprintf('%.1f%%', $value), ($label === 'CPU' ? 'Approximate two-second sample. ' : 'Container usage including cache. ')."Check Cloud charts for sustained usage above $limit% before scaling."];
         }
 
         return $rows;
