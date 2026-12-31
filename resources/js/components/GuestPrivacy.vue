@@ -13,6 +13,12 @@ const page = usePage<{
     privacyOperator: string | null;
     privacyEmail: string | null;
 }>();
+const headings = {
+    privacy: 'Privacy and data',
+    terms: 'Beta terms',
+    feedback: 'Feedback',
+};
+const panel = ref<keyof typeof headings>('privacy');
 const dialog = ref<HTMLDialogElement>();
 const cancel = ref<HTMLButtonElement>();
 const confirming = ref(false);
@@ -42,12 +48,18 @@ onMounted(() => {
     }
 });
 
-function open() {
+function open(section: keyof typeof headings) {
+    panel.value = section;
     confirming.value = false;
     problem.value = '';
     result.value = '';
-    void read();
+
+    if (section === 'privacy') {
+        void read();
+    }
+
     dialog.value?.showModal();
+    dialog.value?.scrollTo(0, 0);
 }
 
 async function toggle() {
@@ -142,14 +154,35 @@ async function clear() {
                       : 'Your first edit autosaves one plan in this browser. On a shared device, turn it off first.'
             }}
         </p>
-        <button
-            type="button"
-            class="inline-flex min-h-9 items-center gap-1.5 font-semibold text-teal-800 hover:underline"
-            :disabled="disabled"
-            @click="open"
+        <div
+            class="flex flex-wrap items-center gap-x-3 font-semibold text-teal-800"
         >
-            <ShieldCheck :size="16" />Privacy
-        </button>
+            <button
+                type="button"
+                class="inline-flex min-h-9 items-center gap-1.5 font-semibold text-teal-800 hover:underline"
+                :disabled="disabled"
+                @click="open('privacy')"
+            >
+                <ShieldCheck :size="16" />Privacy
+            </button>
+            <button
+                type="button"
+                class="min-h-9 hover:underline"
+                :disabled="disabled"
+                @click="open('terms')"
+            >
+                Beta terms
+            </button>
+            <button
+                v-if="page.props.privacyEmail"
+                type="button"
+                class="min-h-9 hover:underline"
+                :disabled="disabled"
+                @click="open('feedback')"
+            >
+                Feedback
+            </button>
+        </div>
         <p
             v-if="result"
             role="status"
@@ -172,12 +205,12 @@ async function clear() {
                         id="privacy-heading"
                         class="text-xl font-bold text-slate-900"
                     >
-                        {{ confirming ? 'Clear my data?' : 'Privacy and data' }}
+                        {{ confirming ? 'Clear my data?' : headings[panel] }}
                     </h2>
                     <button
                         type="button"
                         class="grid size-10 cursor-pointer place-items-center rounded-full hover:bg-slate-100"
-                        aria-label="Close privacy"
+                        :aria-label="'Close ' + panel"
                         :disabled="busy"
                         @click="dialog?.close()"
                     >
@@ -220,6 +253,96 @@ async function clear() {
                         </button>
                     </div>
                 </div>
+                <div v-else-if="panel === 'terms'" class="space-y-4 p-5">
+                    <p
+                        class="rounded-xl bg-teal-50 p-4 font-semibold text-teal-950"
+                    >
+                        OPPM Studio is a free guest beta
+                        <span v-if="page.props.privacyOperator">
+                            operated by {{ page.props.privacyOperator }}</span
+                        >. No account or subscription is required.
+                    </p>
+                    <section>
+                        <h3 class="font-bold text-slate-900">Your plans</h3>
+                        <p>
+                            You keep your rights to your work. Only use material
+                            you have permission to share. We process it to run
+                            the service. Leave out confidential, sensitive and
+                            identifying records.
+                        </p>
+                    </section>
+                    <section>
+                        <h3 class="font-bold text-slate-900">
+                            Keep your own copies
+                        </h3>
+                        <p>
+                            Features and availability may change. Sessions can
+                            expire and browser drafts can be lost. Save a PDF
+                            for your records and an unchanged YAML export to
+                            edit later on this installation. Exports may not
+                            work on a different installation.
+                        </p>
+                    </section>
+                    <section>
+                        <h3 class="font-bold text-slate-900">
+                            Check before relying on a plan
+                        </h3>
+                        <p>
+                            Examples and AI suggestions are planning aids. Check
+                            dates, budgets and official requirements yourself.
+                            Your AI provider’s terms apply when you use its
+                            services.
+                        </p>
+                    </section>
+                    <section>
+                        <h3 class="font-bold text-slate-900">Fair use</h3>
+                        <p>
+                            Use Studio lawfully. Do not disrupt other visitors,
+                            bypass request limits or try to access someone
+                            else’s data. We may restrict misuse or pause the
+                            beta for maintenance.
+                        </p>
+                    </section>
+                    <p v-if="page.props.privacyEmail">
+                        Questions?
+                        <a
+                            class="font-semibold text-teal-800 underline"
+                            :href="'mailto:' + page.props.privacyEmail"
+                            >{{ page.props.privacyEmail }}</a
+                        >
+                    </p>
+                </div>
+                <div v-else-if="panel === 'feedback'" class="space-y-4 p-5">
+                    <p>
+                        What were you trying to do? Tell us what happened and
+                        what you expected. For a bug, include your device,
+                        browser and the steps to reproduce it.
+                    </p>
+                    <p class="rounded-xl bg-amber-50 p-4 text-amber-950">
+                        Leave out personal details, passwords, project files and
+                        screenshots of private work.
+                    </p>
+                    <p>
+                        Your email app opens a draft. Studio adds only the
+                        address and subject. Nothing is sent until you send it.
+                    </p>
+                    <a
+                        class="flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 font-semibold text-white hover:bg-teal-900"
+                        :href="
+                            'mailto:' +
+                            page.props.privacyEmail +
+                            '?subject=OPPM%20Studio%20feedback'
+                        "
+                        >Open email draft</a
+                    >
+                    <p>
+                        No email app? Write to
+                        <strong class="select-all">{{
+                            page.props.privacyEmail
+                        }}</strong>
+                        with the subject “OPPM Studio feedback”.
+                    </p>
+                </div>
                 <div v-else class="space-y-4 p-5">
                     <div
                         class="space-y-2 rounded-xl bg-teal-50 p-4 text-teal-950"
@@ -255,29 +378,68 @@ async function clear() {
                     <section>
                         <h3 class="font-bold text-slate-900">Guest session</h3>
                         <p>
-                            Studio processes edits, imports, previews and
-                            exports on the server. Restoring a draft sends it
-                            back to Studio. Our staging server is hosted by
-                            Laravel Cloud in Singapore.
+                            Studio uses cookies to keep your session and protect
+                            requests. Laravel Cloud in Singapore processes your
+                            plan text, assignments, progress and imports to
+                            display, update and export your plan. Restoring a
+                            draft sends it back to Studio.
                         </p>
                         <p class="mt-2">
-                            Access expires after
+                            Session access expires after
                             {{ page.props.sessionMinutes }} minutes of
-                            inactivity. On staging, the first guest request
-                            after each 15-minute cleanup interval checks for
-                            expired session files. Files can remain while the
-                            service is idle.
+                            inactivity. Requests trigger checks for expired
+                            session files at 15-minute intervals. Files can
+                            remain longer when the service is idle.
                         </p>
                     </section>
-                    <section>
-                        <h3 class="font-bold text-slate-900">What you share</h3>
-                        <p>
-                            Keep sensitive records out of plans. PDF and YAML
-                            downloads are readable. Review copied prompts before
-                            sending them to an AI provider. Clearing a plan does
-                            not delete hosting logs.
+                    <details>
+                        <summary
+                            class="cursor-pointer font-bold text-slate-900"
+                        >
+                            Hosting logs and email
+                        </summary>
+                        <p class="mt-2">
+                            Our hosting and network providers process IP
+                            addresses, browser details, request paths, times and
+                            errors to deliver the service, prevent abuse and
+                            diagnose faults. Hosting logs follow the provider’s
+                            retention settings.
                         </p>
-                    </section>
+                        <p class="mt-2">
+                            If you email us, we and our email provider process
+                            your address and message to respond and investigate.
+                            Keep personal records out of reports. Clearing a
+                            plan does not delete logs or emails.
+                        </p>
+                    </details>
+                    <details>
+                        <summary
+                            class="cursor-pointer font-bold text-slate-900"
+                        >
+                            Downloads and AI tools
+                        </summary>
+                        <p class="mt-2">
+                            PDF and YAML files are readable. Store them
+                            securely. Studio does not send your plan directly to
+                            an AI provider. Review prompts before sharing them.
+                            External copies follow the recipient’s privacy
+                            practices.
+                        </p>
+                    </details>
+                    <details>
+                        <summary
+                            class="cursor-pointer font-bold text-slate-900"
+                        >
+                            Your choices and privacy requests
+                        </summary>
+                        <p class="mt-2">
+                            You can turn off autosave, edit or export your plan
+                            and clear your data below. Contact us about access,
+                            correction, deletion or objections to processing.
+                            You may raise concerns with the Philippine National
+                            Privacy Commission.
+                        </p>
+                    </details>
                     <p
                         v-if="
                             page.props.privacyOperator ||
