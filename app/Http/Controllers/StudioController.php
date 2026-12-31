@@ -128,6 +128,7 @@ class StudioController extends Controller
         $measures = $this->editorMeasures($plan);
 
         return Inertia::render('Studio', [
+            'autosaveFrom' => session('studio.autosaveFrom'),
             'startBlank' => session('startBlank', false),
             'personalized' => session('personalized', false),
             'independent' => isset($draft['source']),

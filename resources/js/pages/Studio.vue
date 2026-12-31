@@ -94,6 +94,7 @@ const props = defineProps<
         edited: boolean;
         independent: boolean;
         starterYaml: string;
+        autosaveFrom: string | null;
         snapshot: string | null;
         revision: string;
         currentStats: DraftStats;
@@ -1985,6 +1986,7 @@ function onScroll() {
             />
             <LocalDraft
                 ref="localDialog"
+                :autosave-from="autosaveFrom"
                 :project="project"
                 :disabled="saving || inspecting || !!moving"
                 :snapshot="snapshot"

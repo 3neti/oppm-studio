@@ -543,7 +543,9 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                                       ? 'Each block counts three working days.'
                                       : ''
                             }}
-                            A budget adds a spending tracker to your dashboard.
+                            A budget adds a spending tracker. Studio autosaves
+                            one plan in this browser unless disabled or a
+                            different copy exists.
                         </p>
                     </div>
                     <ExampleSchedule

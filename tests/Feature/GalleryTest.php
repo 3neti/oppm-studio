@@ -266,3 +266,25 @@ it('summarizes active work and prints a different saved draft without replacing 
     $this->post(route('studio.restoreDraft'), ['snapshot' => $snapshot, 'expectedRevision' => 'none'])->assertSessionHasNoErrors();
     expect($this->get(route('home'))->inertiaProps('activePlan'))->toEqual($summary);
 });
+
+it('signals autosave only for new personal plans and committed guest changes', function (): void {
+    $this->withoutVite();
+    $read = fn () => $this->get(route('studio'))->assertOk()->inertiaProps();
+    $this->post(route('studio.startExample', 'website'));
+    $demo = $read();
+    expect($demo['autosaveFrom'])->toBeNull();
+    $this->patch(route('studio.progress'), ['task' => 5, 'kind' => 'day', 'marker' => 7, 'complete' => true])->assertSessionHasNoErrors();
+    $updated = $read();
+    expect($updated['autosaveFrom'])->toBe($demo['revision'])->and($read()['autosaveFrom'])->toBeNull();
+    $this->post(route('studio.undo'));
+    expect($read()['autosaveFrom'])->toBe($updated['revision']);
+    $this->post(route('studio.redo'));
+    expect($read()['autosaveFrom'])->toBe($demo['revision']);
+    $this->post(route('studio.startExample', 'wedding'), ['mode' => 'mine', 'project' => 'Reception', 'leader' => 'Sam', 'objective' => 'Plan the day', 'replace' => true]);
+    $mine = $read();
+    expect($mine['autosaveFrom'])->toBe('empty');
+    $this->post(route('studio.restoreDraft'), ['snapshot' => $updated['snapshot']]);
+    expect($read()['autosaveFrom'])->toBeNull();
+    $this->delete(route('studio.reset'));
+    expect($read()['autosaveFrom'])->toBeNull();
+});

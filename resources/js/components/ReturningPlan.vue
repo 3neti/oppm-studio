@@ -18,12 +18,18 @@ const saved = ref<Copy>();
 const error = ref('');
 const busy = ref(false);
 const plans = computed(() => {
-    const rows: (Plan & { local: boolean; time?: number })[] = [];
+    const rows: (Plan & {
+        local: boolean;
+        time?: number;
+        automatic?: boolean;
+    })[] = [];
     const copy = saved.value;
 
     if (props.active) {
         rows.push({
             ...props.active,
+            automatic:
+                copy?.revision === props.active.revision && copy.automatic,
             local: false,
             time:
                 copy?.revision === props.active.revision
@@ -222,7 +228,7 @@ async function useCopy(print: boolean) {
                     >
                     <span v-if="plan.budget">Budget {{ plan.budget }}</span>
                     <span v-if="plan.time"
-                        >Saved
+                        >{{ plan.automatic ? 'Autosaved' : 'Saved' }}
                         {{
                             new Date(plan.time).toLocaleString(undefined, {
                                 dateStyle: 'medium',
@@ -235,8 +241,8 @@ async function useCopy(print: boolean) {
                     Restoring or printing sends this copy to Studio.
                 </p>
                 <p v-else-if="!plan.time" class="mt-2 text-xs text-[#526b67]">
-                    Use Local draft in Studio to keep a copy after this session
-                    ends.
+                    Open Local draft in Studio to review autosave and saved
+                    copies.
                 </p>
             </div>
             <div

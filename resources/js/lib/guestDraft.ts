@@ -1,5 +1,6 @@
 export type Stats = { tasks: number; complete: number; squares: number };
 export type Copy = {
+    automatic?: boolean;
     project?: string;
     snapshot: string;
     revision: string;
@@ -7,11 +8,19 @@ export type Copy = {
     time: number;
 };
 const key = 'guest-v1';
-export async function guestDraft(
-    action: 'read' | 'save' | 'delete' = 'read',
-    expectedTime?: number,
-    copy?: Copy,
-): Promise<Copy | undefined> {
+type Change =
+    | { action: 'read' }
+    | { action: 'toggle'; paused: boolean }
+    | { action: 'delete'; expectedTime?: number }
+    | { action: 'save'; copy: Copy; expectedTime?: number }
+    | { action: 'auto'; copy: Copy; from: string };
+type State = { copy?: Copy; paused: boolean };
+
+export async function guestDraft() {
+    return (await draftState({ action: 'read' })).copy;
+}
+
+export async function draftState(change: Change): Promise<State> {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
         const request = indexedDB.open('oppm-studio', 1);
         request.onupgradeneeded = () =>
@@ -21,18 +30,57 @@ export async function guestDraft(
     });
 
     try {
-        return await new Promise<Copy | undefined>((resolve, reject) => {
+        return await new Promise<State>((resolve, reject) => {
             const tx = db.transaction(
                 'drafts',
-                action === 'read' ? 'readonly' : 'readwrite',
+                change.action === 'read' ? 'readonly' : 'readwrite',
             );
             tx.onabort = () => reject(tx.error);
             const store = tx.objectStore('drafts');
             const read = store.get(key);
-            read.onsuccess = () => {
-                const existing: Copy | undefined = read.result;
+            const setting = store.get(key + '-paused');
+            setting.onsuccess = () => {
+                const state: State = {
+                    copy: read.result,
+                    paused: setting.result === true,
+                };
+                const old = state.copy;
+                tx.oncomplete = () => resolve(state);
 
-                if (action !== 'read' && existing?.time !== expectedTime) {
+                if (change.action === 'read') {
+                    return;
+                }
+
+                if (change.action === 'toggle' || change.action === 'delete') {
+                    if (
+                        change.action === 'delete' &&
+                        old?.time !== change.expectedTime
+                    ) {
+                        reject(
+                            new Error(
+                                'Another tab changed this draft. Reopen Local draft to review it.',
+                            ),
+                        );
+
+                        return;
+                    }
+
+                    state.paused = change.action === 'delete' || change.paused;
+                    store.put(state.paused, key + '-paused');
+
+                    if (change.action === 'delete') {
+                        store.delete(key);
+                        state.copy = undefined;
+                    }
+
+                    return;
+                }
+
+                if (change.action === 'auto') {
+                    if (state.paused || (old && old.revision !== change.from)) {
+                        return;
+                    }
+                } else if (old?.time !== change.expectedTime) {
                     reject(
                         new Error(
                             'Another tab changed this draft. Reopen Local draft to review it.',
@@ -42,15 +90,11 @@ export async function guestDraft(
                     return;
                 }
 
-                if (action === 'save' && copy) {
-                    store.put(copy, key);
-                    tx.oncomplete = () => resolve(copy);
-                } else if (action === 'delete') {
-                    store.delete(key);
-                    tx.oncomplete = () => resolve(undefined);
-                } else {
-                    tx.oncomplete = () => resolve(existing);
-                }
+                state.copy = {
+                    ...change.copy,
+                    time: Math.max(Date.now(), (old?.time ?? 0) + 1),
+                };
+                store.put(state.copy, key);
             };
         });
     } finally {

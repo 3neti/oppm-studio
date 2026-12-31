@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\StudioPlanBuilder;
 use App\Services\StudioYaml;
 use Closure;
 use Illuminate\Http\Request;
@@ -33,7 +34,14 @@ class RequireStudioPlan
 
             return to_route('home')->with('missingPlan', true);
         }
+        $track = ! $request->isMethodSafe() && ! $request->routeIs('studio.reset', 'studio.restoreDraft', 'studio.savedPdf', 'studio.previewPlan', 'studio.previewUpdate')
+            && (! $request->routeIs('studio.startExample') || ($request->input('mode') === 'mine' && ! $request->boolean('blank')));
+        $before = $track ? session(self::DRAFT, []) : [];
         $response = $next($request);
+        if ($track && $response->isRedirect() && self::active() && $before !== session(self::DRAFT)) {
+            $newPlan = $request->routeIs('studio.startExample', 'studio.createPlan', 'studio.importYaml');
+            session()->flash('studio.autosaveFrom', $newPlan ? 'empty' : hash('sha256', StudioPlanBuilder::payload($before)));
+        }
         $response->headers->set('Cache-Control', 'private, no-store');
 
         return $response;
