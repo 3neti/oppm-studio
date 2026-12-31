@@ -64,7 +64,7 @@ function pdfPageCommands(string $pdf): string
         }
     }
 
-    $page = preg_replace_callback('~(BT /(F\d+) [^\n]+? Td \()(.*?)(\) Tj)~s', function (array $match) use ($maps): string {
+    $page = preg_replace_callback('~(BT (?:/(F\d+) )?[^\n]+? Td \()(.*?)(\) Tj)~s', function (array $match) use ($maps): string {
         $text = stripcslashes($match[3]);
         if (isset($maps[$match[2]])) {
             $text = implode('', array_map(fn (string $id): string => $maps[$match[2]][$id] ?? '�', str_split($text, 2)));

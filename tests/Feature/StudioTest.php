@@ -929,7 +929,11 @@ it('derives completion after shortening or extending a schedule without recordin
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('rows.2.completed_months', [1, 3, 4])->where('rows.2.completed_key_results', []));
 });
 
-it('keeps risk action, owners and review timing live until the written note is selected', function (): void {
+it('keeps risk action, owners and review timing live until the written note is selected', function (bool $fallback): void {
+    if ($fallback) {
+        config(['app.oppm_font_directory' => storage_path('framework/testing/absent-fonts')]);
+    }
+
     $this->withoutVite();
     $page = $this->get(route('studio'));
     $note = $page->inertiaProps('summary.3.note');
@@ -955,7 +959,7 @@ it('keeps risk action, owners and review timing live until the written note is s
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.3.status', 'complete')->where('summary.3.note', $note)->where('summary.3.commentary', fn ($value) => str_starts_with($value, 'Resolved') && ! str_contains($value, 'Day 6')));
     $this->post(route('studio.undo'));
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.3.commentary', $line));
-});
+})->with(['configured fonts' => false, 'core fonts' => true]);
 
 it('moves linked risk deadlines with days and clears a removed deadline', function (): void {
     $this->withoutVite();
