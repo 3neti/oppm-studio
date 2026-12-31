@@ -84,5 +84,6 @@ it('serves public PDFs and separates anonymous download totals from plan exports
     expect($this->activity->week()[now('UTC')->toDateString()][$counter])->toBe(1);
 })->with([
     ['white-paper', 'The-One-Page-Execution-System.pdf', 'white_paper'],
+    ['execution-map', 'The-One-Page-Execution-Map.pdf', 'execution_map'],
     ['worksheet', 'Review-Agenda-and-Worksheet.pdf', 'worksheet'],
 ]);

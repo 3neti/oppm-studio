@@ -11,9 +11,9 @@ class BetaActivity
 
     public const VIDEO_ACTIONS = ['executive_start', 'executive_finish', 'walkthrough_start', 'walkthrough_finish'];
 
-    public const PUBLICATIONS = ['white-paper' => 'white_paper', 'worksheet' => 'worksheet'];
+    public const PUBLICATIONS = ['white-paper' => 'white_paper', 'execution-map' => 'execution_map', 'worksheet' => 'worksheet'];
 
-    public const EXTRA_ACTIONS = [...self::VIDEO_ACTIONS, 'white_paper', 'worksheet'];
+    public const EXTRA_ACTIONS = [...self::VIDEO_ACTIONS, 'white_paper', 'execution_map', 'worksheet'];
 
     public const ACTIONS = ['visit', 'explore', 'create', 'export', 'resume'];
 

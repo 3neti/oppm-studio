@@ -66,7 +66,7 @@ table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:6px 9
 <article>
 <h2>Free resource downloads</h2>
 <p>Successful PDF responses, counted once per resource per session each UTC day. These totals exclude plan exports.</p>
-@foreach (['white_paper'=>'The One-Page Execution System','worksheet'=>'Review agenda and worksheet'] as $key=>$label)
+@foreach (['white_paper'=>'The One-Page Execution System','execution_map'=>'The One-Page Execution Map','worksheet'=>'Review agenda and worksheet'] as $key=>$label)
 <div class="row"><span>{{ $label }}</span><strong>{{ array_sum(array_column(array_filter($report['days']), $key)) }}</strong></div>
 @endforeach
 </article>

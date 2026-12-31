@@ -401,13 +401,13 @@ async function clear() {
                         <p class="mt-2">
                             On the public beta we count gallery visits, demo
                             starts, video starts and finishes for each cut, plan
-                            creation, plan PDF downloads, downloads of the white
-                            paper and worksheet separately, and resumed work
-                            once per action per session each UTC day. We also
-                            count which public demo you explore first that day
-                            in that session. We use the existing session to
-                            avoid repeat counts. The counters contain no
-                            identifiers or plan content. We store anonymous
+                            creation, plan PDF downloads, downloads of each
+                            white paper and the worksheet separately, and
+                            resumed work once per action per session each UTC
+                            day. We also count which public demo you explore
+                            first that day in that session. We use the existing
+                            session to avoid repeat counts. The counters contain
+                            no identifiers or plan content. We store anonymous
                             daily totals in a managed database in Singapore for
                             the current UTC calendar month and the previous 12
                             months. Older rows are removed on the next activity

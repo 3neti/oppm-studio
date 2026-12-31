@@ -91,6 +91,7 @@ class GalleryController extends Controller
     {
         $filename = match ($document) {
             'white-paper' => 'The-One-Page-Execution-System.pdf',
+            'execution-map' => 'The-One-Page-Execution-Map.pdf',
             'worksheet' => 'Review-Agenda-and-Worksheet.pdf',
         };
 
