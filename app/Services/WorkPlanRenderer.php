@@ -19,7 +19,7 @@ class WorkPlanRenderer
      */
     public function render(?OppmData $data = null, bool $a3 = false, bool $monochrome = false, bool $blank = false): string
     {
-        $pdf = new TCPDF('L', 'pt', $a3 ? 'A3' : self::PAGE_SIZE);
+        $pdf = new SheetPdf('L', 'pt', $a3 ? 'A3' : self::PAGE_SIZE);
         $pdf->setPrintHeader(false);
         $pdf->setPrintFooter(false);
         $pdf->SetMargins(0, 0, 0);
@@ -48,7 +48,7 @@ class WorkPlanRenderer
 
     public function canvas(?OppmData $data): SvgCanvas
     {
-        $metrics = new TCPDF('L', 'pt', self::PAGE_SIZE);
+        $metrics = new SheetPdf('L', 'pt', self::PAGE_SIZE);
         $font = $this->registerFonts($metrics) ? 'arimo' : 'helvetica';
         $canvas = new SvgCanvas($metrics);
         $this->grid($canvas, $data, $data->presentation['diagonal_width'] ?? 1.0, $data === null);
@@ -110,8 +110,7 @@ class WorkPlanRenderer
             }
         }
 
-        $cache = storage_path('framework/cache/oppm-arimo-1-opensans-1/');
-        File::ensureDirectoryExists($cache);
+        $cache = SheetPdf::fontCache();
         foreach ($faces as $face => $style) {
             $family = $face === 'OpenSans-Regular' ? 'opensans' : 'arimo';
             $metrics = $cache.$family.strtolower($style).'.json';

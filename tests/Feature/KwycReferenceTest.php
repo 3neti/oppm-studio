@@ -61,3 +61,18 @@ it('renders with generated core fonts when sheet fonts are unavailable', functio
     expect($pdf)->toContain('/BaseFont /Helvetica')
         ->and(pdfPageCommands($pdf))->toContain('KwYC Check', 'Work Plan');
 });
+
+it('loads font metrics outside the web entry point for both renderers', function (): void {
+    $cwd = getcwd();
+    $script = $_SERVER['SCRIPT_FILENAME'];
+    try {
+        chdir(public_path());
+        $_SERVER['SCRIPT_FILENAME'] = public_path('index.php');
+        $renderer = app(WorkPlanRenderer::class);
+        expect($renderer->canvas(null)->elements)->not->toBeEmpty()
+            ->and($renderer->render(blank: true))->toContain('+Arimo-Regular', '+OpenSans-Regular');
+    } finally {
+        chdir($cwd);
+        $_SERVER['SCRIPT_FILENAME'] = $script;
+    }
+});
