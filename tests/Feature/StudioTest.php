@@ -4,6 +4,10 @@ use App\Services\OppmYamlLoader;
 use Illuminate\Support\Facades\Crypt;
 use Inertia\Testing\AssertableInertia as Assert;
 
+beforeEach(function (): void {
+    config(['studio.test_fixture' => resource_path('oppm/fastrac_task_7_partial_progress.yaml')]);
+});
+
 it('draws the Day 3 sample with readable SVG primitives for local guests', function (): void {
     $this->withoutVite()->get(route('studio'))->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('Studio')
@@ -1087,7 +1091,7 @@ it('round trips Task 7 editor state, rendered content and funding through YAML',
         return gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
     };
     $content = $pdfPage();
-    $yaml = $this->get(route('studio.exportYaml'))->assertDownload('fastrac-task-7.yaml')->getContent();
+    $yaml = $this->get(route('studio.exportYaml'))->assertDownload('studio-plan.yaml')->getContent();
     $file = tempnam(sys_get_temp_dir(), 'oppm');
     try {
         file_put_contents($file, $yaml);

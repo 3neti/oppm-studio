@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Data\DashboardItemData;
+use App\Http\Middleware\RequireStudioPlan;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StudioDashboardRequest extends FormRequest
@@ -10,7 +11,7 @@ class StudioDashboardRequest extends FormRequest
     /** @return array<string,string> */
     public function rules(): array
     {
-        $independent = session()->has('studio.task7.day3.source');
+        $independent = RequireStudioPlan::active();
 
         return [
             'measures' => $independent ? 'required|list|min:1|max:4' : 'required|list|min:2|max:6',

@@ -9,3 +9,10 @@
 CHANGELOG.md export-ignore
 README.md export-ignore
 .github/workflows/browser-tests.yml export-ignore
+
+# Keep private project fixtures and regression material out of guest release archives.
+resources/oppm/fastrac* export-ignore
+resources/oppm/hptf* export-ignore
+resources/oppm/kwyc export-ignore
+tests export-ignore
+docs export-ignore

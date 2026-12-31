@@ -9,7 +9,15 @@ use Symfony\Component\Yaml\Yaml;
 
 class StudioYaml
 {
-    public const SAMPLE = 'oppm/fastrac_task_7_partial_progress.yaml';
+    public static function testFixture(): ?string
+    {
+        return app()->runningUnitTests() ? config('studio.test_fixture') : null;
+    }
+
+    public static function version(): string
+    {
+        return self::testFixture() ? 'fixture-v1-'.hash_file('sha256', self::testFixture()) : 'guest-v1';
+    }
 
     /** @param array<int|string, mixed> $changes */
     public function export(OppmData $plan, array $changes): string
@@ -34,7 +42,7 @@ class StudioYaml
         unset($risk);
         $document = [
             'oppm' => $root,
-            'studio' => ['baseline' => $this->baseline(), 'changes' => $changes],
+            'studio' => ['baseline' => self::version(), 'changes' => $changes],
         ];
         $document['signature'] = $this->signature($document);
 
@@ -49,14 +57,14 @@ class StudioYaml
         } catch (ParseException $exception) {
             throw ValidationException::withMessages(['yaml' => 'Invalid YAML near line '.max(1, $exception->getParsedLine()).'. Check indentation and remove aliases.']);
         }
-        if ($document === Yaml::parseFile(resource_path(self::SAMPLE))) {
+        if (self::testFixture() && $document === Yaml::parseFile(self::testFixture())) {
             return [];
         }
         if (is_array($document) && ! array_key_exists('studio', $document) && ! array_key_exists('signature', $document)) {
             return app(StudioPlanSchema::class)->draft($document);
         }
         if (! is_array($document) || ! is_array($document['oppm'] ?? null)
-            || ($document['studio']['baseline'] ?? null) !== $this->baseline()
+            || ($document['studio']['baseline'] ?? null) !== self::version()
             || ! is_array($document['studio']['changes'] ?? null)) {
             throw ValidationException::withMessages(['yaml' => 'Use the starter format or an unchanged Studio export.']);
         }
@@ -67,11 +75,6 @@ class StudioYaml
         }
 
         return $document['studio']['changes'];
-    }
-
-    private function baseline(): string
-    {
-        return 'task7-v1-'.hash_file('sha256', resource_path(self::SAMPLE));
     }
 
     /** @param array<string, mixed> $document */

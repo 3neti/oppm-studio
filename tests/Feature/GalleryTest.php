@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Facades\Crypt;
+
 it('shows only fictional examples and opens the exact preview without signing in', function (): void {
     $this->withoutVite();
     $home = $this->get(route('home'))->assertOk()->assertDontSee('FASTrAC')->assertDontSee('Lester Hurtado');
@@ -32,12 +34,60 @@ it('protects existing edits and resets guest copies to the selected example', fu
     expect($this->get(route('studio'))->inertiaProps('project'))->toBe('Website Redesign');
 });
 
-it('allows production previews without enabling the private editor', function (): void {
+it('serves production guests without consulting legacy private sessions', function (): void {
     $this->withoutVite();
     app()->instance('env', 'production');
-    expect($this->get(route('home'))->assertOk()->inertiaProps('editable'))->toBeFalse();
-    $this->get(route('studio'))->assertNotFound();
-    $this->post(route('studio.startExample', 'product'), ['_token' => csrf_token()])->assertNotFound();
+    config(['studio.test_fixture' => resource_path('oppm/fastrac_task_7_partial_progress.yaml')]);
+    $this->withSession(['studio.task7.day3' => ['source' => ['private' => 'Lester Hurtado']], 'studio.example' => 'fastrac', 'studio.task7.day3_undo' => [['label' => 'private']]]);
+    expect($this->get(route('home'))->assertOk()->inertiaProps('hasWork'))->toBeFalse();
+    $this->get(route('studio'))->assertRedirect(route('home'))->assertSessionHas('missingPlan');
+    $this->get(route('studio.pdf'))->assertGone();
+    $this->get(route('studio.exportYaml'))->assertGone();
+    $this->post(route('studio.startExample', 'product'), ['_token' => csrf_token()])->assertRedirect(route('studio'));
+    $page = $this->get(route('studio'))->assertOk()->assertDontSee('Lester Hurtado')->assertDontSee('FASTrAC');
+    expect($page->inertiaProps('project'))->toBe('Product Launch')->and($page->inertiaProps('undoLabel'))->toBeNull();
+    $this->get(route('studio.exportYaml'))->assertDownload('studio-plan.yaml')->assertSeeText('guest-v1')->assertDontSee('task7');
+    $this->get(route('studio.pdf'))->assertOk();
+    $this->delete(route('studio.reset'), ['_token' => csrf_token()])->assertRedirect(route('studio'));
+    expect($this->get(route('studio'))->inertiaProps('project'))->toBe('Product Launch');
+    $this->patch(route('studio.progress'), [], ['X-Inertia' => 'true'])->assertRedirect(route('home'));
+});
+
+it('rejects private exports and encrypted copies even with a shared application key', function (): void {
+    $this->withoutVite();
+    config(['studio.test_fixture' => resource_path('oppm/fastrac_task_7_partial_progress.yaml')]);
+    $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 5, 'complete' => true])->assertSessionHasNoErrors();
+    $snapshot = $this->get(route('studio'))->inertiaProps('snapshot');
+    $yaml = $this->get(route('studio.exportYaml'))->getContent();
+    config(['studio.test_fixture' => null]);
+    $this->flushSession();
+    $this->post(route('studio.startExample', 'library'))->assertSessionHasNoErrors();
+    $before = $this->get(route('studio'))->inertiaProps('revision');
+    $this->post(route('studio.restoreDraft'), compact('snapshot'))->assertSessionHasErrors('snapshot');
+    $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasErrors('yaml');
+    $this->post(route('studio.importYaml'), ['yaml' => file_get_contents(resource_path('oppm/fastrac_task_7_partial_progress.yaml'))])->assertSessionHasErrors('yaml');
+    expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($before);
+});
+
+it('fails closed after expiry and restores guest copies without the original session', function (): void {
+    $this->withoutVite();
+    $this->post(route('studio.startExample', 'wedding'));
+    $snapshot = $this->get(route('studio'))->inertiaProps('snapshot');
+    $yaml = $this->get(route('studio.exportYaml'))->getContent();
+    $this->flushSession();
+    foreach (['studio.reset' => 'DELETE', 'studio.undo' => 'POST', 'studio.redo' => 'POST', 'studio.progress' => 'PATCH', 'studio.updateHeader' => 'PATCH'] as $name => $method) {
+        $this->call($method, route($name))->assertRedirect(route('home'));
+    }
+    $this->postJson(route('studio.previewUpdate'))->assertGone();
+    $invalid = Crypt::encryptString(json_encode(['version' => 'guest-v1', 'changes' => []], JSON_THROW_ON_ERROR));
+    $this->post(route('studio.restoreDraft'), ['snapshot' => $invalid])->assertSessionHasErrors('plan');
+    $this->get(route('studio'))->assertRedirect(route('home'));
+    $this->post(route('studio.restoreDraft'), compact('snapshot'))->assertSessionHasNoErrors();
+    expect($this->get(route('studio'))->inertiaProps('project'))->toBe('Wedding Planning');
+    $this->flushSession();
+    $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasNoErrors();
+    $this->delete(route('studio.reset'))->assertSessionHasNoErrors();
+    expect($this->get(route('studio'))->inertiaProps('project'))->toBe('Wedding Planning');
 });
 
 it('keeps the current session when opening the blank editor from the gallery', function (): void {

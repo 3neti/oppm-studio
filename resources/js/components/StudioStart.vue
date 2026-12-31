@@ -730,7 +730,7 @@ watch(
     },
     { deep: true },
 );
-const recoveryKey = 'studio-blank-v1';
+const recoveryKey = 'studio-guest-blank-v1';
 const recovered = ref(false);
 const storageFailed = ref(false);
 const invalidField = ref('');
@@ -1070,7 +1070,7 @@ function example() {
                             ? '← Back'
                             : edited
                               ? 'Return to plan'
-                              : 'Continue to Task 7'
+                              : 'Continue to plan'
                     }}
                     <span v-if="stage === 'home'">→</span>
                 </button>

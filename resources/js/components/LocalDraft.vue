@@ -24,7 +24,7 @@ const labels = {
     complete: 'Completed tasks',
     squares: 'Filled squares',
 };
-const key = 'task7-day3';
+const key = 'guest-v1';
 
 async function access(action: 'read' | 'save' | 'delete') {
     if (busy.value) {

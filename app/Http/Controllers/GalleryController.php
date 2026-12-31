@@ -15,11 +15,9 @@ class GalleryController extends Controller
 
     public function index(): InertiaResponse
     {
-        $editable = app()->environment('local', 'testing');
-
         return Inertia::render('Welcome', [
-            'editable' => $editable, 'currencies' => DashboardItemData::CURRENCIES,
-            'hasWork' => $editable && StudioController::hasWork(),
+            'missingPlan' => session('missingPlan', false), 'currencies' => DashboardItemData::CURRENCIES,
+            'hasWork' => StudioController::hasWork(),
             'examples' => array_map(function (string $key): array {
                 $plan = $this->examples->plan($key);
 

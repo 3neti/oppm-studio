@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Data\DashboardItemData;
 use App\Data\OppmData;
 use App\Data\TimelineData;
+use App\Http\Middleware\RequireStudioPlan;
 use App\Http\Requests\StudioCreateRequest;
 use App\Http\Requests\StudioDashboardRequest;
 use App\Http\Requests\StudioDraftRequest;
@@ -51,22 +52,17 @@ use Inertia\Response as InertiaResponse;
 
 class StudioController extends Controller
 {
-    private const SAMPLE = StudioYaml::SAMPLE;
-
-    private const DRAFT = 'studio.task7.day3';
+    private const DRAFT = RequireStudioPlan::DRAFT;
 
     private const UNDO = self::DRAFT.'_undo';
 
     private const REDO = self::DRAFT.'_redo';
 
-    public function __construct(private OppmYamlLoader $loader, private WorkPlanRenderer $renderer, private StudioPlanBuilder $builder, private RiskNoteReview $noteReview, private ProjectNoteReview $projectReview)
-    {
-        abort_unless(app()->environment('local', 'testing'), 404);
-    }
+    public function __construct(private OppmYamlLoader $loader, private WorkPlanRenderer $renderer, private StudioPlanBuilder $builder, private RiskNoteReview $noteReview, private ProjectNoteReview $projectReview) {}
 
     public static function hasWork(): bool
     {
-        return session(self::DRAFT, []) !== [] || session(self::REDO, []) !== [];
+        return RequireStudioPlan::active();
     }
 
     public function exampleSchedule(string $example, StudioExamples $examples, StudioScheduleRequest $request): JsonResponse
@@ -92,8 +88,7 @@ class StudioController extends Controller
             : $examples->draft($example);
         if ($request->boolean('blank')) {
             if (! self::hasWork()) {
-                session()->put('studio.example', $example);
-                session()->put(self::DRAFT, $draft);
+                $this->replaceDraft($draft);
             }
 
             return to_route('studio')->with('startBlank', true);
@@ -101,7 +96,6 @@ class StudioController extends Controller
         if (self::hasWork() && ! $request->boolean('replace')) {
             return back()->withErrors(['example' => 'There is already a plan in this session. Review it before replacing it.']);
         }
-        session()->put('studio.example', $example);
 
         return $this->replaceDraft($draft)->with('personalized', $mine);
     }
@@ -110,7 +104,13 @@ class StudioController extends Controller
     {
         $source = session(self::DRAFT.'.source');
 
-        return $source ? app(StudioPlanSchema::class)->baseline($source) : $this->loader->load(resource_path(self::SAMPLE));
+        if ($source) {
+            return app(StudioPlanSchema::class)->baseline($source);
+        }
+        $fixture = StudioYaml::testFixture();
+        abort_unless($fixture, 410);
+
+        return $this->loader->load($fixture);
     }
 
     private function sample(bool $includeHidden = false): OppmData
@@ -128,7 +128,6 @@ class StudioController extends Controller
         $measures = $this->editorMeasures($plan);
 
         return Inertia::render('Studio', [
-            'example' => session('studio.example'),
             'startBlank' => session('startBlank', false),
             'personalized' => session('personalized', false),
             'independent' => isset($draft['source']),
@@ -1075,7 +1074,7 @@ class StudioController extends Controller
     {
         $draft = session(self::DRAFT, []);
 
-        return json_encode(['version' => $this->draftVersion(), 'changes' => array_filter($draft) ? $draft : []], JSON_THROW_ON_ERROR);
+        return json_encode(['version' => StudioYaml::version(), 'changes' => array_filter($draft) ? $draft : []], JSON_THROW_ON_ERROR);
     }
 
     public function updateProposal(StudioUpdateRequest $request, StudioUpdate $service): JsonResponse|RedirectResponse
@@ -1183,11 +1182,6 @@ class StudioController extends Controller
         return $this->restore(self::REDO, self::UNDO);
     }
 
-    private function draftVersion(): string
-    {
-        return self::DRAFT.'.v1.'.hash_file('sha256', resource_path(self::SAMPLE));
-    }
-
     public function restoreDraft(StudioDraftRequest $request): RedirectResponse
     {
         try {
@@ -1195,8 +1189,8 @@ class StudioController extends Controller
         } catch (DecryptException|\JsonException) {
             $data = null;
         }
-        if (($data['version'] ?? null) !== $this->draftVersion() || ! is_array($data['changes'] ?? null)) {
-            throw ValidationException::withMessages(['snapshot' => 'This copy is damaged or belongs to another sample version. Your session is unchanged.']);
+        if (($data['version'] ?? null) !== StudioYaml::version() || ! is_array($data['changes'] ?? null)) {
+            throw ValidationException::withMessages(['snapshot' => 'This copy is damaged or belongs to another workspace. Your session is unchanged.']);
         }
 
         return $this->replaceDraft($data['changes']);
@@ -1204,11 +1198,9 @@ class StudioController extends Controller
 
     public function exportYaml(StudioYaml $yaml): Response
     {
-        $filename = session()->has(self::DRAFT.'.source') ? 'studio-plan.yaml' : 'fastrac-task-7.yaml';
-
         return response($yaml->export($this->sample(), session(self::DRAFT, [])), 200, [
             'Content-Type' => 'application/yaml; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Content-Disposition' => 'attachment; filename="studio-plan.yaml"',
             'Cache-Control' => 'private, no-store',
         ]);
     }
@@ -1221,6 +1213,9 @@ class StudioController extends Controller
     /** @param array<int|string, mixed> $changes */
     private function replaceDraft(array $changes): RedirectResponse
     {
+        if (empty($changes['source']) && ! StudioYaml::testFixture()) {
+            throw ValidationException::withMessages(['plan' => 'This copy has no starting plan. Open a guest export instead.']);
+        }
         session()->put(self::DRAFT, $changes);
         session()->forget([self::UNDO, self::REDO]);
 
@@ -1293,14 +1288,10 @@ class StudioController extends Controller
         ]);
     }
 
-    public function reset(StudioExamples $examples): RedirectResponse
+    public function reset(StudioPlanSchema $schema): RedirectResponse
     {
-        if ($example = session('studio.example')) {
-            $source = session(self::DRAFT.'.source');
-
-            return $this->replaceDraft($source
-                ? app(StudioPlanSchema::class)->draft(['oppm' => $source])
-                : $examples->draft($example));
+        if ($source = session(self::DRAFT.'.source')) {
+            return $this->replaceDraft($schema->draft(['oppm' => $source]));
         }
 
         session()->forget([self::DRAFT, self::UNDO, self::REDO]);

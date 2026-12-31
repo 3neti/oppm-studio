@@ -2,13 +2,14 @@
 
 use App\Http\Controllers\GalleryController;
 use App\Http\Controllers\StudioController;
+use App\Http\Middleware\RequireStudioPlan;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [GalleryController::class, 'index'])->name('home');
 Route::get('examples/{example}.{format}', [GalleryController::class, 'download'])
     ->whereIn('format', ['pdf', 'yaml'])->middleware('throttle:30,1')->name('examples.download');
 
-Route::prefix('studio')->controller(StudioController::class)->group(function (): void {
+Route::prefix('studio')->middleware(RequireStudioPlan::class)->controller(StudioController::class)->group(function (): void {
     Route::get('/', '__invoke')->name('studio');
     Route::get('examples/{example}/schedule', 'exampleSchedule')->name('studio.exampleSchedule');
     Route::post('examples/{example}', 'startExample')->name('studio.startExample');

@@ -65,7 +65,6 @@ const props = defineProps<
     GridData & {
         paper: [number, number, number, number];
         project: string;
-        example: string | null;
         startBlank: boolean;
         personalized: boolean;
         pdfName: string;
@@ -176,9 +175,7 @@ function visitDraft(
     if (resetDraft) {
         if (
             !window.confirm(
-                props.example
-                    ? 'Reset this session to its starting plan? Your saved browser copy will remain available.'
-                    : 'Replace this session with the Task 7 Day 3 sample? Any saved browser copy will remain available.',
+                'Reset this session to its starting plan? Your saved browser copy will remain available.',
             )
         ) {
             return;
@@ -1962,7 +1959,7 @@ function onScroll() {
         >
             <span class="flex items-center gap-1.5 font-medium text-teal-800"
                 ><Check :size="14" />
-                {{ edited ? 'Session draft' : 'Day 3 sample' }}</span
+                {{ edited ? 'Session draft' : 'Starting plan' }}</span
             >
             <StudioYaml
                 ref="yamlDialog"

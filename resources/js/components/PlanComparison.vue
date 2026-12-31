@@ -93,7 +93,7 @@ function open() {
                     class="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs"
                 >
                     <span class="font-medium"
-                        >{{ independent ? 'Imported plan' : 'Day 3 sample' }} →
+                        >{{ independent ? 'Starting plan' : 'Sample' }} →
                         Current session</span
                     >
                     <label

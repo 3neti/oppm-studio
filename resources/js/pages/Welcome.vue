@@ -42,7 +42,7 @@ type Example = {
 const props = defineProps<{
     examples: Example[];
     hasWork: boolean;
-    editable: boolean;
+    missingPlan: boolean;
     currencies: string[];
 }>();
 const index = ref(0);
@@ -177,10 +177,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                         /></svg
                     >OPPM Studio
                 </div>
-                <nav
-                    v-if="editable"
-                    class="flex items-center gap-4 text-sm font-semibold"
-                >
+                <nav class="flex items-center gap-4 text-sm font-semibold">
                     <span
                         v-if="!hasWork"
                         class="hidden font-normal text-[#536862] sm:block"
@@ -200,11 +197,16 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                         <FilePlus2 :size="16" />Start blank
                     </button>
                 </nav>
-                <span v-else class="text-sm font-semibold text-teal-800"
-                    >Example library</span
-                >
             </div>
         </header>
+        <p
+            v-if="missingPlan"
+            role="status"
+            class="bg-amber-50 px-4 py-3 text-center text-sm text-amber-950"
+        >
+            No active plan. Start blank or open an example to restore a saved
+            draft or import YAML.
+        </p>
         <main class="wrap stage">
             <section>
                 <h1>Your project,<br /><em>on one page.</em></h1>
@@ -290,7 +292,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                         class="pdf inline-flex items-center gap-2 font-semibold hover:underline"
                         ><Download :size="16" /> <span>Download PDF</span></a
                     >
-                    <div v-if="editable" class="paths">
+                    <div class="paths">
                         <button
                             class="expand"
                             :disabled="busy"
@@ -302,18 +304,11 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                             Make it mine <ArrowRight :size="17" />
                         </button>
                     </div>
-                    <a
-                        v-else
-                        class="use"
-                        :href="download.url([current.key, 'yaml'])"
-                        >Download YAML <Download :size="16"
-                    /></a>
                 </div>
             </section>
             <div class="under">
                 <p aria-live="polite">{{ current.goal }}</p>
                 <a
-                    v-if="editable"
                     :href="download.url([current.key, 'yaml'])"
                     class="shrink-0 font-semibold hover:underline"
                     >Download YAML</a
