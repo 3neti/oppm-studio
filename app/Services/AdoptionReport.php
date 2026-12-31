@@ -5,6 +5,7 @@ namespace App\Services;
 class AdoptionReport
 {
     public const DEMOS = [
+        'orders' => 'The First 100 Orders',
         'website' => 'Website Redesign', 'event' => 'Community Conference', 'product' => 'Product Launch', 'wedding' => 'Wedding Planning',
         'library' => 'Community Library Launch', 'rad' => 'RAD with TDD', 'cicd' => 'Web App CI/CD', 'pagibig' => 'Pag-IBIG Home Purchase',
     ];

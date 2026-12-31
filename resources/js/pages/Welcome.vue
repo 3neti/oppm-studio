@@ -16,6 +16,7 @@ import {
     Heart,
     Maximize2,
     Monitor,
+    ShoppingBag,
     Package,
     X,
     ZoomIn,
@@ -26,12 +27,14 @@ import ExampleSchedule from '@/components/ExampleSchedule.vue';
 import ExampleSheet from '@/components/ExampleSheet.vue';
 import GuestPrivacy from '@/components/GuestPrivacy.vue';
 import MagnifiedSheet from '@/components/MagnifiedSheet.vue';
+import OrderReview from '@/components/OrderReview.vue';
 import ReturningPlan from '@/components/ReturningPlan.vue';
 import { studio } from '@/routes';
 import { download } from '@/routes/examples';
 import { startExample } from '@/routes/studio';
 
 const icons = {
+    orders: ShoppingBag,
     website: Monitor,
     event: CalendarDays,
     product: Package,
@@ -43,6 +46,7 @@ const icons = {
 };
 type Example = {
     key: keyof typeof icons;
+    score: string | null;
     title: string;
     goal: string;
     days: number;
@@ -51,6 +55,12 @@ type Example = {
     elements: InstanceType<typeof ExampleSheet>['$props']['elements'];
 };
 const props = defineProps<{
+    orderReviews: {
+        key: string;
+        day: 14 | 21;
+        score: string;
+        elements: Example['elements'];
+    }[];
     examples: Example[];
     activePlan: InstanceType<typeof ReturningPlan>['$props']['active'];
     hasWork: boolean;
@@ -74,6 +84,18 @@ function scrollChoices(direction: number) {
     }
 }
 const current = computed(() => props.examples[index.value]);
+const featured = computed(() => current.value.key === 'orders');
+const reviewDay = ref<1 | 14 | 21>(1);
+const sheet = computed(
+    () =>
+        (featured.value &&
+            props.orderReviews.find((r) => r.day === reviewDay.value)) ||
+        current.value,
+);
+const title = computed(() => current.value.title);
+const sheetTitle = computed(() =>
+    featured.value ? title.value + ' · Day ' + reviewDay.value : title.value,
+);
 const viewer = ref<HTMLDialogElement>();
 const zoom = ref(1);
 const pane = ref<HTMLElement>();
@@ -118,14 +140,16 @@ function localDay(date: Date) {
 
 function customize() {
     error.value = '';
-    project.value = current.value.title;
+    project.value = title.value;
     leader.value = '';
-    objective.value = current.value.goal;
+    objective.value = featured.value
+        ? 'Reach 100 paid orders by the end of the launch.'
+        : current.value.goal;
     const today = new Date();
     start.value = localDay(today);
     today.setDate(today.getDate() + current.value.days - 1);
     end.value = localDay(today);
-    periodDays.value = 'auto';
+    periodDays.value = featured.value ? 1 : 'auto';
     weekdays.value = false;
     currencyCode.value = current.value.key === 'pagibig' ? 'PHP' : 'USD';
     budget.value = '';
@@ -154,6 +178,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
     busy.value = true;
     error.value = '';
     const example = current.value;
+    const key = action === 'explore' ? sheet.value.key : example.key;
     const freshDemo = action === 'explore' && !props.hasWork;
     opening.value = blank
         ? 'Opening a blank plan…'
@@ -199,7 +224,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
         }
 
         router.post(
-            startExample.url(example.key),
+            startExample.url(key),
             { ...payload, retry },
             {
                 onNetworkError: () => failed(),
@@ -266,7 +291,11 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
         <main class="wrap stage">
             <section>
                 <h1>Your project,<br /><em>on one page.</em></h1>
-                <p class="intro">
+                <p v-if="featured" class="intro">
+                    The work is on schedule. Is the goal? Follow one store
+                    through three project reviews.
+                </p>
+                <p v-else class="intro">
                     Pick an example to see how tasks, dates, people and risks
                     fit together.
                 </p>
@@ -344,11 +373,12 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                         <h2
                             class="text-base font-bold tracking-tight sm:text-lg"
                         >
-                            {{ current.title }}
+                            {{ title }}
                         </h2>
                         <p class="text-xs text-[#58716a]">
                             {{ current.tasks }} tasks &nbsp;·&nbsp;
-                            {{ current.duration }}
+                            {{ current.duration
+                            }}<span v-if="featured"> · Simulation</span>
                         </p>
                     </div>
                     <button
@@ -361,16 +391,22 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                         >
                     </button>
                 </div>
+                <OrderReview
+                    v-if="featured"
+                    v-model="reviewDay"
+                    :score="sheet.score"
+                    :busy="busy"
+                />
                 <div class="desk">
                     <MagnifiedSheet
-                        :title="current.title"
-                        :elements="current.elements"
+                        :title="sheetTitle"
+                        :elements="sheet.elements"
                         @enlarge="enlarge"
                     />
                 </div>
                 <div class="actions">
                     <a
-                        :href="download.url([current.key, 'pdf'])"
+                        :href="download.url([sheet.key, 'pdf'])"
                         aria-label="Download PDF"
                         class="pdf inline-flex items-center gap-2 font-semibold hover:underline"
                         ><Download :size="16" /> <span>Download PDF</span></a
@@ -393,7 +429,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
             <div class="under">
                 <p aria-live="polite">{{ current.goal }}</p>
                 <a
-                    :href="download.url([current.key, 'yaml'])"
+                    :href="download.url([sheet.key, 'yaml'])"
                     class="shrink-0 font-semibold hover:underline"
                     >Download YAML</a
                 >
@@ -503,6 +539,10 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                 <h2 id="mine-title" class="text-2xl font-bold tracking-tight">
                     Make it mine
                 </h2>
+                <p v-if="featured" class="text-sm">
+                    Start with the Day 1 plan. Your copy opens with no work
+                    marked complete.
+                </p>
                 <div class="personal-grid">
                     <div class="fields">
                         <label
@@ -657,7 +697,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
             class="m-auto w-[96vw] max-w-[96vw] rounded-xl bg-white text-[#143b35] backdrop:bg-[#102d29]/70"
         >
             <div class="flex items-center gap-2 p-3">
-                <strong class="mr-auto text-sm">{{ current.title }}</strong>
+                <strong class="mr-auto text-sm">{{ title }}</strong>
                 <button
                     class="expand"
                     aria-label="Zoom out"
@@ -682,9 +722,16 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                     <X :size="19" />
                 </button>
             </div>
+            <OrderReview
+                v-if="featured"
+                v-model="reviewDay"
+                :score="sheet.score"
+                :busy="busy"
+            />
             <div
                 ref="pane"
-                class="max-h-[78dvh] overflow-auto bg-slate-100 p-2"
+                :class="featured ? 'max-h-[60dvh]' : 'max-h-[78dvh]'"
+                class="overflow-auto bg-slate-100 p-2"
                 tabindex="0"
             >
                 <div
@@ -692,8 +739,8 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                     :style="{ width: zoom * 100 + '%', minWidth: '760px' }"
                 >
                     <ExampleSheet
-                        :title="current.title"
-                        :elements="current.elements"
+                        :title="sheetTitle"
+                        :elements="sheet.elements"
                     />
                 </div>
             </div>

@@ -10,7 +10,10 @@ use Symfony\Component\Yaml\Yaml;
 
 class StudioExamples
 {
+    public const REVIEWS = ['orders-14' => 14, 'orders-21' => 21];
+
     private const FILES = [
+        'orders' => 'first_100_orders_day_1',
         'website' => 'website_launch',
         'event' => 'event_planning',
         'product' => 'product_launch',
@@ -39,6 +42,9 @@ class StudioExamples
 
     public function yaml(string $example): string
     {
+        if (isset(self::REVIEWS[$example])) {
+            return file_get_contents(resource_path('oppm/first_100_orders_day_'.self::REVIEWS[$example].'.yaml'));
+        }
         abort_unless(isset(self::FILES[$example]), 404);
 
         return file_get_contents(resource_path('oppm/'.self::FILES[$example].'.yaml'));
@@ -56,6 +62,7 @@ class StudioExamples
      */
     public function schedule(string $example, array $input): array
     {
+        $example = self::projectKey($example);
         $root = Yaml::parse($this->yaml($example))['oppm'];
         if (! isset($input['start_date'])) {
             return $root;
@@ -129,6 +136,17 @@ class StudioExamples
             $root['dashboard'][] = ['label' => 'Budget spent', 'currency_code' => $input['currency_code'] ?? 'USD', 'currency' => true, 'current' => 0, 'target' => (int) $input['budget']];
         }
         unset($root['summary']);
+        if (self::projectKey($example) === 'orders') {
+            $root['key_results'][0]['target'] = 'Complete 8 launch tasks';
+            $root['key_results'][3]['target'] = '100 paid orders';
+            $root['stakeholders'][0]['name'] = 'Lead';
+            $root['stakeholders'][1]['name'] = 'Sales';
+            $root['stakeholders'][2]['name'] = 'Store';
+            $root['stakeholders'][3]['name'] = 'Growth';
+            $root['risks'][0]['target_or_threshold'] = 'Check same-day replies at the first review.';
+            $root['risks'][1]['target_or_threshold'] = 'Check failed payments before each review.';
+            $root['risks'][2]['target_or_threshold'] = 'Check for 40 paid orders at the first review.';
+        }
         foreach ($root['initiatives'] as $index => $task) {
             unset($root['initiatives'][$index]['completed_periods'], $root['initiatives'][$index]['on_hold']);
         }
@@ -141,6 +159,11 @@ class StudioExamples
         }
 
         return $this->schema->draft(['oppm' => $root]);
+    }
+
+    public static function projectKey(string $example): string
+    {
+        return isset(self::REVIEWS[$example]) ? 'orders' : $example;
     }
 
     public function plan(string $example): OppmData

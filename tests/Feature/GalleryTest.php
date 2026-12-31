@@ -6,7 +6,7 @@ it('shows only fictional examples and opens the exact preview without signing in
     $this->withoutVite();
     $home = $this->get(route('home'))->assertOk()->assertDontSee('FASTrAC')->assertDontSee('Lester Hurtado');
     $examples = $home->inertiaProps('examples');
-    expect(array_column($examples, 'key'))->toBe(['website', 'event', 'product', 'wedding', 'library', 'rad', 'cicd', 'pagibig']);
+    expect(array_column($examples, 'key'))->toBe(['orders', 'website', 'event', 'product', 'wedding', 'library', 'rad', 'cicd', 'pagibig']);
     foreach ($examples as $example) {
         $key = $example['key'];
         $this->get(route('examples.download', [$key, 'yaml']))->assertDownload("oppm-$key.yaml")->assertSeeText($example['title']);

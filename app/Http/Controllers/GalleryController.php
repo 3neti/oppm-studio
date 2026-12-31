@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Data\DashboardItemData;
+use App\Data\OppmData;
 use App\Http\Middleware\RequireStudioPlan;
 use App\Services\PlanComparison;
 use App\Services\StudioExamples;
@@ -31,12 +32,18 @@ class GalleryController extends Controller
             'missingPlan' => session('missingPlan', false),
             'currencies' => DashboardItemData::CURRENCIES,
             'hasWork' => $active !== null, 'activePlan' => $active,
+            'orderReviews' => collect(StudioExamples::REVIEWS)->map(function (int $day, string $key): array {
+                $plan = $this->examples->plan($key);
+
+                return ['key' => $key, 'day' => $day, 'score' => $this->orderScore($plan), 'elements' => $this->renderer->canvas($plan)->elements];
+            })->values()->all(),
             'examples' => array_map(function (string $key): array {
                 $plan = $this->examples->plan($key);
 
                 return [
                     'key' => $key,
-                    'title' => $plan->project(),
+                    'title' => $key === 'orders' ? 'The First 100 Orders' : $plan->project(),
+                    'score' => $key === 'orders' ? $this->orderScore($plan) : null,
                     'goal' => $plan->wig(),
                     'tasks' => $plan->initiatives->count(),
                     'days' => $plan->timeline->horizon_months * $plan->timeline->period_days,
@@ -45,6 +52,13 @@ class GalleryController extends Controller
                 ];
             }, $this->examples->keys()),
         ]);
+    }
+
+    private function orderScore(OppmData $plan): string
+    {
+        $orders = collect($plan->dashboard())->firstWhere('label', 'Paid orders');
+
+        return $orders['current'].' / '.$orders['target'].' paid orders';
     }
 
     public function clearGuestData(Request $request): Response

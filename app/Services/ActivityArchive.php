@@ -14,6 +14,7 @@ class ActivityArchive
             return;
         }
         $columns = ['count_'.$action];
+        $example = $example === null ? null : StudioExamples::projectKey($example);
         if ($action === 'explore' && isset(AdoptionReport::DEMOS[$example])) {
             $columns[] = 'demo_'.$example;
         }
