@@ -5,19 +5,19 @@ use App\Http\Controllers\StudioController;
 use App\Http\Middleware\RequireStudioPlan;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [GalleryController::class, 'index'])->name('home');
-Route::delete('studio/guest-data', [GalleryController::class, 'clearGuestData'])->name('studio.clearGuestData');
+Route::get('/', [GalleryController::class, 'index'])->middleware('throttle:60,1,gallery')->name('home');
+Route::delete('studio/guest-data', [GalleryController::class, 'clearGuestData'])->middleware('throttle:20,1,clear')->name('studio.clearGuestData');
 Route::get('examples/{example}.{format}', [GalleryController::class, 'download'])
-    ->whereIn('format', ['pdf', 'yaml'])->middleware('throttle:30,1')->name('examples.download');
+    ->whereIn('format', ['pdf', 'yaml'])->middleware('throttle:30,1,downloads')->name('examples.download');
 
-Route::prefix('studio')->middleware(RequireStudioPlan::class)->controller(StudioController::class)->group(function (): void {
+Route::prefix('studio')->middleware(['throttle:180,1,workspace', RequireStudioPlan::class])->controller(StudioController::class)->group(function (): void {
     Route::get('/', '__invoke')->name('studio');
     Route::get('examples/{example}/schedule', 'exampleSchedule')->middleware('throttle:120,1,preview')->name('studio.exampleSchedule');
     Route::post('examples/{example}', 'startExample')->name('studio.startExample');
     Route::post('create/preview', 'previewPlan')->middleware('throttle:120,1,preview')->name('studio.previewPlan');
     Route::post('create', 'createPlan')->name('studio.createPlan');
-    Route::get('blank.pdf', 'blankPdf')->middleware('throttle:30,1')->name('studio.blankPdf');
-    Route::get('pdf', 'pdf')->middleware('throttle:30,1')->name('studio.pdf');
+    Route::get('blank.pdf', 'blankPdf')->middleware('throttle:30,1,downloads')->name('studio.blankPdf');
+    Route::get('pdf', 'pdf')->middleware('throttle:30,1,downloads')->name('studio.pdf');
     Route::patch('timeline/order', 'reorderPeriod')->name('studio.reorderPeriod');
     Route::patch('timeline/period', 'changePeriod')->name('studio.changePeriod');
     Route::patch('timeline', 'updateTimeline')->name('studio.updateTimeline');
@@ -49,9 +49,9 @@ Route::prefix('studio')->middleware(RequireStudioPlan::class)->controller(Studio
     Route::post('updates/preview', 'updateProposal')->name('studio.previewUpdate');
     Route::post('updates/apply', 'updateProposal')->name('studio.applyUpdate');
     Route::get('yaml', 'exportYaml')->name('studio.exportYaml');
-    Route::post('yaml', 'importYaml')->middleware('throttle:30,1')->name('studio.importYaml');
-    Route::post('draft/pdf', 'savedPdf')->middleware('throttle:30,1')->name('studio.savedPdf');
-    Route::post('draft/restore', 'restoreDraft')->name('studio.restoreDraft');
+    Route::post('yaml', 'importYaml')->middleware('throttle:10,1,imports')->name('studio.importYaml');
+    Route::post('draft/pdf', 'savedPdf')->middleware('throttle:30,1,downloads')->name('studio.savedPdf');
+    Route::post('draft/restore', 'restoreDraft')->middleware('throttle:10,1,restore')->name('studio.restoreDraft');
     Route::delete('progress', 'reset')->name('studio.reset');
 });
 

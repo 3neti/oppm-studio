@@ -52,6 +52,10 @@ class StudioYaml
     /** @return array<int|string, mixed> */
     public function import(string $yaml): array
     {
+        if (strlen($yaml) > 1048576 || substr_count(str_replace(["\r\n", "\r"], "\n", $yaml), "\n") >= 12000) {
+            throw ValidationException::withMessages(['yaml' => 'Choose YAML up to 1 MiB and fewer than 12,000 line breaks.']);
+        }
+
         try {
             $document = Yaml::parse($yaml, Yaml::PARSE_EXCEPTION_ON_ALIAS | Yaml::PARSE_EXCEPTION_ON_INVALID_TYPE, 24);
         } catch (ParseException $exception) {

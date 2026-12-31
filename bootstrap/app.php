@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\GuestSecurity;
 use App\Http\Middleware\GuestStudioOnly;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -17,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(GuestSecurity::class);
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
         $middleware->web(prepend: [GuestStudioOnly::class], append: [
