@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\AdoptionHistory;
 use App\Services\AdoptionReport;
 use App\Services\StudioMonitor;
 use Illuminate\Console\Command;
@@ -60,7 +61,14 @@ class MonitorOppmCommand extends Command
         $history = [];
         $activity = [];
         if ($production) {
-            [$resources,$activity] = $this->sampleProduction();
+            [$resources,$snapshot] = $this->sampleProduction();
+            $archive = $snapshot['days'] ?? $snapshot;
+            $activity = array_filter($archive, fn ($day) => $day >= now('UTC')->subDays(6)->toDateString(), ARRAY_FILTER_USE_KEY);
+            if ($snapshot === []) {
+                $this->error('Activity unavailable. The existing reports have been preserved.');
+
+                return self::FAILURE;
+            }
             $rows = array_merge($rows, $monitor->resources($resources));
             $rows[] = ['Open feedback', $feedback === null ? 'Unknown' : ((int) $feedback ? 'Review' : 'OK'), $feedback ?? 'Not reviewed', 'Search lester@3neti.com for “OPPM Studio feedback”. Prioritize privacy, lost work and blocked exports. Record counts only.'];
             $file = $directory.'/beta-observations.json';
@@ -93,6 +101,13 @@ class MonitorOppmCommand extends Command
                 'checked' => now('UTC')->format('Y-m-d H:i').' UTC',
             ])->render(), 0600);
             $this->info($adoption);
+            $trends = app(AdoptionHistory::class);
+            $path = $directory.'/beta-history.html';
+            File::replace($path, view('history', [
+                'reports' => ['live' => $trends->compare($archive), 'example' => $trends->compare($trends->example())],
+                'checked' => now('UTC')->format('Y-m-d H:i').' UTC',
+            ])->render(), 0600);
+            $this->info($path);
         }
 
         return self::SUCCESS;
@@ -101,10 +116,15 @@ class MonitorOppmCommand extends Command
     /** @return array{?string,array} */
     private function sampleProduction(): array
     {
-        $command = $this->cloud(['command:run', 'env-a3970e6a-9f29-4714-87a7-516ed2352ba0', '--cmd=cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/cpu.max; grep "^usage_usec" /sys/fs/cgroup/cpu.stat; sleep 2; grep "^usage_usec" /sys/fs/cgroup/cpu.stat; echo ACTIVITY; if test -f app/Services/BetaActivity.php; then php artisan oppm:activity; fi'], true);
+        $command = $this->cloud(['command:run', 'env-a3970e6a-9f29-4714-87a7-516ed2352ba0', '--cmd=cat /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.max /sys/fs/cgroup/cpu.max; grep "^usage_usec" /sys/fs/cgroup/cpu.stat; sleep 2; grep "^usage_usec" /sys/fs/cgroup/cpu.stat; echo ACTIVITY; if test -f app/Services/BetaActivity.php; then if test -f app/Services/ActivityArchive.php; then php artisan oppm:activity --history --compact; else php artisan oppm:activity; fi; fi'], true);
 
         [$resources,$json] = array_pad(explode('ACTIVITY', $command['output'] ?? '', 2), 2, '');
-        $activity = json_decode(trim($json), true);
+        $payload = trim($json);
+        if (str_starts_with($payload, 'gzip:')) {
+            $compressed = base64_decode(substr($payload, 5), true);
+            $payload = $compressed ? (@gzdecode($compressed, 262144) ?: '') : '';
+        }
+        $activity = json_decode($payload, true);
 
         return [trim($resources), is_array($activity) ? $activity : []];
     }

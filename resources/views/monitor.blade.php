@@ -23,7 +23,7 @@ table{border-collapse:collapse;font-size:13px;white-space:nowrap}th,td{padding:9
 <header>OPPM STUDIO &nbsp; / &nbsp; {{ $production ? 'PUBLIC BETA' : 'PRIVATE STAGING' }} &nbsp; / &nbsp; SINGAPORE</header>
 <h1>Operations dashboard</h1>
 @if ($production)
-<a href="beta-adoption.html">View adoption trends and weekly report →</a><br>
+<a href="beta-adoption.html">View adoption trends and weekly report →</a> · <a href="beta-history.html">Compare weeks and months →</a><br>
 @endif
 <small>Checked {{ $checked }} · One Flex 512 MiB instance · On demand only</small><br>
 <input type="radio" name="mode" id="real" checked><label for="real">Latest check</label>

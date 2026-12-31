@@ -30,7 +30,7 @@ table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:6px 9
 </style>
 </head>
 <body>
-<header>OPPM STUDIO / PRIVATE REPORT <a href="beta-monitor.html">Operations dashboard ↗</a></header>
+<header>OPPM STUDIO / PRIVATE REPORT <a href="beta-history.html">Compare weeks and months ↗</a><a href="beta-monitor.html">Operations dashboard ↗</a></header>
 <h1>Weekly adoption</h1>
 <small>Seven UTC days through {{ $checked }} · Today is incomplete</small><br>
 <input id="live" type="radio" name="mode" checked><label for="live">Live snapshot</label>
@@ -90,7 +90,7 @@ table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:6px 9
 @endforeach
 </tbody></table>
 </div>
-<p>Each action counts once per session per UTC day. Totals can include repeat visitors. PDF downloads include blank and example sheets. Resumes include same-day restores. Cache resets, deployments and privacy choices can reduce counts.</p>
+<p>Each action counts once per session per UTC day. Totals can include repeat visitors. PDF downloads include blank and example sheets. Resumes include same-day restores. Privacy choices can reduce counts. A new session can count again after a deployment.</p>
 </article>
 </section>
 @endforeach

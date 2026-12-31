@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\ActivityArchive;
 use App\Services\BetaActivity;
 use App\Services\KwycReferenceRenderer;
 use App\Services\OppmYamlLoader;
@@ -31,6 +32,8 @@ Artisan::command('oppm:hptf {--a3} {--sample : Render the partial progress simul
     $this->info($path);
 })->purpose('Render HPTF using the approved KwYC grid');
 
-Artisan::command('oppm:activity', function (BetaActivity $activity): void {
-    $this->line(json_encode($activity->week(), JSON_THROW_ON_ERROR));
-})->purpose('Read seven UTC days of aggregate beta session counts');
+Artisan::command('oppm:activity {--history : Return thirteen calendar months of daily totals} {--compact : Compress the operator response}', function (BetaActivity $activity, ActivityArchive $archive): void {
+    $archive->prune();
+    $json = json_encode($this->option('history') ? ['days' => $archive->days()] : $activity->week(), JSON_THROW_ON_ERROR);
+    $this->line($this->option('compact') ? 'gzip:'.base64_encode(gzencode($json)) : $json);
+})->purpose('Read anonymous beta session totals');

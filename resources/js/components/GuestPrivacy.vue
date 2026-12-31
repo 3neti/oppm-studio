@@ -405,11 +405,13 @@ async function clear() {
                             also count which public demo you explore first that
                             day in that session. We use the existing session to
                             avoid repeat counts. The counters contain no
-                            identifiers or plan content. We keep daily totals
-                            for up to seven days. Clearing your session leaves
-                            those totals unchanged. We skip counting when your
-                            browser sends Do Not Track or Global Privacy
-                            Control.
+                            identifiers or plan content. We store anonymous
+                            daily totals in a managed database in Singapore for
+                            the current UTC calendar month and the previous 12
+                            months. Older rows are removed on the next activity
+                            or report check. Clearing your session leaves those
+                            totals unchanged. We skip counting when your browser
+                            sends Do Not Track or Global Privacy Control.
                         </p>
                         <p class="mt-2">
                             Our hosting and network providers process IP
