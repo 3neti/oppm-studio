@@ -16,7 +16,9 @@ final class SheetPdf extends TCPDF
     protected function fileAllowedPaths(): array
     {
         $directory = self::fontCache();
-        File::ensureDirectoryExists($directory);
+        if (! File::isDirectory($directory) && ! File::makeDirectory($directory, 0755, true, true) && ! File::isDirectory($directory)) {
+            throw new \RuntimeException('Could not create the sheet font cache.');
+        }
 
         return [...parent::fileAllowedPaths(), realpath($directory) ?: $directory];
     }

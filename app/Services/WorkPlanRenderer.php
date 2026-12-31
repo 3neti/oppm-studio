@@ -111,13 +111,22 @@ class WorkPlanRenderer
         }
 
         $cache = SheetPdf::fontCache();
-        foreach ($faces as $face => $style) {
-            $family = $face === 'OpenSans-Regular' ? 'opensans' : 'arimo';
-            $metrics = $cache.$family.strtolower($style).'.json';
-            if (! is_file($metrics)) {
-                new Import($directory.$face.'.ttf', $cache);
+        $lock = fopen($cache.'.import.lock', 'c');
+        if (! $lock || ! flock($lock, LOCK_EX)) {
+            throw new \RuntimeException('Could not lock the sheet font cache.');
+        }
+
+        try {
+            foreach ($faces as $face => $style) {
+                $family = $face === 'OpenSans-Regular' ? 'opensans' : 'arimo';
+                $metrics = $cache.$family.strtolower($style).'.json';
+                if (! is_file($metrics)) {
+                    new Import($directory.$face.'.ttf', $cache);
+                }
+                $pdf->AddFont($family, $style, $metrics, true);
             }
-            $pdf->AddFont($family, $style, $metrics, true);
+        } finally {
+            fclose($lock);
         }
 
         return true;

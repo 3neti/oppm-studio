@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\KwycReferenceRenderer;
+use App\Services\SheetPdf;
 use App\Services\WorkPlanRenderer;
 use Illuminate\Support\Facades\File;
 
@@ -75,4 +76,13 @@ it('loads font metrics outside the web entry point for both renderers', function
         chdir($cwd);
         $_SERVER['SCRIPT_FILENAME'] = $script;
     }
+});
+
+it('accepts a font directory created by a concurrent gallery request', function (): void {
+    File::ensureDirectoryExists(SheetPdf::fontCache());
+    File::partialMock();
+    File::shouldReceive('isDirectory')->with(SheetPdf::fontCache())->andReturn(false, true);
+    File::shouldReceive('makeDirectory')->once()->with(SheetPdf::fontCache(), 0755, true, true)->andReturn(false);
+
+    expect(app(KwycReferenceRenderer::class)->render())->toContain('+Arimo-Regular');
 });
