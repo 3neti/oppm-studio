@@ -58,5 +58,8 @@ jobs:
       - name: Build Assets
         run: npm run build
 
+      - name: Check TypeScript and generated routes
+        run: npm run types:check
+
       - name: Tests
         run: ./vendor/bin/pest
