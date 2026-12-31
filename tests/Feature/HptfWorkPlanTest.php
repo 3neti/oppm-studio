@@ -18,7 +18,7 @@ it('renders all HPTF tasks, months and dashboard measures on one landscape sheet
     expect($pdf)->toContain('/MediaBox [0.000000 0.000000 '.$width);
     expect(preg_match_all('~/Type\\s*/Page\\b~', $pdf))->toBe(1);
 
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     $labels = str_replace("\0", '', $page);
     foreach ($data->initiatives as $task) {
         expect($labels)->toContain($task->title);
@@ -38,7 +38,7 @@ it('scales current bars against each separate target and leaves zero empty', fun
     $data->dashboard[7]->current = '75%';
 
     $pdf = app(WorkPlanRenderer::class)->render($data);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain('Capital committed', 'Production', 'Takeout', 'Investor repayment');
     expect($page)->toContain(
         '432.000000 121.575000 33.500000 -5.000000 re',
@@ -54,7 +54,7 @@ it('renders the separate simulation at 80, 60, 40 and 20 percent of the original
     $original = $loader->load(resource_path('oppm/hptf_oppm.yaml'));
     expect(array_column($sample->dashboard(), 'target'))->toBe(array_column($original->dashboard(), 'target'));
     $pdf = app(WorkPlanRenderer::class)->render($sample);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect($page)->toContain(
         '432.000000 121.575000 107.200000 -5.000000 re',
         '432.000000 107.731250 80.400000 -5.000000 re',
@@ -66,7 +66,7 @@ it('renders the separate simulation at 80, 60, 40 and 20 percent of the original
 it('fills only completed objective and month markers in the main grid', function (string $file, int $circles, int $squares): void {
     $data = app(OppmYamlLoader::class)->load(resource_path("oppm/{$file}.yaml"));
     $pdf = app(WorkPlanRenderer::class)->render($data);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
 
     /** Stop at the final scheduled square, before the separate risk owner dots. */
     $grid = substr($page, 0, strrpos($page, ' 5.000000 -5.000000 re '.'S') + strlen(' 5.000000 -5.000000 re S'));
@@ -79,7 +79,7 @@ it('fills only completed objective and month markers in the main grid', function
 it('positions direct and indirect risk circles only in the mapped objective cells', function (string $file, array $expected): void {
     $data = app(OppmYamlLoader::class)->load(resource_path("oppm/{$file}.yaml"));
     $pdf = app(WorkPlanRenderer::class)->render($data);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
 
     /** Circle paths begin at their rightmost point, measured from the PDF bottom left. */
     preg_match_all('/^([\d.]+) ([\d.]+) m\n(?:[\d. ]+ c\n)+([fS])$/m', $page, $paths, PREG_SET_ORDER);
@@ -107,8 +107,8 @@ it('positions direct and indirect risk circles only in the mapped objective cell
 it('places each simulated risk assignment under the correct stakeholder', function (): void {
     $data = app(OppmYamlLoader::class)->load(resource_path('oppm/hptf_partial_progress.yaml'));
     $pdf = app(WorkPlanRenderer::class)->render($data);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
-    preg_match_all('/BT ([\d.]+) ([\d.]+) Td \\[\\(([RACI])\\)\\]/', str_replace("\0", '', $page), $matches, PREG_SET_ORDER);
+    $page = pdfPageCommands($pdf);
+    preg_match_all('/([\d.]+) ([\d.]+) Td \\(([RACI])\\) Tj/', str_replace("\0", '', $page), $matches, PREG_SET_ORDER);
     $rows = [];
     foreach ($matches as [, $x, $y, $role]) {
         if ($x > 621 && $y > 215 && $y < 273) {
@@ -127,7 +127,7 @@ it('updates the forecast with simulated production and takeouts', function (int 
     $data->dashboard[5]->current = (string) $takeouts;
     $data->dashboard[6]->current = ($takeouts / 5).'%';
     $pdf = app(WorkPlanRenderer::class)->render($data);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain(
         '6 of 11 initiatives complete', 'PHP 400,000,000 of PHP 500,000,000',
         "{$units} of 500 units", "{$takeouts} of 475", 'Investor repayment at 20%',
@@ -192,7 +192,7 @@ it('moves reviews with the next incomplete month and the linked activity deadlin
 it('keeps both dated actions and the downstream risk in the four summary rows', function (): void {
     $data = app(OppmYamlLoader::class)->load(resource_path('oppm/hptf_partial_progress.yaml'));
     $pdf = app(WorkPlanRenderer::class)->render($data);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     $text = str_replace(["\0", '\\(', '\\)'], ['', '(', ')'], $page);
     expect($text)->toContain('Progress', 'Performance', 'Actions', 'Forecast',
         'Review buyer eligibility (C) by 31 Oct 2028 (M22)', 'PAG (R), LGU (A)',

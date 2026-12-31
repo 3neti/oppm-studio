@@ -47,7 +47,7 @@ it('recalculates task and PDF progress for the session and resets to the Day 3 s
     };
     $summary = function (string $expected): void {
         $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-        $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+        $page = pdfPageCommands($pdf);
         expect(str_replace("\0", '', $page))->toContain($expected);
     };
     $marker('day', 5);
@@ -121,7 +121,7 @@ it('undoes and redoes each bulk edit as one step with derived circles and PDF co
             ->where('undoLabel', fn ($label): bool => (bool) $label === $canUndo)
             ->where('redoLabel', fn ($label): bool => (bool) $label === $canRedo));
         $pdf = $this->get(route('studio.pdf'))->getContent();
-        $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+        $page = pdfPageCommands($pdf);
         expect(str_replace("\0", '', $page))->toContain(($complete ? 4 : 3).' of 22 tasks complete');
     };
     $change('through');
@@ -157,7 +157,7 @@ it('keeps task edits in sync with the PDF and progress history', function (): vo
         ->where('rows.11.key_results', ['G1', 'G3'])->where('rows.11.raci.SE', 'A')
         ->where('rows.11.tor_references', ['Pilot checklist']));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain('Qualify the pilot kit', 'Pilot checklist');
 
     $this->patch(route('studio.progress'), ['task' => 12, 'kind' => 'day', 'marker' => 11, 'complete' => true])->assertSessionHasNoErrors();
@@ -196,7 +196,7 @@ it('keeps risk edits, forecast and PDF in the same draft history as timeline pro
         ->where('risks.2.raci.SE', 'R')->missing('risks.2.raci.CE')
         ->where('risks.2.summary', $risk['summary'])->where('undoLabel', 'Edit Risk C'));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain($risk['title'], $risk['summary'], $risk['target_or_threshold']);
     foreach ([
         'status' => ['status' => 'unknown'],
@@ -236,7 +236,7 @@ it('includes startup cash once and reflects additional receipts in the dashboard
         ->where('dashboard.0.current', 50000)->where('dashboard.1.current', 75000)
         ->where('dashboard.1.target', 200000)->where('undoLabel', 'Edit dashboard'));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain('$75,000', '37.5%', '$125,000');
     $measures[1]['current'] = 49999;
     $measures[2]['target'] = 0;
@@ -269,7 +269,7 @@ it('keeps written forecasts alongside live task counts and funding in the page a
         ->where('summary.1.automatic', fn ($value): bool => str_starts_with($value, '4 of 22 tasks complete'))
         ->where('summary.1.note', 'Rehearse on Day 20.'));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain('4 of 22 tasks complete', 'Rehearse on Day 20.', 'Review cash weekly.', '$125,000');
     $this->patch(route('studio.updateSummary'), ['heading' => 'Startup', 'note' => ''])->assertSessionHasNoErrors();
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.0.note', ''));
@@ -304,7 +304,7 @@ it('edits an objective in the grid and PDF while preserving its links and accomp
         ->where('risks.2.objective_impact.G3', 'direct')
         ->where('undoLabel', 'Edit objective G3'));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain('ACM pilot', 'Annex B-2 evidence');
     foreach (['id' => 'G7', 'short_label' => '', 'target' => str_repeat('a', 49)] as $field => $value) {
         $this->patch($url, [$field => $value] + $fields)->assertSessionHasErrors($field);
@@ -339,7 +339,7 @@ it('applies role names and both RACI matrices as one undoable edit without chang
         ->where('risks.2.raci.QD', 'A/R')->where('risks.2.raci.PL', 'C')
         ->where('undoLabel', 'Edit roles and RACI'));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain('Delivery lead');
     $this->patch($url, ['names' => $names + ['XYZ' => 'Unknown']] + $payload)->assertSessionHasErrors('raci');
     $this->patch($url, ['tasks' => array_slice($tasks, 1)] + $payload)->assertSessionHasErrors('tasks');
@@ -375,7 +375,7 @@ it('edits the project header and PDF without rescheduling work or changing the f
         ->where('summary.3.note', 'Review scanner rules.')->where('undoLabel', 'Edit project header'));
     $pdf = $this->get(route('studio.pdf'))->assertOk()
         ->assertHeader('Content-Disposition', 'inline; filename="fastrac-pilot-review-day-4-A4-color.pdf"')->getContent();
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain($header['project'], $header['project_leader'], 'Day 4 of 21', $header['objective']);
     foreach (['day' => 22, 'objective' => str_repeat('a', 181), 'project' => '', 'project_leader' => ''] as $field => $value) {
         $this->patch($url, [$field => $value] + $header)->assertSessionHasErrors($field);
@@ -405,7 +405,7 @@ it('moves day milestones in the Studio and PDF without changing schedules or rec
         ->where('rows.11.end_month', 10)->where('rows.11.completed_months', [10])
         ->where('elements', fn ($items): bool => collect($items)->pluck('text')->contains('TRIAL')));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain('TRIAL', 'FREEZE')->not->toContain('PILOT');
     $this->patch($url, ['milestones' => array_slice($labels, 1)])->assertSessionHasErrors('milestones');
     $labels[10] = 'Way too long';
@@ -440,7 +440,7 @@ it('inserts and removes task rows without moving accomplishments to another task
         ->where('rows.12.completed_key_results', [])->where('rows.12.raci.PL', 'A')->where('rows.12.key_results', ['G2'])
         ->where('rows.13.title', 'Build EMS election and ballot configuration'));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain($fields['title'])->not->toContain('Load and validate synthetic election data');
     $this->post(route('studio.undo'));
     $this->post(route('studio.undo'));
@@ -478,7 +478,7 @@ it('reorders whole tasks and keeps subsequent timeline edits attached through un
         ->where('rows.12.title', 'Build and qualify one ACM pilot kit')
         ->where('undoLabel', 'Move Task 13 to 5'));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $stream = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $stream = pdfPageCommands($pdf);
     $page = str_replace("\0", '', $stream);
     expect($page)->toContain($title, 'Build and qualify one ACM pilot kit');
     expect(strpos($page, $title))->toBeLessThan(strpos($page, 'Build and qualify one ACM pilot kit'));
@@ -524,7 +524,7 @@ it('replaces a risk and its forecast without changing the identities of other ri
         ->where('summary.3.note', $risk['summary'])->where('summary.3.status', 'in_progress')
         ->where('risks.5.summary', 'Review the gap.'));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $stream = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $stream = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $stream))->toContain($risk['title'], $risk['summary'], 'Review the gap.')->not->toContain('DRE and OMR applicability unresolved');
     $this->post(route('studio.undo'));
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('risks', 5)->has('summary', 3));
@@ -564,7 +564,7 @@ it('moves risk rows with their identities, impact, assignments and forecast link
         ->where('risks.0.objective_impact.G3', 'direct')->where('risks.0.objective_impact.G2', 'indirect')
         ->where('summary.3.heading', 'Risk C')->where('undoLabel', 'Move Risk C to 1'));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $page = str_replace("\0", '', gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]));
+    $page = str_replace("\0", '', pdfPageCommands($pdf));
     $first = 'DRE and OMR applicability unresolved';
     $second = 'Startup funding received on Day 1';
     expect($page)->toContain($first, $second);
@@ -617,7 +617,7 @@ it('removes and replaces an objective without inheriting links or changing recor
         ->where('rows.7.key_results', fn ($ids): bool => ! collect($ids)->contains('G3'))
         ->where('risks.4.objective_impact.G3', 'indirect')->missing('risks.0.objective_impact.G3'));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $stream = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $stream = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $stream))->toContain('ACM readiness', 'Qualify the pilot kit')->not->toContain('ACM DRE demo');
     $this->post(route('studio.undo'));
     $this->post(route('studio.undo'));
@@ -653,7 +653,7 @@ it('moves objective columns while retaining IDs, task completion and risk impact
         ->where('rows.11.key_results', ['G3', 'G5', 'G6'])->where('risks.2.objective_impact.G3', 'direct')
         ->where('risks.0.objective_impact.G3', 'indirect')->where('undoLabel', 'Move G3 to column 1'));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $page = str_replace("\0", '', gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]));
+    $page = str_replace("\0", '', pdfPageCommands($pdf));
     expect($page)->toContain('ACM DRE demo', 'Requirements, architecture and lab');
     expect(strpos($page, 'ACM DRE demo'))->toBeLessThan(strpos($page, 'Requirements, architecture and lab'));
     $this->post(route('studio.undo'));
@@ -792,7 +792,7 @@ it('removes and adds dashboard metrics with PDF output and reversible values', f
     $check = fn (Assert $page) => $page->where('dashboard.3.label', 'Rehearsals')->where('dashboard.3.current', 1)->where('dashboard.3.target', 2);
     $this->get(route('studio'))->assertInertia($check);
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain('Rehearsals')->not->toContain('Demo packages');
     $this->post(route('studio.undo'));
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('dashboard', 3));
@@ -832,7 +832,7 @@ it('reorders visible dashboard metrics independently of funding and preserves or
     $this->patch(route('studio.updateDashboard'), compact('measures'))->assertSessionHasNoErrors();
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('dashboard.3.current', 75000)->where('summary.0.automatic', fn ($text) => str_contains($text, '37.5%')));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toMatch('/Qualified kits.*Demo packages.*Total received.*\$75,000.*\$200,000/s');
     $measures[0]['hidden'] = true;
     $this->patch(route('studio.updateDashboard'), compact('measures'))->assertSessionHasNoErrors();
@@ -852,7 +852,7 @@ it('replaces a linked forecast with an editable custom entry without deleting th
     $check = fn (Assert $page) => $page->where('summary.3.heading', 'Pilot')->where('summary.3.status', 'in_progress')->where('summary.3.note', $entry['note']);
     $this->get(route('studio'))->assertInertia($check);
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain($entry['note'])->not->toContain('five-day schedule gap');
     $this->post(route('studio.undo'));
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->has('summary', 3));
@@ -895,7 +895,7 @@ it('moves risk forecasts with their status and source while preserving automatic
     $this->patch(route('studio.updateSummary'), ['heading' => 'Risk F', 'note' => $note])->assertSessionHasNoErrors();
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('summary.0.note', $note)->where('risks.5.summary', $note));
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toMatch('/Review the schedule gap with Mike.*Day 1 funding.*of 22 tasks.*Risk C/s');
 });
 
@@ -945,9 +945,9 @@ it('keeps risk action, owners and review timing live until the written note is s
     $pdf = function (): string {
         $bytes = $this->get(route('studio.pdf'))->assertOk()->getContent();
 
-        return str_replace("\0", '', gzuncompress(explode('endstream', explode("stream\n", $bytes, 2)[1], 2)[0]));
+        return str_replace("\0", '', pdfPageCommands($bytes));
     };
-    expect($pdf())->toContain('By Day 6', 'Software lead \(R\)')->not->toContain($note);
+    expect($pdf())->toContain('By Day 6', 'Software lead (R)')->not->toContain($note);
     $this->patch(route('studio.updateSummary'), ['heading' => 'Risk C', 'manual_forecast' => true, 'note' => $note])->assertSessionHasNoErrors();
     expect($pdf())->toContain($note)->not->toContain('By Day 6');
     $this->post(route('studio.undo'));
@@ -1088,7 +1088,7 @@ it('round trips Task 7 editor state, rendered content and funding through YAML',
     $pdfPage = function (): string {
         $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
 
-        return gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+        return pdfPageCommands($pdf);
     };
     $content = $pdfPage();
     $yaml = $this->get(route('studio.exportYaml'))->assertDownload('studio-plan.yaml')->getContent();
@@ -1227,9 +1227,9 @@ it('previews and downloads the current session as a single landscape PDF', funct
         $pdf = $this->get(route('studio.pdf', $query + compact('download')))->assertOk()->assertHeader('Content-Type', 'application/pdf')->assertHeader('Content-Disposition', $disposition.'; filename="'.$name.'"')->getContent();
         expect(preg_match_all('~/Type\s*/Page\b~', $pdf))->toBe(1)
             ->and($pdf)->toContain('/MediaBox [0.000000 0.000000 '.($size === 'A3' ? '1190.55' : '841.8'));
-        $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+        $page = pdfPageCommands($pdf);
         expect(str_replace("\0", '', $page))->toContain('4 of 22 tasks complete', 'Lester Hurtado', 'Immediate attention')
-            ->and((bool) preg_match('/\s(?:rg|RG)\b/', $page))->toBe($appearance === 'color');
+            ->and((bool) preg_match('/^([\d.]+) (?!\1 \1 (?:rg|RG))[\d.]+ [\d.]+ (?:rg|RG)$/m', $page))->toBe($appearance === 'color');
         $streams[] = $page;
     }
     expect($streams[0])->toBe($streams[1]);

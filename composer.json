@@ -18,7 +18,7 @@
         "laravel/wayfinder": "^0.1.14",
         "spatie/laravel-data": "^4.23",
         "symfony/yaml": "^8.1",
-        "tecnickcom/tcpdf": "^6.11"
+        "tecnickcom/tcpdf": "^7.0"
     },
     "require-dev": {
         "fakerphp/faker": "^1.24",
@@ -76,6 +76,7 @@
             "@php artisan test"
         ],
         "post-autoload-dump": [
+            "@php vendor/tecnickcom/tc-lib-pdf-font/util/build_fonts.php",
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
             "@php artisan package:discover --ansi"
         ],

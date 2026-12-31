@@ -166,7 +166,7 @@ it('fits a personal project to the same inclusive dates in preview, Studio, PDF 
         expect($page['rows'][$i])->toMatchArray(['start_month' => $task['start'], 'end_month' => $task['end']]);
     }
     $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
-    $text = str_replace("\0", '', gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]));
+    $text = str_replace("\0", '', pdfPageCommands($pdf));
     expect($text)->toContain('4 Jan 2027', '22 Jan', '$25,000');
     $yaml = $this->get(route('studio.exportYaml'))->getContent();
     $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasNoErrors();

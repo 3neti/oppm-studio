@@ -22,12 +22,12 @@ it('renders either project through the same command in the requested size', func
     $pdf = File::get($path);
     expect($pdf)->toContain('/MediaBox [0.000000 0.000000 '.$width)
         ->and(preg_match_all('~/Type\s*/Page\b~', $pdf))->toBe(1);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain($label);
     $height = $size === 'A3' ? 841.89 : 595.2;
     expect($page)->toContain(
-        sprintf("1.000000 w\n\n93.000000 %.6f m", $height - 390.75),
-        sprintf("1.500000 w\n\n221.625000 %.6f m\n715.500000 %.6f l", $height - 460.125, $height - 460.125),
+        sprintf("1.000000 w\n93.000000 %.6f m", $height - 390.75),
+        sprintf("1.500000 w\n221.625000 %.6f m\n715.500000 %.6f l", $height - 460.125, $height - 460.125),
     );
 })->with([
     ['fastrac_task_7_partial_progress', 'A4', '841.8', 'Day 3 simulation'],
@@ -93,17 +93,17 @@ it('draws the selected diagonals and a single continuous dashboard divider', fun
     $data = app(OppmYamlLoader::class)->load(resource_path('oppm/hptf_partial_progress.yaml'));
     $data->presentation['diagonal_width'] = $width;
     $pdf = app(WorkPlanRenderer::class)->render($data);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect($page)->toContain(
-        sprintf("%.6f w\n\n93.000000 204.450000 m", $width),
-        "1.500000 w\n\n221.625000 135.075000 m\n715.500000 135.075000 l",
+        sprintf("%.6f w\n93.000000 204.450000 m", $width),
+        "1.500000 w\n221.625000 135.075000 m\n715.500000 135.075000 l",
     )->not->toContain("350.250000 143.700000 m\n715.500000 143.700000 l");
 })->with([1.5, 0.75, 1.0]);
 
 it('shows the FASTrAC project leader in the rendered header', function (): void {
     $data = app(OppmYamlLoader::class)->load(resource_path('oppm/fastrac_oppm.yaml'));
     $pdf = app(WorkPlanRenderer::class)->render($data);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain('Mike Mauleon');
 });
 
@@ -130,7 +130,7 @@ it('limits simulated FASTrAC progress to the five available tasks and keeps the 
         ->and(max($sample->initiatives[3]->completed_months))->toBe(19)
         ->and(max($sample->initiatives[4]->completed_months))->toBe(19);
     $pdf = app(WorkPlanRenderer::class)->render($sample);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     expect(str_replace("\0", '', $page))->toContain('2 of 11 tasks', '3 of 11', '6 of 11', '18.2%', '27.3%', '54.5%', 'DRE requirement unresolved', 'No extension assumed');
 });
 
@@ -139,7 +139,7 @@ it('matches FASTrAC task strokes to the dashboard palette without changing progr
     $render = function () use ($sample): string {
         $pdf = app(WorkPlanRenderer::class)->render($sample);
 
-        $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+        $page = pdfPageCommands($pdf);
 
         return explode('Risks, Qualitatives', str_replace("\0", '', $page), 2)[0];
     };
@@ -147,7 +147,7 @@ it('matches FASTrAC task strokes to the dashboard palette without changing progr
     $green = '0.121569 0.627451 0.211765';
     $amber = '0.909804 0.654902 0.156863';
     $red = '0.717647 0.258824 0.180392';
-    preg_match_all('/^([0-9. ]+) RG$/m', $page, $colors);
+    preg_match_all('/^([0-9. ]+) RG\n\n(?=[0-9. ]+ rg\n\n0\.850000 w)/m', $page, $colors);
     expect($colors[1])->toBe([$amber, $green, $green, $amber, $amber, $red, $red, $red, $red, $red, $red]);
     $sample->presentation['color_tasks'] = false;
     $plain = $render();
@@ -160,9 +160,9 @@ it('matches FASTrAC task strokes to the dashboard palette without changing progr
 it('distinguishes the DRE blocker from downstream risks under watch', function (): void {
     $sample = app(OppmYamlLoader::class)->load(resource_path('oppm/fastrac_partial_progress.yaml'));
     $pdf = app(WorkPlanRenderer::class)->render($sample);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     $section = explode('Risks, Qualitatives', str_replace("\0", '', $page), 2)[1];
-    preg_match_all('/^([0-9. ]+) RG$/m', $section, $colors);
+    preg_match_all('/^([0-9. ]+) RG\n\n(?=[0-9. ]+ rg\n\n0\.850000 w)/m', $section, $colors);
     $amber = '0.909804 0.654902 0.156863';
     expect($colors[1])->toBe(['0.717647 0.258824 0.180392', $amber, $amber, $amber])
         ->and(substr_count($section, 'DRE blocker'))->toBe(1)
@@ -185,7 +185,7 @@ it('distinguishes the DRE blocker from downstream risks under watch', function (
 it('marks the hold and proposed internal review separately from the bid deadline', function (): void {
     $sample = app(OppmYamlLoader::class)->load(resource_path('oppm/fastrac_partial_progress.yaml'));
     $pdf = app(WorkPlanRenderer::class)->render($sample);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     preg_match_all('/^([0-9. ]+) rg\n94\.000000 [0-9.]+ 57\.000000 -9\.000000 re f/m', $page, $cells);
     expect($cells[1])->toBe(['0.717647 0.258824 0.180392', '0.909804 0.654902 0.156863'])
         ->and(str_replace("\0", '', $page))->toContain('DRE hold', 'By 31 Dec', 'proposed internal review', 'Technical should follow up with SBAC and brief Mike Mauleon', '6 Jan 2027 by 9:00 AM');
@@ -222,7 +222,7 @@ it('maps the proposed relative prototype schedule to six overlapping objectives'
 it('prints task references in place of ranges while retaining the daily timeline', function (): void {
     $plan = app(OppmYamlLoader::class)->load(resource_path('oppm/fastrac_task_7.yaml'));
     $pdf = app(WorkPlanRenderer::class)->render($plan);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     $text = str_replace("\0", '', $page);
     expect($text)->toContain('TOR references', 'Internal control; No numbered clause', 'Day 21', '2.1.4.1', 'Annex B-1,', 'B-2, B-3')
         ->not->toContain('Days 16', 'Days 5');
@@ -248,14 +248,15 @@ it('counts one startup receipt against both Task 7 targets and limits progress t
 it('fits Task 7 status colors and references inside the 22-row grid', function (): void {
     $sample = app(OppmYamlLoader::class)->load(resource_path('oppm/fastrac_task_7_partial_progress.yaml'));
     $pdf = app(WorkPlanRenderer::class)->render($sample);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     $grid = explode('Risks, Qualitatives', str_replace("\0", '', $page), 2)[0];
-    preg_match_all('/^([0-9. ]+) RG$/m', $grid, $colors);
+    preg_match_all('/^([0-9. ]+) RG\n\n(?=[0-9. ]+ rg\n\n0\.850000 w)/m', $grid, $colors);
     expect(array_count_values($colors[1]))->toBe([
         '0.121569 0.627451 0.211765' => 3,
         '0.909804 0.654902 0.156863' => 9,
         '0.549020 0.580392 0.607843' => 10,
     ])->and(substr_count($grid, '37.000000 -9.000000 re f'))->toBe(22)
+        ->and($page)->toContain("0.000000 0.000000 0.000000 RG\n0.305882 0.886275 0.341176 rg\n432.000000 107.731250 33.500000 -5.000000 re B")
         ->and($grid)->toContain('TOR references', 'Completed', 'In progress', 'Not started', '2.1.4.1');
 });
 
@@ -265,9 +266,9 @@ it('colors the Day 3 risk matrix by status without changing the baseline', funct
     $baseline = $loader->load(resource_path('oppm/fastrac_task_7.yaml'));
     expect(array_column($baseline->risks(), 'status'))->toBe(array_fill(0, 6, null));
     $pdf = app(WorkPlanRenderer::class)->render($sample);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     $section = explode('Risks, Qualitatives', str_replace("\0", '', $page), 2)[1];
-    preg_match_all('/^([0-9. ]+) RG$/m', $section, $colors);
+    preg_match_all('/^([0-9. ]+) RG\n\n(?=[0-9. ]+ rg\n\n0\.850000 w)/m', $section, $colors);
     $green = '0.121569 0.627451 0.211765';
     $amber = '0.909804 0.654902 0.156863';
     $red = '0.717647 0.258824 0.180392';
@@ -281,7 +282,7 @@ it('colors the Day 3 risk matrix by status without changing the baseline', funct
 it('flags both urgent Day 3 risks with owners and internal action dates in the summary', function (): void {
     $sample = app(OppmYamlLoader::class)->load(resource_path('oppm/fastrac_task_7_partial_progress.yaml'));
     $pdf = app(WorkPlanRenderer::class)->render($sample);
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
     preg_match_all('/^([0-9. ]+) rg\n94\.000000 [0-9.]+ 57\.000000 -9\.000000 re f/m', $page, $cells);
     $red = '0.717647 0.258824 0.180392';
     expect($cells[1])->toBe(['0.121569 0.627451 0.211765', '0.909804 0.654902 0.156863', $red, $red])

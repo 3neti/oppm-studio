@@ -59,8 +59,16 @@ class WorkPlanContent
         if ($vertical) {
             $pdf->Rotate(90, $x, $y);
         }
-        $pdf->Text($x, $y, $text, calign: 'L', valign: 'T');
+        $pdf->Text($x, $y, $text, _calign: 'L', _valign: 'T');
         $pdf->StopTransform();
+    }
+
+    /** TCPDF 7 restores the page graphics state but retains its internal pen settings. */
+    private function resetMarkerStyle(): void
+    {
+        $this->pdf->SetDrawColor(0);
+        $this->pdf->SetFillColor(0);
+        $this->pdf->SetLineWidth(0.35);
     }
 
     public function draw(?OppmData $data): void
@@ -175,6 +183,7 @@ class WorkPlanContent
             }
             if ($colorTasks) {
                 $pdf->StopTransform();
+                $this->resetMarkerStyle();
             }
             foreach ($roles as $j => $role) {
                 $this->label(621 + $j * $roleWidth, $y + 2.7, $task->raci[$role['code']] ?? '', $roleWidth, center: true);
@@ -240,6 +249,7 @@ class WorkPlanContent
             }
             if ($highlight) {
                 $pdf->StopTransform();
+                $this->resetMarkerStyle();
             }
             $this->label(94, $y, $risk->id, 13, center: true);
             $this->label(110, $y, $risk->title, $highlight ? 152 : 236, 7.5, $urgent ? 'B' : '');
@@ -253,6 +263,7 @@ class WorkPlanContent
                         $pdf->Rect($x + 0.5, $y - 7.5, $roleWidth - 1, 9, 'F', [], $color);
                         $this->label($x, $y, $assignment, $roleWidth, 7.5, 'B', $urgent ? 255 : 0, center: true);
                         $pdf->StopTransform();
+                        $pdf->SetFillColor(0);
                     } else {
                         $this->label($x, $y, $assignment, $roleWidth, center: true);
                     }
@@ -418,6 +429,7 @@ class WorkPlanContent
         }
         $pdf = $this->pdf;
         $pdf->StartTransform();
+        $pdf->SetDrawColor(0);
         $pdf->SetLineWidth(0.4);
         $currentColor = $this->monochrome ? [165] : [78, 226, 87];
         $targetColor = $this->monochrome ? [55] : [31, 183, 20];

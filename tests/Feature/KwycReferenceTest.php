@@ -29,22 +29,31 @@ it('draws both full diagonals and a level divider from the center to the right e
     $pdf = app(KwycReferenceRenderer::class)->render();
 
     /** TCPDF writes page coordinates from the lower left in the first compressed stream. */
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $page = pdfPageCommands($pdf);
 
     expect($page)->toContain(
-        "1.000000 w\n\n93.000000 204.450000 m\n350.250000 65.700000 l",
+        "1.000000 w\n93.000000 204.450000 m\n350.250000 65.700000 l",
         "93.000000 65.700000 m\n350.250000 204.450000 l",
-        "1.500000 w\n\n221.625000 135.075000 m\n715.500000 135.075000 l",
+        "1.500000 w\n221.625000 135.075000 m\n715.500000 135.075000 l",
     );
 });
 
 it('embeds the installed Excel typefaces', function (): void {
     foreach (['Arial', 'Arial Bold', 'Arial Italic', 'Arial Bold Italic', 'Verdana'] as $face) {
-        if (! is_readable("/System/Library/Fonts/Supplemental/{$face}.ttf")) {
-            $this->markTestSkipped('Requires the macOS supplemental fonts.');
+        if (! is_readable(config('app.oppm_font_directory')."/{$face}.ttf")) {
+            $this->markTestSkipped('Requires the configured Arial and Verdana fonts.');
         }
     }
 
     expect(app(KwycReferenceRenderer::class)->render())
         ->toContain('+ArialMT', '+Arial-BoldMT', '+Arial-ItalicMT', '+Arial-BoldItalicMT', '+Verdana', '/FontFile2');
+});
+
+it('renders with generated core fonts when Office fonts are unavailable', function (): void {
+    config(['app.oppm_font_directory' => storage_path('framework/testing/absent-fonts')]);
+
+    $pdf = app(KwycReferenceRenderer::class)->render();
+
+    expect($pdf)->toContain('/BaseFont /Helvetica')
+        ->and(pdfPageCommands($pdf))->toContain('KwYC Check', 'Work Plan');
 });

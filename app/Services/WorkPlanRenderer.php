@@ -3,9 +3,9 @@
 namespace App\Services;
 
 use App\Data\OppmData;
+use Com\Tecnick\Pdf\Font\Import;
 use Illuminate\Support\Facades\File;
 use TCPDF;
-use TCPDF_FONTS;
 
 class WorkPlanRenderer
 {
@@ -94,7 +94,7 @@ class WorkPlanRenderer
             $pdf->SetTextColor($gray);
             $pdf->setFontStretching(100);
             $pdf->setFontStretching(100 * $width / $pdf->GetStringWidth($text));
-            $pdf->Text($x, $baseline, $text, calign: 'L', valign: 'T');
+            $pdf->Text($x, $baseline, $text, _calign: 'L', _valign: 'T');
             $pdf->StopTransform();
         }
 
@@ -110,14 +110,15 @@ class WorkPlanRenderer
             }
         }
 
-        $cache = storage_path('framework/cache/kwyc-fonts/');
+        $cache = storage_path('framework/cache/kwyc-fonts-v7/');
         File::ensureDirectoryExists($cache);
         foreach ($faces as $face => $style) {
-            $font = TCPDF_FONTS::addTTFfont($directory.$face.'.ttf', 'TrueTypeUnicode', '', 32, $cache);
-            if ($font === false) {
-                return false;
+            $family = $face === 'Verdana' ? 'verdana' : 'arial';
+            $metrics = $cache.$family.strtolower($style).'.json';
+            if (! is_file($metrics)) {
+                new Import($directory.$face.'.ttf', $cache);
             }
-            $pdf->AddFont($face === 'Verdana' ? 'verdana' : 'arial', $style, $cache.$font.'.php', true);
+            $pdf->AddFont($family, $style, $metrics, true);
         }
 
         return true;
