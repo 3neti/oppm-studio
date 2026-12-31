@@ -21,7 +21,7 @@ import {
     ZoomIn,
     ZoomOut,
 } from '@lucide/vue';
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onUnmounted, ref } from 'vue';
 import ExampleSchedule from '@/components/ExampleSchedule.vue';
 import ExampleSheet from '@/components/ExampleSheet.vue';
 import GuestPrivacy from '@/components/GuestPrivacy.vue';
@@ -88,6 +88,9 @@ async function enlarge(x = 0, y = 0) {
     );
 }
 const busy = ref(false);
+const opening = ref('');
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+onUnmounted(() => clearTimeout(retryTimer));
 const error = ref('');
 function step(by: number) {
     index.value =
@@ -149,37 +152,73 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
     }
 
     busy.value = true;
-    router.post(
-        startExample.url(current.value.key),
-        {
-            replace: props.hasWork,
-            blank,
-            mode: action === 'mine' ? 'mine' : 'explore',
-            ...(action === 'mine'
-                ? {
-                      project: project.value,
-                      leader: leader.value,
-                      objective: objective.value,
-                      start_date: start.value,
-                      end_date: end.value,
-                      period_days: periodDays.value,
-                      exclude_weekends: weekdays.value,
-                      currency_code: currencyCode.value,
-                      budget: budget.value === '' ? null : budget.value,
-                  }
-                : {}),
-        },
-        {
-            onError: (errors) => {
+    error.value = '';
+    const example = current.value;
+    const freshDemo = action === 'explore' && !props.hasWork;
+    opening.value = blank
+        ? 'Opening a blank plan…'
+        : 'Opening ' + example.title + '…';
+    const payload = {
+        replace: props.hasWork,
+        blank,
+        mode: action === 'mine' ? 'mine' : 'explore',
+        ...(action === 'mine'
+            ? {
+                  project: project.value,
+                  leader: leader.value,
+                  objective: objective.value,
+                  start_date: start.value,
+                  end_date: end.value,
+                  period_days: periodDays.value,
+                  exclude_weekends: weekdays.value,
+                  currency_code: currencyCode.value,
+                  budget: budget.value === '' ? null : budget.value,
+              }
+            : {}),
+    };
+
+    function submit(retry: boolean) {
+        let pendingRetry = false;
+        function failed(status?: number) {
+            if (
+                freshDemo &&
+                !retry &&
+                (!status || [502, 503, 504].includes(status))
+            ) {
+                pendingRetry = true;
+                opening.value = 'Reconnecting to ' + example.title + '…';
+                retryTimer = setTimeout(() => submit(true), 1000);
+            } else {
                 error.value =
-                    Object.values(errors)[0] ||
-                    'Could not open the plan. Please try again.';
+                    status === 429
+                        ? 'Too many requests. Wait a minute and try again.'
+                        : 'Could not confirm the plan opened. Check your connection and try again.';
+            }
+
+            return false;
+        }
+
+        router.post(
+            startExample.url(example.key),
+            { ...payload, retry },
+            {
+                onNetworkError: () => failed(),
+                onHttpException: (response) => failed(response.status),
+                onError: (errors) => {
+                    error.value =
+                        Object.values(errors)[0] ||
+                        'Could not open the plan. Please try again.';
+                },
+                onFinish: () => {
+                    if (!pendingRetry) {
+                        busy.value = false;
+                        opening.value = '';
+                    }
+                },
             },
-            onFinish: () => {
-                busy.value = false;
-            },
-        },
-    );
+        );
+    }
+    submit(false);
 }
 </script>
 <template>
@@ -359,6 +398,9 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                     >Download YAML</a
                 >
             </div>
+            <p role="status" class="text-sm font-semibold text-teal-800">
+                {{ opening }}
+            </p>
             <p v-if="error" role="alert" class="text-red-800">
                 {{ error }}
                 <Link :href="studio()" class="underline"

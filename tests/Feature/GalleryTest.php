@@ -288,3 +288,16 @@ it('signals autosave only for new personal plans and committed guest changes', f
     $this->delete(route('studio.reset'));
     expect($read()['autosaveFrom'])->toBeNull();
 });
+
+it('resumes only an unchanged demo after a lost response without replacing work', function (): void {
+    $this->withoutVite();
+    $url = route('studio.startExample', 'website');
+    $this->post($url, ['mode' => 'explore'])->assertRedirect(route('studio'));
+    $retry = ['mode' => 'explore', 'retry' => true, 'replace' => false];
+    $this->post($url, $retry)->assertSessionHasNoErrors()->assertRedirect(route('studio'));
+    $this->post(route('studio.startExample', 'event'), $retry)->assertSessionHasErrors('example');
+    $this->patch(route('studio.progress'), ['task' => 5, 'kind' => 'day', 'marker' => 7, 'complete' => true])->assertSessionHasNoErrors();
+    $revision = $this->get(route('studio'))->inertiaProps('revision');
+    $this->post($url, $retry)->assertSessionHasErrors('example');
+    expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($revision);
+});

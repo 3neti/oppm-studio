@@ -979,7 +979,6 @@ function onScroll() {
             </div>
             <button
                 v-if="!preview"
-                aria-label="Plan Health"
                 :aria-expanded="healthOpen"
                 :disabled="saving || !!moving"
                 class="shrink-0 border border-slate-200 text-xs"

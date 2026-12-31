@@ -14,6 +14,7 @@ class StudioExampleRequest extends StudioScheduleRequest
             'budget' => 'exclude_unless:mode,mine|nullable|integer|between:1,999999999',
             'mode' => 'sometimes|in:explore,mine',
             'blank' => 'sometimes|boolean',
+            'retry' => 'sometimes|boolean',
             'replace' => 'sometimes|boolean',
             'project' => 'exclude_unless:mode,mine|required|string|max:64',
             'leader' => 'exclude_unless:mode,mine|required|string|max:36',

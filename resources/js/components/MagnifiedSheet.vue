@@ -72,20 +72,21 @@ function enlarge(event: MouseEvent) {
 </script>
 <template>
     <div class="paper">
-        <button
-            ref="sheet"
-            class="block w-full"
-            :class="lens ? 'cursor-none' : 'cursor-zoom-in'"
-            aria-label="View full plan"
-            @pointermove="magnify"
-            @pointerenter="magnify"
-            @pointerleave="hide"
-            @pointercancel="hide"
-            @keydown.esc="hide"
-            @click="enlarge"
-        >
+        <div class="relative">
             <ExampleSheet :title="title" :elements="elements" />
-        </button>
+            <button
+                ref="sheet"
+                class="absolute inset-0 h-full w-full focus-visible:outline-2 focus-visible:outline-teal-800"
+                :class="lens ? 'cursor-none' : 'cursor-zoom-in'"
+                :aria-label="'View full plan for ' + title"
+                @pointermove="magnify"
+                @pointerenter="magnify"
+                @pointerleave="hide"
+                @pointercancel="hide"
+                @keydown.esc="hide"
+                @click="enlarge"
+            />
+        </div>
         <div
             v-if="lens"
             aria-hidden="true"

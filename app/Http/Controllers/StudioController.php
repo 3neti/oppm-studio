@@ -94,6 +94,10 @@ class StudioController extends Controller
             return to_route('studio')->with('startBlank', true);
         }
         if (self::hasWork() && ! $request->boolean('replace')) {
+            if (! $mine && $request->boolean('retry') && session(self::DRAFT) === $draft) {
+                return to_route('studio');
+            }
+
             return back()->withErrors(['example' => 'There is already a plan in this session. Review it before replacing it.']);
         }
 
