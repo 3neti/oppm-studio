@@ -308,7 +308,7 @@ it('publishes all three illustrated reviews without exposing guest drafts', func
     $response = $this->get(route('article'))->assertOk()->assertDontSee('FASTrAC');
     $sections = $response->inertiaProps('sections');
     expect($sections)->toHaveCount(6)
-        ->and($sections[0]['heading'])->toBe('The work is on schedule. Is the goal?')
+        ->and($sections[0]['heading'])->toBe('On schedule. Off target.')
         ->and($sections[3]['html'])->toContain('<table>', '16 orders')
         ->and($response->inertiaProps('activePlan'))->toBeNull();
     foreach ($response->inertiaProps('reviews') as $index => $review) {

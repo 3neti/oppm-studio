@@ -72,11 +72,16 @@ async function openPlan(d: Day, x = 0, y = 0) {
                         The First 100 Orders · Simulation
                     </p>
                     <h1
-                        class="mx-auto my-6 max-w-4xl font-serif text-[clamp(2.6rem,6vw,5rem)] leading-[1.02] tracking-tight text-balance"
+                        class="mx-auto mt-6 mb-4 max-w-4xl font-serif text-[clamp(2.6rem,6vw,5rem)] leading-[1.02] tracking-tight text-balance"
                     >
-                        The work is on schedule.
-                        <em class="block text-teal-800">Is the goal?</em>
+                        On schedule.
+                        <em class="block text-teal-800">Off target.</em>
                     </h1>
+                    <p
+                        class="mb-7 text-base font-semibold text-balance text-[#264e45] sm:text-xl"
+                    >
+                        One page. One goal. Everyone accountable.
+                    </p>
                     <nav
                         aria-label="Jump to a review"
                         class="flex justify-center gap-2"

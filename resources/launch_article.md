@@ -1,4 +1,4 @@
-# The work is on schedule. Is the goal?
+# On schedule. Off target.
 
 On Day 14, Ana Reyes could open her team meeting with two perfectly accurate reports.
 

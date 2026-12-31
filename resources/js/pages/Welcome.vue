@@ -290,9 +290,13 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
         </div>
         <main class="wrap stage">
             <section>
-                <h1>Your project,<br /><em>on one page.</em></h1>
+                <h1 v-if="featured">On schedule. <em>Off target.</em></h1>
+                <h1 v-else>Your project,<br /><em>on one page.</em></h1>
                 <p v-if="featured" class="intro">
-                    The work is on schedule. Is the goal?
+                    <span
+                        class="mb-2 block font-semibold text-balance text-[#183d37]"
+                        >One page. One goal. Everyone accountable.</span
+                    >
                     <a
                         class="font-semibold text-teal-800 underline underline-offset-4"
                         :href="article.url()"
@@ -776,6 +780,7 @@ h1 {
     font-weight: 650;
 }
 h1 em {
+    white-space: nowrap;
     font-family: Georgia, serif;
     font-weight: 400;
     color: #087361;
@@ -968,6 +973,17 @@ button:disabled {
 }
 .under p {
     max-width: 62ch;
+}
+@media (min-width: 1024px) {
+    .stage > section:first-child {
+        container-type: inline-size;
+    }
+    h1 {
+        font-size: min(16cqw, 64px);
+    }
+    h1 em {
+        display: block;
+    }
 }
 @media (min-width: 1024px) and (max-height: 820px) {
     .stage {
