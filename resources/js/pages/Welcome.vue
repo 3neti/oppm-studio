@@ -53,6 +53,7 @@ const props = defineProps<{
     examples: Example[];
     activePlan: InstanceType<typeof ReturningPlan>['$props']['active'];
     hasWork: boolean;
+    sessionMinutes: number;
     missingPlan: boolean;
     currencies: string[];
 }>();
@@ -415,6 +416,32 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                         rel="noopener noreferrer"
                         >loan release checklist</a
                     >.
+                </p>
+            </details>
+            <details
+                class="col-span-full mt-5 border-t border-[#dae3df] pt-4 text-sm leading-relaxed text-[#405953]"
+            >
+                <summary class="cursor-pointer font-semibold text-teal-800">
+                    Where does my plan go?
+                </summary>
+                <p class="mt-3">
+                    Studio processes edits, previews, YAML imports and PDF
+                    exports on the server. Your guest session expires after
+                    {{ sessionMinutes }} minutes of inactivity. Expiry ends
+                    access. Server records may remain until cleanup.
+                </p>
+                <p class="mt-2">
+                    This browser can keep one encrypted draft until you replace
+                    it, delete it or clear site data. Anyone using the same
+                    browser profile can see its title and progress and restore
+                    it. On a shared device, turn off autosave and delete your
+                    copy under Local draft. Deleting the copy leaves the current
+                    session open.
+                </p>
+                <p class="mt-2">
+                    Keep IDs and financial records out of your plan. An exported
+                    YAML file contains readable project data. Review any AI
+                    prompt before sharing it with your provider.
                 </p>
             </details>
         </main>

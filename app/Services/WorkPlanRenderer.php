@@ -102,7 +102,7 @@ class WorkPlanRenderer
 
     private function registerFonts(TCPDF $pdf): bool
     {
-        $directory = '/System/Library/Fonts/Supplemental/';
+        $directory = rtrim(config('app.oppm_font_directory'), '/').'/';
         $faces = ['Arial' => '', 'Arial Bold' => 'B', 'Arial Italic' => 'I', 'Arial Bold Italic' => 'BI', 'Verdana' => ''];
         foreach (array_keys($faces) as $face) {
             if (! is_readable($directory.$face.'.ttf')) {

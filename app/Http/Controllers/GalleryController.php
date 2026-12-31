@@ -27,7 +27,9 @@ class GalleryController extends Controller
         }
 
         return Inertia::render('Welcome', [
-            'missingPlan' => session('missingPlan', false), 'currencies' => DashboardItemData::CURRENCIES,
+            'sessionMinutes' => (int) config('session.lifetime'),
+            'missingPlan' => session('missingPlan', false),
+            'currencies' => DashboardItemData::CURRENCIES,
             'hasWork' => $active !== null, 'activePlan' => $active,
             'examples' => array_map(function (string $key): array {
                 $plan = $this->examples->plan($key);
