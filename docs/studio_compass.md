@@ -1,6 +1,6 @@
 # OPPM Studio compass
 
-[Product direction](interactive_oppm.md) · [Implementation plan](studio_plan.md)
+[Product direction](interactive_oppm.md) · [Implementation plan](studio_plan.md) · [Marketing compass](marketing_compass.md)
 
 ## North star
 

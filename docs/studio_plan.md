@@ -1,6 +1,6 @@
 # Interactive OPPM implementation plan
 
-[Compass](studio_compass.md) · [Product direction and rendering commands](interactive_oppm.md)
+[Compass](studio_compass.md) · [Product direction and rendering commands](interactive_oppm.md) · [Marketing plan](marketing_plan.md)
 
 ## 1. Visual fidelity
 
