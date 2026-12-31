@@ -1,0 +1,123 @@
+oppm:
+  header:
+    project: "Web App CI/CD"
+    project_leader: Sam Rivera
+    date: Day 6 of 14
+    wig:
+      text: "Deploy a web app from a reviewed commit, promote the same tested build to production and prove the previous release can be restored."
+  timeline:
+    unit: day
+    relative: true
+    periods: 14
+    stage_bands:
+      - {label: BUILD, start: 5, end: 5}
+      - {label: REHEARSE, start: 10, end: 10}
+      - {label: LIVE, start: 14, end: 14}
+  key_results:
+    - {id: G1, short_label: Checks passing, target: "5 required checks"}
+    - {id: G2, short_label: Deployments, target: "Staging and production"}
+    - {id: G3, short_label: Recovery drills, target: "Restore within 10 minutes"}
+  stakeholders:
+    - {code: P0, name: Release lead}
+    - {code: P1, name: Developer}
+    - {code: P2, name: DevOps}
+    - {code: P3, name: QA lead}
+  initiatives:
+    - title: "Agree on release and rollback criteria"
+      start: 1
+      end: 1
+      key_results: [G2, G3]
+      raci: {P0: A, P1: C, P2: R, P3: C}
+      completed_periods: [1]
+    - title: "Protect main and require peer review"
+      start: 1
+      end: 2
+      key_results: [G1]
+      raci: {P0: A, P1: R, P2: C}
+      completed_periods: [1, 2]
+    - title: "Scope deployment access by environment"
+      start: 2
+      end: 3
+      key_results: [G2]
+      raci: {P0: A, P1: C, P2: R}
+      completed_periods: [2, 3]
+    - title: "Run lint and unit tests on pull requests"
+      start: 2
+      end: 3
+      key_results: [G1]
+      raci: {P1: R, P2: C, P3: A}
+      completed_periods: [2, 3]
+    - title: "Add integration and dependency checks"
+      start: 3
+      end: 4
+      key_results: [G1]
+      raci: {P1: R, P2: C, P3: A}
+      completed_periods: [3, 4]
+    - title: "Build once and tag with the commit ID"
+      start: 5
+      end: 5
+      key_results: [G2]
+      raci: {P0: A, P1: C, P2: R}
+      completed_periods: [5]
+    - title: "Deploy the tagged build to staging"
+      start: 6
+      end: 6
+      key_results: [G2]
+      raci: {P0: A, P2: R, P3: I}
+      completed_periods: [6]
+    - title: "Run smoke tests against staging"
+      start: 7
+      end: 7
+      key_results: [G1, G2]
+      raci: {P0: A, P1: C, P2: C, P3: R}
+    - title: "Test migration and backup recovery"
+      start: 8
+      end: 9
+      key_results: [G3]
+      raci: {P0: A, P1: C, P2: R, P3: C}
+    - title: "Time a rollback to the previous build"
+      start: 10
+      end: 10
+      key_results: [G3]
+      raci: {P0: A, P2: R, P3: C}
+    - title: "Review evidence and approve promotion"
+      start: 11
+      end: 11
+      key_results: [G1, G2]
+      raci: {P0: A, P1: R, P2: C, P3: C}
+    - title: "Release the same build to a small cohort"
+      start: 12
+      end: 12
+      key_results: [G2]
+      raci: {P0: A, P2: R, P3: I}
+    - title: "Check errors and latency before rollout"
+      start: 12
+      end: 13
+      key_results: [G2, G3]
+      raci: {P0: A, P2: C, P3: R}
+    - title: "Promote or roll back and record outcome"
+      start: 14
+      end: 14
+      key_results: [G2, G3]
+      raci: {P0: A, P2: R, P3: C}
+  risks:
+    - id: A
+      title: "A migration may block rollback"
+      status: immediate
+      target_or_threshold: "Rehearse restoring the prior schema and build."
+      review_day: 9
+      objective_impact: {G3: direct}
+      raci: {P0: A, P1: C, P2: R}
+    - id: B
+      title: "Errors may rise during rollout"
+      status: pending
+      target_or_threshold: "Pause promotion at the agreed error threshold."
+      review_day: 12
+      objective_impact: {G2: direct}
+      raci: {P0: A, P2: R, P3: C}
+  dashboard:
+    - {label: Checks passing, current: 4, target: 5}
+    - {label: Deployments, current: 1, target: 2}
+    - {label: Recovery drills, current: 0, target: 1}
+  summary:
+    Progress: "Require a successful recovery drill before approving production."

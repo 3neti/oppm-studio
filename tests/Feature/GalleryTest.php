@@ -6,7 +6,7 @@ it('shows only fictional examples and opens the exact preview without signing in
     $this->withoutVite();
     $home = $this->get(route('home'))->assertOk()->assertDontSee('FASTrAC')->assertDontSee('Lester Hurtado');
     $examples = $home->inertiaProps('examples');
-    expect(array_column($examples, 'key'))->toBe(['website', 'event', 'product', 'wedding', 'library']);
+    expect(array_column($examples, 'key'))->toBe(['website', 'event', 'product', 'wedding', 'library', 'rad', 'cicd', 'pagibig']);
     foreach ($examples as $example) {
         $key = $example['key'];
         $this->get(route('examples.download', [$key, 'yaml']))->assertDownload("oppm-$key.yaml")->assertSeeText($example['title']);
@@ -134,7 +134,7 @@ it('starts a personal copy on day one and preserves its own baseline', function 
     expect($this->get(route('studio'))->inertiaProps('elements'))->toEqual($page['elements']);
     $this->post($route, ['mode' => 'explore', 'replace' => true])->assertRedirect(route('studio'));
     expect($this->get(route('studio'))->inertiaProps('elements'))->toEqual($demo['elements']);
-})->with(['website', 'event', 'product', 'wedding', 'library']);
+})->with(['website', 'event', 'product', 'wedding', 'library', 'rad', 'cicd', 'pagibig']);
 
 it('rejects incomplete personalization without replacing existing progress', function (): void {
     $this->withoutVite();
@@ -173,7 +173,7 @@ it('fits a personal project to the same inclusive dates in preview, Studio, PDF 
     expect($this->get(route('studio'))->inertiaProps('elements'))->toEqual($page['elements']);
     $this->delete(route('studio.reset'))->assertRedirect(route('studio'));
     expect($this->get(route('studio'))->inertiaProps('elements'))->toEqual($page['elements']);
-})->with(['website', 'event', 'product', 'wedding', 'library']);
+})->with(['website', 'event', 'product', 'wedding', 'library', 'rad', 'cicd', 'pagibig']);
 
 it('checks the project window, milestones and optional whole dollar budget', function (): void {
     $this->withoutVite();
@@ -231,4 +231,14 @@ it('preserves calendar months and non-dollar budget edits through YAML', functio
     $yaml = $this->get(route('studio.exportYaml'))->getContent();
     $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasNoErrors();
     expect(array_column($this->get(route('studio'))->inertiaProps('elements'), 'text'))->toContain('PHP 500', 'PHP 25,000', 'Dec 27');
+});
+
+it('uses a weekly example for the housing journey and keeps the buyer in control', function (): void {
+    $this->withoutVite();
+    $examples = $this->get(route('home'))->inertiaProps('examples');
+    expect(last($examples))->toMatchArray(['key' => 'pagibig', 'duration' => '16 weeks', 'days' => 112, 'tasks' => 20]);
+    $this->post(route('studio.startExample', 'pagibig'))->assertSessionHasNoErrors();
+    $page = $this->get(route('studio'))->inertiaProps();
+    expect($page['periodDays'])->toBe(7)->and($page['roles'][0]['name'])->toBe('Buyer');
+    expect(implode(' ', array_column($page['rows'], 'title')))->toContain('KYC', 'seminar', 'income proof', 'loan papers', 'keys');
 });

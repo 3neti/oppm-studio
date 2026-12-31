@@ -6,7 +6,7 @@ const props = defineProps<{
     start: string;
     end: string;
     weekdays: boolean;
-    original: number;
+    original: string;
     periodDays: number | 'auto';
 }>();
 const emit = defineEmits<{ ready: [valid: boolean] }>();
@@ -102,7 +102,7 @@ watch(
             <span
                 v-if="plan"
                 class="rounded-full bg-[#d7eee5] px-2.5 py-1 text-xs font-semibold text-[#085947]"
-                >{{ original }} days → {{ plan.dates.length }}
+                >{{ original }} → {{ plan.dates.length }}
                 {{
                     plan.periodDays === 31
                         ? 'months'

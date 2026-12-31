@@ -1,0 +1,165 @@
+oppm:
+  header:
+    project: "Pag-IBIG Home Purchase"
+    project_leader: Ana Cruz
+    date: Day 5 of 16
+    wig:
+      text: "Buy a home from a regular developer using a Pag-IBIG housing loan. Sample dates only. Confirm requirements and timing with the developer and Pag-IBIG."
+  timeline:
+    unit: day
+    relative: false
+    start_date: '2027-01-04'
+    end_date: '2027-04-25'
+    period_days: 7
+    periods: 16
+    stage_bands:
+      - {label: RESERVE, start: 2, end: 2}
+      - {label: FILE, start: 7, end: 7}
+      - {label: REVIEW, start: 12, end: 12}
+      - {label: HANDOVER, start: 16, end: 16}
+  key_results:
+    - {id: G1, short_label: Buyer checks, target: "Eligibility, cost and reservation"}
+    - {id: G2, short_label: File items ready, target: "Application, photo, ID, income, conformity"}
+    - {id: G3, short_label: Handover steps, target: "Inspect, accept and collect keys"}
+  stakeholders:
+    - {code: P0, name: Buyer}
+    - {code: P1, name: Developer}
+    - {code: P2, name: Employer}
+    - {code: P3, name: Pag-IBIG}
+  initiatives:
+    - title: "Confirm membership and loan eligibility"
+      start: 1
+      end: 1
+      key_results: [G1]
+      raci: {P0: R, P1: C, P3: A}
+      completed_periods: [1]
+    - title: "Check unit price, equity, fees and dues"
+      start: 1
+      end: 2
+      key_results: [G1]
+      raci: {P0: A, P1: R, P3: C}
+      completed_periods: [1, 2]
+    - title: "Read refund terms, reserve and get receipt"
+      start: 2
+      end: 2
+      key_results: [G1]
+      raci: {P0: R, P1: A}
+      completed_periods: [2]
+    - title: "Attend buyer seminar if requested"
+      start: 2
+      end: 3
+      key_results: [G1]
+      raci: {P0: R, P1: A, P3: C}
+      completed_periods: [2, 3]
+    - title: "Complete KYC with a valid government ID"
+      start: 3
+      end: 3
+      key_results: [G2]
+      raci: {P0: R, P1: A, P3: C}
+      completed_periods: [3]
+    - title: "Fill HLA 068/069 and attach a 1×1 photo"
+      start: 3
+      end: 4
+      key_results: [G2]
+      raci: {P0: R, P1: A, P3: C}
+      completed_periods: [3, 4]
+    - title: "Get employment and compensation certificate"
+      start: 4
+      end: 6
+      key_results: [G2]
+      raci: {P0: A, P1: C, P2: R}
+      completed_periods: [4, 5]
+    - title: "Notarize Borrower’s Conformity (108)"
+      start: 5
+      end: 6
+      key_results: [G2]
+      raci: {P0: R, P1: A, P3: C}
+      completed_periods: [5]
+    - title: "Upload ID and income proof if requested"
+      start: 6
+      end: 6
+      key_results: [G2]
+      raci: {P0: R, P1: A, P3: C}
+    - title: "File originals and get a tracking number"
+      start: 7
+      end: 7
+      key_results: [G2]
+      raci: {P0: R, P1: A, P3: I}
+    - title: "Show the same ID at borrower validation"
+      start: 8
+      end: 8
+      key_results: [G2]
+      raci: {P0: R, P1: C, P3: A}
+    - title: "Track appraisal and answer queries"
+      start: 8
+      end: 10
+      key_results: [G2]
+      raci: {P0: R, P1: C, P3: A}
+    - title: "If approved, review notice and conditions"
+      start: 11
+      end: 11
+      key_results: [G2]
+      raci: {P0: R, P1: A, P3: C}
+    - title: "Check payments and sign disclosures"
+      start: 11
+      end: 12
+      key_results: [G2]
+      raci: {P0: R, P1: C, P3: A}
+    - title: "Sign loan papers and notarize promissory note"
+      start: 12
+      end: 12
+      key_results: [G2]
+      raci: {P0: R, P1: C, P3: A}
+    - title: "Inspect the home and list defects"
+      start: 12
+      end: 13
+      key_results: [G3]
+      raci: {P0: R, P1: A}
+    - title: "Verify fixes before signing acceptance"
+      start: 13
+      end: 14
+      key_results: [G3]
+      raci: {P0: R, P1: A}
+    - title: "Confirm title paperwork and loan release"
+      start: 14
+      end: 15
+      key_results: [G2, G3]
+      raci: {P0: I, P1: A, P3: R}
+    - title: "Confirm first due date and how to pay"
+      start: 15
+      end: 15
+      key_results: [G3]
+      raci: {P0: R, P1: I, P3: A}
+    - title: "Collect keys, receipts and signed copies"
+      start: 16
+      end: 16
+      key_results: [G3]
+      raci: {P0: R, P1: A}
+  risks:
+    - id: A
+      title: "Income proof may arrive late"
+      status: immediate
+      target_or_threshold: "Ask payroll for the certificate or verify an accepted payslip."
+      review_day: 6
+      objective_impact: {G2: direct}
+      raci: {P0: A, P2: R, P3: C}
+    - id: B
+      title: "Loan may fall short of the price"
+      status: pending
+      target_or_threshold: "Confirm the cash gap before committing more funds."
+      review_day: 11
+      objective_impact: {G1: direct}
+      raci: {P0: A, P1: R, P3: C}
+    - id: C
+      title: "Defects may delay acceptance"
+      status: pending
+      target_or_threshold: "Ask for a repair date and inspect again."
+      review_day: 14
+      objective_impact: {G3: direct}
+      raci: {P0: A, P1: R}
+  dashboard:
+    - {label: Buyer checks, current: 3, target: 3}
+    - {label: File items ready, current: 3, target: 5}
+    - {label: Handover steps, current: 0, target: 3}
+  summary:
+    Progress: "Use only a verified submission channel. Keep ID scans and financial records out of this plan."

@@ -26,7 +26,8 @@ class GalleryController extends Controller
                     'title' => $plan->project(),
                     'goal' => $plan->wig(),
                     'tasks' => $plan->initiatives->count(),
-                    'days' => $plan->timeline->horizon_months,
+                    'days' => $plan->timeline->horizon_months * $plan->timeline->period_days,
+                    'duration' => $plan->timeline->period_days === 7 ? $plan->timeline->horizon_months.' weeks' : $plan->timeline->horizon_months.' days',
                     'elements' => $this->renderer->canvas($plan)->elements,
                 ];
             }, $this->examples->keys()),

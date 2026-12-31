@@ -1,0 +1,129 @@
+oppm:
+  header:
+    project: "RAD with TDD"
+    project_leader: Noah Lim
+    date: Day 7 of 15
+    wig:
+      text: "Build a room booking app in two rapid iterations. Drive each change with a failing test and validate each prototype with staff."
+  timeline:
+    unit: day
+    relative: true
+    periods: 15
+    stage_bands:
+      - {label: DEMO 1, start: 5, end: 5}
+      - {label: DEMO 2, start: 12, end: 12}
+      - {label: PILOT, start: 15, end: 15}
+  key_results:
+    - {id: G1, short_label: Flows accepted, target: "Book, cancel and rebook"}
+    - {id: G2, short_label: Tests passing, target: "18 automated tests"}
+    - {id: G3, short_label: Staff trials, target: "5 staff complete the pilot"}
+  stakeholders:
+    - {code: P0, name: Product owner}
+    - {code: P1, name: Developer}
+    - {code: P2, name: Tester}
+    - {code: P3, name: Staff user}
+  initiatives:
+    - title: "Agree on booking rules with staff"
+      start: 1
+      end: 1
+      key_results: [G1]
+      raci: {P0: A, P1: R, P2: C, P3: C}
+      completed_periods: [1]
+    - title: "Sketch a clickable booking prototype"
+      start: 1
+      end: 2
+      key_results: [G1, G3]
+      raci: {P0: A, P1: R, P3: C}
+      completed_periods: [1, 2]
+    - title: "Red: fail a test for an available room"
+      start: 2
+      end: 2
+      key_results: [G2]
+      raci: {P1: R, P2: A, P3: C}
+      completed_periods: [2]
+    - title: "Green: save the simplest valid booking"
+      start: 3
+      end: 3
+      key_results: [G1, G2]
+      raci: {P1: A, P2: R, P3: C}
+      completed_periods: [3]
+    - title: "Refactor booking code with tests green"
+      start: 4
+      end: 4
+      key_results: [G2]
+      raci: {P1: A, P2: R, P3: C}
+      completed_periods: [4]
+    - title: "Demo booking and collect staff feedback"
+      start: 5
+      end: 5
+      key_results: [G1, G3]
+      raci: {P0: A, P1: C, P3: R}
+      completed_periods: [5]
+    - title: "Red: test overlapping reservations"
+      start: 6
+      end: 6
+      key_results: [G2]
+      raci: {P1: R, P2: A, P3: C}
+      completed_periods: [6]
+    - title: "Green: reject a conflicting booking"
+      start: 7
+      end: 8
+      key_results: [G1, G2]
+      raci: {P1: A, P2: R, P3: C}
+      completed_periods: [7]
+    - title: "Test cancellation before coding it"
+      start: 8
+      end: 9
+      key_results: [G2]
+      raci: {P1: R, P2: A, P3: C}
+    - title: "Implement cancellation and rebooking"
+      start: 9
+      end: 10
+      key_results: [G1, G2]
+      raci: {P1: A, P2: R, P3: C}
+    - title: "Refactor shared rules and rerun tests"
+      start: 11
+      end: 11
+      key_results: [G2]
+      raci: {P1: A, P2: R, P3: C}
+    - title: "Demo revised flows to three more staff"
+      start: 12
+      end: 12
+      key_results: [G1, G3]
+      raci: {P0: A, P1: C, P3: R}
+    - title: "Turn pilot defects into failing tests"
+      start: 13
+      end: 13
+      key_results: [G2, G3]
+      raci: {P1: A, P2: R, P3: C}
+    - title: "Fix defects and run the full suite"
+      start: 14
+      end: 14
+      key_results: [G2]
+      raci: {P1: A, P2: R, P3: C}
+    - title: "Get staff sign-off for pilot release"
+      start: 15
+      end: 15
+      key_results: [G1, G3]
+      raci: {P0: A, P1: R, P2: C, P3: C}
+  risks:
+    - id: A
+      title: "Concurrent requests may double-book"
+      status: immediate
+      target_or_threshold: "Add a test for two simultaneous requests."
+      review_day: 8
+      objective_impact: {G2: direct}
+      raci: {P1: A, P2: R, P3: C}
+    - id: B
+      title: "Feedback may expand the pilot scope"
+      status: pending
+      target_or_threshold: "Defer nonessential requests until after the pilot."
+      review_day: 12
+      objective_impact: {G1: direct}
+      raci: {P0: A, P1: R, P3: C}
+  dashboard:
+    - {label: Flows accepted, current: 1, target: 3}
+    - {label: Tests passing, current: 9, target: 18}
+    - {label: Staff trials, current: 2, target: 5}
+  summary:
+    Progress: "Keep the first pilot small. Demonstrate the conflict fix before extending cancellation."

@@ -4,6 +4,11 @@ import {
     ArrowRight,
     BookOpen,
     CalendarDays,
+    FlaskConical,
+    Workflow,
+    House,
+    ChevronUp,
+    ChevronDown,
     ChevronLeft,
     ChevronRight,
     Download,
@@ -30,12 +35,16 @@ const icons = {
     product: Package,
     wedding: Heart,
     library: BookOpen,
+    rad: FlaskConical,
+    cicd: Workflow,
+    pagibig: House,
 };
 type Example = {
     key: keyof typeof icons;
     title: string;
     goal: string;
     days: number;
+    duration: string;
     tasks: number;
     elements: InstanceType<typeof ExampleSheet>['$props']['elements'];
 };
@@ -46,6 +55,20 @@ const props = defineProps<{
     currencies: string[];
 }>();
 const index = ref(0);
+const choices = ref<HTMLDivElement>();
+function scrollChoices(direction: number) {
+    const list = choices.value;
+
+    if (list) {
+        list.scrollBy({
+            top: direction * (list.clientHeight - 12),
+            behavior: window.matchMedia('(prefers-reduced-motion: reduce)')
+                .matches
+                ? 'instant'
+                : 'smooth',
+        });
+    }
+}
 const current = computed(() => props.examples[index.value]);
 const viewer = ref<HTMLDialogElement>();
 const zoom = ref(1);
@@ -97,6 +120,7 @@ function customize() {
     end.value = localDay(today);
     periodDays.value = 'auto';
     weekdays.value = false;
+    currencyCode.value = current.value.key === 'pagibig' ? 'PHP' : 'USD';
     budget.value = '';
     ready.value = false;
     activeForm.value = true;
@@ -214,12 +238,39 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                     Pick an example to see how tasks, dates, people and risks
                     fit together.
                 </p>
-                <h2
-                    class="mb-3 text-xs font-bold tracking-[.15em] text-[#526b67] uppercase"
+                <div class="mb-2 flex items-center justify-between">
+                    <h2
+                        class="text-xs font-bold tracking-[.15em] text-[#526b67] uppercase"
+                    >
+                        Demo projects · {{ examples.length }}
+                    </h2>
+                    <div class="flex gap-1 max-[681px]:hidden">
+                        <button
+                            v-for="direction in [-1, 1]"
+                            :key="direction"
+                            class="grid size-9 place-items-center rounded-full border border-[#c9ded6] text-teal-800 hover:bg-teal-50"
+                            :aria-label="
+                                direction === 1
+                                    ? 'Scroll projects down'
+                                    : 'Scroll projects up'
+                            "
+                            aria-controls="demo-list"
+                            @click="scrollChoices(direction)"
+                        >
+                            <component
+                                :is="direction === 1 ? ChevronDown : ChevronUp"
+                                :size="17"
+                            />
+                        </button>
+                    </div>
+                </div>
+                <div
+                    ref="choices"
+                    id="demo-list"
+                    class="choices"
+                    role="group"
+                    aria-label="Demo projects"
                 >
-                    Demo projects
-                </h2>
-                <div class="choices">
                     <button
                         v-for="(demo, i) in examples"
                         :key="demo.key"
@@ -265,7 +316,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                         </h2>
                         <p class="text-xs text-[#58716a]">
                             {{ current.tasks }} tasks &nbsp;·&nbsp;
-                            {{ current.days }} days
+                            {{ current.duration }}
                         </p>
                     </div>
                     <button
@@ -320,6 +371,61 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                     >Review current plan</Link
                 >
             </p>
+            <details
+                v-if="current.key === 'pagibig'"
+                class="col-span-full mt-5 rounded-xl border border-[#c9ded6] bg-white p-4 text-sm leading-relaxed"
+            >
+                <summary class="cursor-pointer font-semibold text-teal-800">
+                    Buyer’s checklist · Documents, submission and signing
+                </summary>
+                <div class="mt-4 grid gap-5 md:grid-cols-3">
+                    <section>
+                        <h3 class="font-semibold">Before reserving</h3>
+                        Confirm the project and financing route with Pag-IBIG.
+                        Ask the developer for the full price, equity schedule,
+                        other fees and written cancellation and refund terms.
+                        Keep the signed reservation and official receipt. Ask
+                        whether a seminar or identity check is required.
+                    </section>
+                    <section>
+                        <h3 class="font-semibold">Prepare your file</h3>
+                        For this locally employed buyer, prepare two original
+                        housing loan applications with recent 1 × 1 photos, a
+                        copy of both sides of a signed government ID, proof of
+                        income such as a certificate of employment and
+                        compensation, and notarized Borrower’s Conformity. Check
+                        additional spouse or co-borrower requirements.
+                    </section>
+                    <section>
+                        <h3 class="font-semibold">Submit and follow up</h3>
+                        If asked to upload ID or income proof, verify the portal
+                        with the developer first. Never put scans in Studio.
+                        Keep originals for filing and validation. If approved,
+                        review the amount, conditions, payment dates,
+                        disclosure, loan agreement and promissory note before
+                        signing. Inspect before accepting the home.
+                    </section>
+                </div>
+                <p class="mt-4">
+                    Confirm the latest requirements with Pag-IBIG. See the
+                    regular developer
+                    <a
+                        class="underline"
+                        href="https://www.pagibigfund.gov.ph/document/pdf/dlforms/housingrelated/HLF738_RegularDeveloperHousingLoanAvailment_V03.pdf"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >application checklist</a
+                    >
+                    and
+                    <a
+                        class="underline"
+                        href="https://www.pagibigfund.gov.ph/document/pdf/dlforms/housingrelated/HLF739_RegularDeveloperReleaseLoanProceeds_V03.pdf"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        >loan release checklist</a
+                    >.
+                </p>
+            </details>
         </main>
         <dialog
             ref="personalize"
@@ -452,7 +558,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                     <ExampleSchedule
                         v-if="activeForm"
                         :example="current.key"
-                        :original="current.days"
+                        :original="current.duration"
                         :start="start"
                         :end="end"
                         :period-days="periodDays"
@@ -600,6 +706,12 @@ button:disabled {
     background: #edf6f2;
 }
 .choices {
+    max-height: 19rem;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-color: #83b8ad #eef4f1;
+    scrollbar-width: thin;
+    padding: 4px;
     display: grid;
     gap: 6px;
 }
@@ -781,9 +893,11 @@ button:disabled {
     .choices {
         display: flex;
         flex-wrap: wrap;
+        max-height: 104px;
         margin-bottom: 16px;
     }
     .choices button {
+        min-height: 45px;
         flex: 1 0 30%;
         justify-content: center;
         padding: 11px;

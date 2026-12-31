@@ -16,6 +16,9 @@ class StudioExamples
         'product' => 'product_launch',
         'wedding' => 'wedding_planning',
         'library' => 'studio_example',
+        'rad' => 'rad_tdd',
+        'cicd' => 'web_cicd',
+        'pagibig' => 'pagibig_home',
     ];
 
     private const RISK_TITLES = [
