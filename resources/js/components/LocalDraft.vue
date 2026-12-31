@@ -99,7 +99,7 @@ async function toggle() {
         await access('save');
     }
 }
-defineExpose({ open });
+defineExpose({ open, refresh: () => access('read') });
 function open() {
     modal.value?.showModal();
     void access('read');

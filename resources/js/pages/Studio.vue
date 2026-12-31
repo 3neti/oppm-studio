@@ -18,6 +18,7 @@ import {
 } from '@lucide/vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import DashboardInspector from '@/components/DashboardInspector.vue';
+import GuestPrivacy from '@/components/GuestPrivacy.vue';
 import HeaderInspector from '@/components/HeaderInspector.vue';
 import LocalDraft from '@/components/LocalDraft.vue';
 import ObjectiveInspector from '@/components/ObjectiveInspector.vue';
@@ -1983,6 +1984,10 @@ function onScroll() {
                 :urgent="
                     health.urgent.map((item) => item.label + ' · ' + item.title)
                 "
+            />
+            <GuestPrivacy
+                :disabled="saving || inspecting || !!moving"
+                @changed="localDialog?.refresh()"
             />
             <LocalDraft
                 ref="localDialog"

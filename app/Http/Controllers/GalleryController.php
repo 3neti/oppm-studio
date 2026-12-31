@@ -8,6 +8,7 @@ use App\Services\PlanComparison;
 use App\Services\StudioExamples;
 use App\Services\StudioPlanBuilder;
 use App\Services\WorkPlanRenderer;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -27,7 +28,6 @@ class GalleryController extends Controller
         }
 
         return Inertia::render('Welcome', [
-            'sessionMinutes' => (int) config('session.lifetime'),
             'missingPlan' => session('missingPlan', false),
             'currencies' => DashboardItemData::CURRENCIES,
             'hasWork' => $active !== null, 'activePlan' => $active,
@@ -45,6 +45,14 @@ class GalleryController extends Controller
                 ];
             }, $this->examples->keys()),
         ]);
+    }
+
+    public function clearGuestData(Request $request): Response
+    {
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return response()->noContent()->header('Cache-Control', 'private, no-store');
     }
 
     public function download(string $example, string $format): Response

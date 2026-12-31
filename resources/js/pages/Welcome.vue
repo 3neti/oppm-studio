@@ -24,6 +24,7 @@ import {
 import { computed, nextTick, ref } from 'vue';
 import ExampleSchedule from '@/components/ExampleSchedule.vue';
 import ExampleSheet from '@/components/ExampleSheet.vue';
+import GuestPrivacy from '@/components/GuestPrivacy.vue';
 import MagnifiedSheet from '@/components/MagnifiedSheet.vue';
 import ReturningPlan from '@/components/ReturningPlan.vue';
 import { studio } from '@/routes';
@@ -348,6 +349,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                         </button>
                     </div>
                 </div>
+                <GuestPrivacy landing :disabled="busy" />
             </section>
             <div class="under">
                 <p aria-live="polite">{{ current.goal }}</p>

@@ -1,9 +1,28 @@
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
 import { initializeTheme } from '@/composables/useAppearance';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
+
+import { home } from '@/routes';
+
+function leaveClearedSession() {
+    router.clearHistory();
+    window.location.replace(home.url());
+}
+
+window.addEventListener('storage', (event) => {
+    if (event.key === 'studio.clearTime' && event.newValue) {
+        leaveClearedSession();
+    }
+});
+
+window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+        window.location.reload();
+    }
+});
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 

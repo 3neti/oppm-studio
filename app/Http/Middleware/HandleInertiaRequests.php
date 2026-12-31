@@ -38,6 +38,9 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            'sessionMinutes' => (int) config('session.lifetime'),
+            'privacyOperator' => config('app.privacy_operator'),
+            'privacyEmail' => config('app.privacy_email'),
             'auth' => [
                 'user' => $request->user(),
             ],

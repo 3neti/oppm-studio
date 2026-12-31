@@ -10,6 +10,7 @@ export type Copy = {
 const key = 'guest-v1';
 type Change =
     | { action: 'read' }
+    | { action: 'clear' }
     | { action: 'toggle'; paused: boolean }
     | { action: 'delete'; expectedTime?: number }
     | { action: 'save'; copy: Copy; expectedTime?: number }
@@ -46,6 +47,15 @@ export async function draftState(change: Change): Promise<State> {
                 };
                 const old = state.copy;
                 tx.oncomplete = () => resolve(state);
+
+                if (change.action === 'clear') {
+                    store.delete(key);
+                    store.put(true, key + '-paused');
+                    state.copy = undefined;
+                    state.paused = true;
+
+                    return;
+                }
 
                 if (change.action === 'read') {
                     return;

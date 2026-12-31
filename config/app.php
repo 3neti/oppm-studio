@@ -14,6 +14,9 @@ return [
     */
 
     'name' => env('APP_NAME', 'Laravel'),
+    'privacy_operator' => env('PRIVACY_OPERATOR'),
+    'privacy_email' => env('PRIVACY_EMAIL'),
+
     'oppm_font_directory' => env('OPPM_FONT_DIRECTORY', public_path('fonts/oppm')),
 
     /*
