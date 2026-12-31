@@ -353,6 +353,7 @@ watch(
     },
 );
 const health = computed(() => planHealth(props));
+const healthButton = ref<HTMLButtonElement>();
 const healthOpen = computed(() => selected.value?.row === -9);
 function toggleHealth() {
     if (healthOpen.value) {
@@ -425,15 +426,18 @@ function jumpTo(row: number) {
     }
 }
 function closeInspector() {
+    const target = healthOpen.value ? healthButton.value : viewport.value;
     clear();
-    viewport.value?.focus({ preventScroll: true });
+    target?.focus({ preventScroll: true });
 }
 function escapeSelection() {
     movedRow.value = undefined;
     movedColumn.value = undefined;
     moving.value = undefined;
 
-    if (inspector.value) {
+    if (healthOpen.value) {
+        closeInspector();
+    } else if (inspector.value) {
         inspector.value.close();
     } else {
         clear();
@@ -979,6 +983,7 @@ function onScroll() {
             </div>
             <button
                 v-if="!preview"
+                ref="healthButton"
                 :aria-expanded="healthOpen"
                 :disabled="saving || !!moving"
                 class="shrink-0 border border-slate-200 text-xs"
