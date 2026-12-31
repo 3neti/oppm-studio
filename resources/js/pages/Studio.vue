@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import {
     Activity,
     GripVertical,
@@ -39,6 +39,7 @@ import { planHealth } from '@/composables/planHealth';
 import type { HealthFinding } from '@/composables/planHealth';
 import { useGridInspection } from '@/composables/useGridInspection';
 import type { GridData } from '@/composables/useGridInspection';
+import { home } from '@/routes';
 import {
     reorderObjective,
     reorderRole,
@@ -64,6 +65,9 @@ const props = defineProps<
     GridData & {
         paper: [number, number, number, number];
         project: string;
+        example: string | null;
+        startBlank: boolean;
+        personalized: boolean;
         pdfName: string;
         milestones: string[];
         header: {
@@ -116,7 +120,9 @@ const workModes = [
     { name: 'Preview', icon: Eye },
 ] as const;
 type WorkMode = (typeof workModes)[number]['name'];
-const workMode = ref<WorkMode>('Update Progress');
+const workMode = ref<WorkMode>(
+    props.personalized ? 'Edit Plan' : 'Update Progress',
+);
 const editing = computed(() => workMode.value === 'Edit Plan');
 const preview = computed(() => workMode.value === 'Preview');
 const updating = computed(() => workMode.value === 'Update Progress');
@@ -170,7 +176,9 @@ function visitDraft(
     if (resetDraft) {
         if (
             !window.confirm(
-                'Replace this session with the Task 7 Day 3 sample? Any saved browser copy will remain available.',
+                props.example
+                    ? 'Reset this session to its starting plan? Your saved browser copy will remain available.'
+                    : 'Replace this session with the Task 7 Day 3 sample? Any saved browser copy will remain available.',
             )
         ) {
             return;
@@ -532,7 +540,7 @@ const columnHandles = computed(() => [
     ...props.milestones.map((label, index) => ({
         kind: 'period',
         url: reorderPeriod.url(),
-        label: 'Day ' + (index + 1),
+        label: ((props.periodDays ?? 1) > 1 ? 'Period ' : 'Day ') + (index + 1),
         title: label || 'Timeline period',
         index,
         offset: props.groups.length,
@@ -886,7 +894,13 @@ function onScroll() {
         <header
             class="flex min-h-15 flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2 sm:gap-4 sm:px-6"
         >
-            <div
+            <Link
+                :href="home()"
+                title="Browse examples"
+                :aria-disabled="inspecting || saving || !!moving"
+                @click.capture="
+                    if (inspecting || saving || moving) $event.preventDefault();
+                "
                 class="flex items-center gap-2.5 text-base font-semibold tracking-tight"
             >
                 <svg
@@ -904,10 +918,11 @@ function onScroll() {
                     />
                 </svg>
                 OPPM Studio
-            </div>
+            </Link>
             <StudioStart
                 v-if="!preview"
                 ref="startDialog"
+                :start-blank="startBlank"
                 :edited="edited || !!redoLabel"
                 :disabled="saving || inspecting || !!moving"
                 :starter="starterYaml"
@@ -1678,7 +1693,8 @@ function onScroll() {
                     >
                         <span>{{ detail.windowLabel }}</span
                         ><span
-                            >{{ detail.completed }} of {{ detail.total }} days
+                            >{{ detail.completed }} of {{ detail.total }}
+                            {{ (periodDays ?? 1) > 1 ? 'periods' : 'days' }}
                             complete</span
                         >
                     </div>
@@ -1738,7 +1754,9 @@ function onScroll() {
                             Complete through here
                             <span>{{
                                 detail.action.start === detail.action.marker
-                                    ? 'Day ' + detail.action.marker
+                                    ? ((periodDays ?? 1) > 1
+                                          ? 'Period '
+                                          : 'Day ') + detail.action.marker
                                     : 'Days ' +
                                       detail.action.start +
                                       '–' +
@@ -1812,6 +1830,8 @@ function onScroll() {
             <TimelineInspector
                 v-else-if="selected?.row === -4"
                 ref="inspector"
+                :period-days="periodDays"
+                :dates="dates"
                 :milestones="milestones"
                 :risks="risks"
                 :capacity="periodCapacity"
@@ -1987,7 +2007,20 @@ function onScroll() {
             }}</span>
             <span>{{ tasks }} tasks</span
             ><span class="hidden sm:inline">{{ objectives }} objectives</span
-            ><span>{{ days }} days</span>
+            ><span
+                >{{ days }}
+                {{
+                    periodDays === 31
+                        ? 'months'
+                        : periodDays === 14
+                          ? 'fortnights'
+                          : periodDays === 7
+                            ? 'weeks'
+                            : periodDays === 3
+                              ? '3-day periods'
+                              : 'days'
+                }}</span
+            >
             <span class="ml-auto hidden sm:inline">{{
                 inspecting
                     ? healthOpen

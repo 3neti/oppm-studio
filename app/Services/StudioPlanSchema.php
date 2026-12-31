@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Data\DashboardItemData;
 use App\Data\OppmData;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
@@ -35,9 +37,13 @@ class StudioPlanSchema
             'header.date' => 'required|string|regex:/^Day [1-9][0-9]? of [1-9][0-9]?$/D',
             'header.wig' => 'required|array:text',
             'header.wig.text' => 'required|string|max:180',
-            'timeline' => 'required|array:unit,relative,periods,stage_bands',
+            'timeline' => 'required|array:unit,relative,periods,stage_bands,start_date,exclude_weekends,period_days,end_date',
+            'timeline.period_days' => 'sometimes|integer|in:1,3,7,14,31|required_with:timeline.end_date|prohibited_if:timeline.relative,true',
+            'timeline.end_date' => 'nullable|date_format:Y-m-d|after_or_equal:timeline.start_date|prohibited_if:timeline.relative,true',
             'timeline.unit' => 'required|in:day',
-            'timeline.relative' => 'required|boolean:strict|accepted',
+            'timeline.relative' => 'required|boolean:strict',
+            'timeline.start_date' => ($root['timeline']['relative'] ?? true) ? 'prohibited' : 'required|date_format:Y-m-d',
+            'timeline.exclude_weekends' => 'sometimes|boolean:strict',
             'timeline.periods' => "required|$integer|between:1,".OppmYamlLoader::MAX_PERIODS,
             'timeline.stage_bands' => 'list|max:36',
             'timeline.stage_bands.*' => 'array:label,start,end',
@@ -79,16 +85,20 @@ class StudioPlanSchema
             'risks.*.raci' => 'required|array|max:8',
             'risks.*.raci.*' => $assignment,
             'dashboard' => 'required|list|max:'.OppmYamlLoader::MAX_METRICS,
-            'dashboard.*' => 'array:label,current,target,currency',
+            'dashboard.*' => 'array:label,current,target,currency,currency_code',
             'dashboard.*.label' => 'required|string|max:18|distinct:ignore_case',
             'dashboard.*.current' => "required|$integer|between:0,999999999",
             'dashboard.*.target' => "required|$integer|between:1,999999999",
+            'dashboard.*.currency_code' => 'sometimes|string|in:'.implode(',', DashboardItemData::CURRENCIES),
             'dashboard.*.currency' => 'boolean:strict',
             'summary' => 'array|max:'.OppmYamlLoader::MAX_FORECASTS,
             'summary.*' => 'required|string|max:160|not_regex:/[{}\r\n]/',
         ]);
         if ($validator->fails()) {
             $this->invalid($validator->errors()->keys()[0].' — '.$validator->errors()->first());
+        }
+        if (($root['timeline']['exclude_weekends'] ?? false) && ($root['timeline']['relative'] || CarbonImmutable::parse($root['timeline']['start_date'])->isWeekend())) {
+            $this->invalid('A weekday schedule must start on a weekday.');
         }
         $periods = $root['timeline']['periods'];
         [$day,$total] = sscanf($root['header']['date'], 'Day %d of %d');
@@ -165,9 +175,9 @@ class StudioPlanSchema
     {
         foreach ($root['dashboard'] as $i => $row) {
             foreach (['current', 'target'] as $field) {
-                $root['dashboard'][$i][$field] = (! empty($row['currency']) ? '$' : '').number_format($row[$field]);
+                $root['dashboard'][$i][$field] = DashboardItemData::prefix(! empty($row['currency']), $row['currency_code'] ?? null).number_format($row[$field]);
             }
-            unset($root['dashboard'][$i]['currency']);
+            unset($root['dashboard'][$i]['currency'],$root['dashboard'][$i]['currency_code']);
         }
         $root['summary'] = ['Progress' => '{complete} of {total} tasks complete, {in_progress} in progress, {not_started} pending.'];
         $root['presentation'] = ['color_tasks' => true, 'summary_status' => ['Progress' => 'in_progress']];

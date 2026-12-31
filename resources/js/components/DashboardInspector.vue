@@ -276,7 +276,9 @@ defineExpose({ canClose, close });
                                 v-model="row.currency"
                             >
                                 <option :value="false">Count</option>
-                                <option :value="true">USD</option>
+                                <option :value="true">
+                                    {{ row.currency_code ?? 'USD' }}
+                                </option>
                             </select>
                         </div>
                         <div class="flex justify-between font-semibold">
@@ -315,7 +317,11 @@ defineExpose({ canClose, close });
                                 :key="field"
                                 class="flex items-center gap-1 text-xs whitespace-nowrap text-slate-600 capitalize"
                                 >{{ field }}
-                                {{ row.currency ? '$' : '' }}
+                                {{
+                                    row.currency
+                                        ? (row.currency_code ?? '$')
+                                        : ''
+                                }}
                                 <input
                                     type="number"
                                     required

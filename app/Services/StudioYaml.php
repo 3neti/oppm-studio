@@ -15,7 +15,13 @@ class StudioYaml
     public function export(OppmData $plan, array $changes): string
     {
         $root = $plan->toArray();
-        $root['timeline']['relative'] = true;
+        $root['timeline']['relative'] = $plan->timeline->start_date === null;
+        if ($plan->timeline->period_days === 1) {
+            unset($root['timeline']['period_days'], $root['timeline']['end_date']);
+        }
+        if (! $plan->timeline->exclude_weekends) {
+            unset($root['timeline']['exclude_weekends']);
+        }
         foreach ($root['initiatives'] as &$task) {
             if (empty($task['tor_references'])) {
                 unset($task['tor_references']);

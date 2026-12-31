@@ -3,7 +3,7 @@ import { Columns2, X } from '@lucide/vue';
 import { computed, ref } from 'vue';
 export type ComparisonRow = {
     label: string;
-    unit: 'percent' | 'usd' | 'count';
+    unit: string;
     baseline: number | null;
     current: number | null;
     delta: number | null;
@@ -44,7 +44,11 @@ function display(
 
     return (
         sign +
-        (unit === 'usd' ? '$' : '') +
+        (unit === 'usd'
+            ? '$'
+            : unit === 'percent' || unit === 'count'
+              ? ''
+              : unit.toUpperCase() + ' ') +
         format.format(Math.abs(value)) +
         suffix
     );

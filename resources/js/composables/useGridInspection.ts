@@ -29,6 +29,7 @@ export type GridData = {
     dashboard: {
         label: string;
         currency: boolean;
+        currency_code?: string;
         current: number;
         target: number;
     }[];
@@ -46,6 +47,8 @@ export type GridData = {
     groups: { id: string; short_label: string; target: string }[];
     roles: { code: string; name: string }[];
     days: number;
+    periodDays?: number;
+    dates?: string[];
 };
 
 type Cell = { row: number; col: number };
@@ -148,8 +151,9 @@ export function useGridInspection(
         const completed = task.completed_months.length;
         const windowLabel =
             total === 1
-                ? 'Day ' + task.start_month
-                : `Days ${task.start_month}–${task.end_month}`;
+                ? ((data.periodDays ?? 1) > 1 ? 'Period ' : 'Day ') +
+                  task.start_month
+                : `${(data.periodDays ?? 1) > 1 ? 'Periods' : 'Days'} ${task.start_month}–${task.end_month}`;
         let heading = 'Task details';
         let description = task.tor_references.join(' · ');
 
@@ -167,7 +171,10 @@ export function useGridInspection(
             heading = role.code + ' · ' + role.name;
             description = meanings[task.raci[role.code]] ?? 'Unassigned';
         } else if (col !== taskCol.value) {
-            heading = 'Day ' + day;
+            heading =
+                ((data.periodDays ?? 1) > 1 ? 'Period ' : 'Day ') +
+                day +
+                (data.dates?.[day - 1] ? ' · ' + data.dates[day - 1] : '');
             description = task.completed_months.includes(day)
                 ? 'Period completed'
                 : day < task.start_month || day > task.end_month

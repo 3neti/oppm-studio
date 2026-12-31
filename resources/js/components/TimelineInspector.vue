@@ -13,6 +13,8 @@ const props = defineProps<
         reportDay: number;
         capacity: number;
         milestones: string[];
+        periodDays?: number;
+        dates?: string[];
     }
 >();
 const emit = defineEmits<{
@@ -21,6 +23,7 @@ const emit = defineEmits<{
     inspect: [row: number];
 }>();
 const heading = ref<HTMLHeadingElement>();
+const unit = computed(() => ((props.periodDays ?? 1) > 1 ? 'Period' : 'Day'));
 const form = useForm({ milestones: [...props.milestones] });
 const scheduled = computed(() =>
     props.rows
@@ -175,7 +178,8 @@ defineExpose({ canClose, close });
             </h2>
             <span
                 class="rounded-md bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-800"
-                >Day {{ day }}</span
+                >{{ unit }} {{ day
+                }}{{ dates?.[day - 1] ? ' · ' + dates[day - 1] : '' }}</span
             >
             <button
                 aria-label="Close timeline inspector"
@@ -189,9 +193,11 @@ defineExpose({ canClose, close });
             <div class="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
                 <section>
                     <div class="flex items-center justify-between">
-                        <h3 class="font-semibold">Project days</h3>
+                        <h3 class="font-semibold">
+                            Project {{ unit.toLowerCase() }}s
+                        </h3>
                         <span class="text-xs text-slate-500"
-                            >Reporting on Day {{ reportDay }}</span
+                            >Reporting on {{ unit }} {{ reportDay }}</span
                         >
                     </div>
                     <div class="mt-2 grid grid-cols-7 gap-1">
@@ -200,7 +206,7 @@ defineExpose({ canClose, close });
                             v-for="(label, i) in form.milestones"
                             :key="i"
                             :aria-pressed="day === i + 1"
-                            :aria-label="'Day ' + (i + 1)"
+                            :aria-label="unit + ' ' + (i + 1)"
                             :title="label"
                             @click="
                                 action = undefined;
@@ -228,7 +234,8 @@ defineExpose({ canClose, close });
                     <div class="flex items-center justify-between">
                         <h3 class="font-semibold">Timeline periods</h3>
                         <span class="text-xs text-slate-500"
-                            >{{ milestones.length }} / {{ capacity }} days</span
+                            >{{ milestones.length }} / {{ capacity }}
+                            {{ unit.toLowerCase() }}s</span
                         >
                     </div>
                     <div v-if="!action" class="mt-2 space-y-2">
@@ -270,9 +277,10 @@ defineExpose({ canClose, close });
                     </div>
                     <div v-else class="mt-2 space-y-2 text-xs leading-5">
                         <p class="font-semibold">
-                            {{ removing ? 'Remove' : 'Insert' }} Day
+                            {{ removing ? 'Remove' : 'Insert' }} {{ unit }}
                             {{ position }} · {{ milestones.length }} →
-                            {{ milestones.length + (removing ? -1 : 1) }} days
+                            {{ milestones.length + (removing ? -1 : 1) }}
+                            {{ unit.toLowerCase() }}s
                         </p>
                         <p v-if="removing">
                             This clears {{ scheduled.length }} scheduled
@@ -397,7 +405,7 @@ defineExpose({ canClose, close });
                                 :disabled="!!label && i + 1 !== day"
                                 :value="i + 1"
                             >
-                                Day {{ i + 1 }}
+                                {{ unit }} {{ i + 1 }}
                             </option>
                         </select>
                     </div>
@@ -409,7 +417,7 @@ defineExpose({ canClose, close });
                 <section>
                     <div class="flex justify-between">
                         <h3 class="font-semibold">
-                            Day {{ day }} · Scheduled tasks
+                            {{ unit }} {{ day }} · Scheduled tasks
                         </h3>
                         <span class="text-xs font-medium text-teal-800"
                             >{{ completed }} of

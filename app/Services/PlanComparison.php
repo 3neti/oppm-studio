@@ -49,7 +49,7 @@ class PlanComparison
             if ($linked && $index === 1) {
                 continue;
             }
-            $unit = $metric['currency'] ? 'usd' : 'count';
+            $unit = $metric['currency'] ? strtolower($metric['currency_code'] ?? 'USD') : 'count';
             $key = $unit.':'.$metric['label'];
             $groups['Dashboard'][$key] = [$metric['label'], $metric['current'], $unit];
             $groups['Dashboard targets'][$key] = [$metric['label'], $metric['target'], $unit];

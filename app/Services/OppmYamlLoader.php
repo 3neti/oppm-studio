@@ -71,6 +71,8 @@ class OppmYamlLoader
             'header.project' => 'required|string',
             'header.wig.text' => 'required|string',
             'timeline.horizon_months' => 'required|integer|between:1,'.self::MAX_PERIODS,
+            'timeline.period_days' => 'sometimes|integer|in:1,3,7,14,31|required_with:timeline.end_date',
+            'timeline.end_date' => 'nullable|date_format:Y-m-d|after_or_equal:timeline.start_date',
             'timeline.unit' => 'in:day,week,month',
             'timeline.relative' => 'boolean|prohibited_unless:timeline.unit,day',
             'timeline.start_date' => ($root['timeline']['relative'] ?? false)

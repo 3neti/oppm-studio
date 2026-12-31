@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Data\DashboardItemData;
 use App\Data\InitiativeData;
 use App\Data\OppmData;
+use App\Data\TimelineData;
 use TCPDF;
 
 class WorkPlanContent
@@ -72,12 +73,23 @@ class WorkPlanContent
         $this->label(303, 57, 'Project:', 41, 10.5, 'B');
         $this->label(346, 57, $data?->project() ?? '', 268, 10.5, 'B', 163);
         $this->label(621, 57, 'Date:', 29, 10.5, 'B');
-        $this->label(651, 57, $data->header->date ?? '', 62, 10.5, 'B', 163);
+        $report = $data->header->date ?? '';
+        if ($data?->timeline->start_date && preg_match('/^Day (\d+) of /', $report, $matches)) {
+            $report = $data->timeline->dateFor((int) $matches[1])->format('j M Y');
+        }
+        $this->label(651, 57, $report, 62, 10.5, 'B', 163);
         $this->label(95.25, 75, 'Project Objective:', 78, 9, 'B');
         $this->label(175, 75, $data?->wig() ?? '', 536, 9, 'B', 163);
         $this->label(45, 93.75, 'Objectives', 43, 7.5, 'B');
         $this->label(109.5, 93.75, 'Tasks', 100, 7.5, 'B');
-        $this->label(350.25, 93.75, 'Timeline', 270, 7.5, 'B', center: true);
+        $heading = match ($data?->timeline->period_days) {
+            TimelineData::MONTHLY => 'Timeline · Calendar months',
+            14 => 'Timeline · Fortnight ending',
+            7 => 'Timeline · Week ending',
+            3 => $data->timeline->exclude_weekends ? 'Timeline · 3 working days per column' : 'Timeline · 3 days per column',
+            default => 'Timeline',
+        };
+        $this->label(350.25, 93.75, $heading, 270, 7.5, 'B', center: true);
         $this->label(620.25, 93.75, 'Role', 95, 7.5, 'B', center: true);
         if ($data) {
             $this->matrix($data);
@@ -142,7 +154,7 @@ class WorkPlanContent
             } else {
                 $timeline = $data->timeline;
                 $period = $timeline->periodLabel($task->start_month);
-                if ($task->end_month !== $task->start_month || $timeline->unit === 'week') {
+                if ($task->end_month !== $task->start_month || $timeline->unit === 'week' || ($timeline->period_days > 1 && ! $timeline->dateFor($task->start_month)->isSameDay($timeline->dateFor($task->end_month, true)))) {
                     $period = match (true) {
                         $timeline->unit === 'month' => "Months {$task->start_month}–{$task->end_month}",
                         $timeline->start_date === null => "Days {$task->start_month}–{$task->end_month}",
@@ -258,7 +270,7 @@ class WorkPlanContent
         }
         for ($month = 1; $month <= $data->timeline->horizon_months; $month++) {
             $x = 353.25 + ($month - 0.5) * $monthWidth;
-            $this->label($x, 425, $data->timeline->periodLabel($month), 31, 6.75, vertical: true);
+            $this->label($x, 425, $data->timeline->periodLabel($month, true), 31, 6.75, vertical: true);
             foreach ($data->timeline->stage_bands as $stage) {
                 if ($stage->start_month === $month) {
                     $this->label($x, 449, $stage->label, 22, 5.25, 'B', 90, vertical: true);

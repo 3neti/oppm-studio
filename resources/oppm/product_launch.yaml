@@ -1,0 +1,107 @@
+oppm:
+  header:
+    project: Product Launch
+    project_leader: Ari Tan
+    date: Day 8 of 18
+    wig:
+      text: Release a team calendar app to 500 beta users and verify the first 100 activations.
+  timeline:
+    unit: day
+    relative: true
+    periods: 18
+    stage_bands:
+      - {label: REVIEW, start: 9, end: 9}
+      - {label: FINISH, start: 18, end: 18}
+  key_results:
+    - {id: G1, short_label: Beta signups, target: "500"}
+    - {id: G2, short_label: Checks passed, target: "40"}
+    - {id: G3, short_label: Activations, target: "100"}
+  stakeholders:
+    - {code: P0, name: Product lead}
+    - {code: P1, name: Engineering}
+    - {code: P2, name: Marketing}
+    - {code: P3, name: Support}
+  initiatives:
+    - title: Define the beta audience
+      start: 1
+      end: 2
+      key_results: [G1]
+      raci: {P0: A, P2: R, P3: C}
+      completed_periods: [1, 2]
+    - title: Freeze the release scope
+      start: 1
+      end: 4
+      key_results: [G2]
+      raci: {P0: A, P1: R, P2: C}
+      completed_periods: [1, 2, 3, 4]
+    - title: Publish the signup page
+      start: 3
+      end: 6
+      key_results: [G1]
+      raci: {P0: A, P2: R, P3: C}
+      completed_periods: [3, 4, 5, 6]
+    - title: Run integration checks
+      start: 4
+      end: 8
+      key_results: [G2]
+      raci: {P0: A, P1: R, P2: C}
+      completed_periods: [4, 5, 6, 7, 8]
+    - title: Test onboarding with pilot teams
+      start: 5
+      end: 10
+      key_results: [G3]
+      raci: {P0: A, P3: R, P1: C}
+      completed_periods: [5, 6, 7, 8]
+    - title: Prepare the launch campaign
+      start: 7
+      end: 12
+      key_results: [G1]
+      raci: {P0: A, P2: R, P3: C}
+      completed_periods: [7, 8]
+    - title: Fix calendar sync issues
+      start: 8
+      end: 12
+      key_results: [G2, G3]
+      raci: {P0: A, P1: R, P2: C}
+      completed_periods: [8]
+    - title: Write the support guide
+      start: 11
+      end: 13
+      key_results: [G3]
+      raci: {P0: A, P3: R, P1: C}
+    - title: Approve the release build
+      start: 13
+      end: 14
+      key_results: [G2]
+      raci: {P0: A, P1: R, P2: C}
+    - title: Send beta invitations
+      start: 15
+      end: 16
+      key_results: [G1, G3]
+      raci: {P0: A, P2: R, P3: C}
+    - title: Track activation and follow up
+      start: 16
+      end: 18
+      key_results: [G3]
+      raci: {P0: A, P3: R, P1: C}
+  risks:
+    - id: A
+      title: Calendar sync fails on older phones
+      status: immediate
+      target_or_threshold: Verify the fix on the oldest supported version.
+      review_day: 9
+      objective_impact: {G2: direct}
+      raci: {P0: A, P1: R}
+    - id: B
+      title: Invitations land in spam folders
+      status: pending
+      target_or_threshold: Test the invitation with three email providers.
+      review_day: 10
+      objective_impact: {G1: direct}
+      raci: {P0: A, P2: R}
+  dashboard:
+    - {label: Beta signups, current: 340, target: 500}
+    - {label: Checks passed, current: 29, target: 40}
+    - {label: Activations, current: 32, target: 100}
+  summary:
+    Progress: Invite the next group after sync tests pass.

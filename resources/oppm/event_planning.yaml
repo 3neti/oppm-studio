@@ -1,0 +1,101 @@
+oppm:
+  header:
+    project: Community Conference
+    project_leader: Noah Lim
+    date: Day 9 of 21
+    wig:
+      text: Host a one-day conference for 200 attendees with eight talks and a staffed welcome desk.
+  timeline:
+    unit: day
+    relative: true
+    periods: 21
+    stage_bands:
+      - {label: REVIEW, start: 10, end: 10}
+      - {label: FINISH, start: 21, end: 21}
+  key_results:
+    - {id: G1, short_label: Seats booked, target: "200"}
+    - {id: G2, short_label: Talks confirmed, target: "8"}
+    - {id: G3, short_label: Volunteers, target: "20"}
+  stakeholders:
+    - {code: P0, name: Organizer}
+    - {code: P1, name: Program lead}
+    - {code: P2, name: Outreach}
+    - {code: P3, name: Operations}
+  initiatives:
+    - title: Book the venue
+      start: 1
+      end: 3
+      key_results: [G1]
+      raci: {P0: A, P3: R, P1: C}
+      completed_periods: [1, 2, 3]
+    - title: Confirm the program tracks
+      start: 2
+      end: 5
+      key_results: [G2]
+      raci: {P0: A, P1: R, P2: C}
+      completed_periods: [2, 3, 4, 5]
+    - title: Publish registration page
+      start: 3
+      end: 6
+      key_results: [G1]
+      raci: {P0: A, P2: R, P3: C}
+      completed_periods: [3, 4, 5, 6]
+    - title: Recruit speakers
+      start: 4
+      end: 11
+      key_results: [G2]
+      raci: {P0: A, P1: R, P2: C}
+      completed_periods: [4, 5, 6, 7, 8, 9]
+    - title: Promote tickets with local partners
+      start: 6
+      end: 16
+      key_results: [G1]
+      raci: {P0: A, P2: R, P3: C}
+      completed_periods: [6, 7, 8, 9]
+    - title: Recruit welcome desk volunteers
+      start: 7
+      end: 13
+      key_results: [G3]
+      raci: {P0: A, P3: R, P1: C}
+      completed_periods: [7, 8, 9]
+    - title: Collect slides and speaker bios
+      start: 10
+      end: 15
+      key_results: [G2]
+      raci: {P0: A, P1: R, P2: C}
+    - title: Set seating and catering numbers
+      start: 14
+      end: 18
+      key_results: [G1, G3]
+      raci: {P0: A, P3: R, P1: C}
+    - title: Rehearse stage changes
+      start: 18
+      end: 20
+      key_results: [G2, G3]
+      raci: {P0: A, P3: R, P1: C}
+    - title: Host talks and collect feedback
+      start: 21
+      end: 21
+      key_results: [G1, G2, G3]
+      raci: {P0: A, P1: R, P2: C}
+  risks:
+    - id: A
+      title: Opening speaker has yet to confirm
+      status: immediate
+      target_or_threshold: Hold a backup slot for the panel moderator.
+      review_day: 10
+      objective_impact: {G2: direct}
+      raci: {P0: A, P1: R}
+    - id: B
+      title: Two volunteer shifts lack coverage
+      status: pending
+      target_or_threshold: Invite reserve volunteers to fill the gaps.
+      review_day: 11
+      objective_impact: {G3: direct}
+      raci: {P0: A, P3: R}
+  dashboard:
+    - {label: Seats booked, current: 128, target: 200}
+    - {label: Talks confirmed, current: 6, target: 8}
+    - {label: Volunteers, current: 14, target: 20}
+  summary:
+    Progress: Release the remaining tickets once speakers confirm.

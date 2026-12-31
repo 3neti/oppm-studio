@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Data\DashboardItemData;
 use App\Data\OppmData;
 use Illuminate\Validation\ValidationException;
 
@@ -75,7 +76,7 @@ class StudioUpdate
                     $this->invalid("$ref needs a changed actual that respects startup funding.");
                 }
                 $label = $metric->label;
-                $unit = $measures[$slot]['currency'] ? '$' : '';
+                $unit = DashboardItemData::prefix($measures[$slot]['currency'], $measures[$slot]['currency_code'] ?? null);
                 $before = $unit.number_format($current);
                 $after = $unit.number_format($value).' of '.$unit.number_format($measures[$slot]['target']);
                 if ($linked && $slot === 1) {

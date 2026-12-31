@@ -3,15 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Data\DashboardItemData;
-use App\Data\InitiativeData;
-use App\Data\KeyResultData;
 use App\Data\OppmData;
-use App\Data\RiskData;
-use App\Data\StageBandData;
-use App\Data\StakeholderData;
+use App\Data\TimelineData;
 use App\Http\Requests\StudioCreateRequest;
 use App\Http\Requests\StudioDashboardRequest;
 use App\Http\Requests\StudioDraftRequest;
+use App\Http\Requests\StudioExampleRequest;
 use App\Http\Requests\StudioForecastRequest;
 use App\Http\Requests\StudioHeaderRequest;
 use App\Http\Requests\StudioObjectiveRequest;
@@ -25,6 +22,7 @@ use App\Http\Requests\StudioReorderRequest;
 use App\Http\Requests\StudioRiskRequest;
 use App\Http\Requests\StudioRoleRequest;
 use App\Http\Requests\StudioRolesRequest;
+use App\Http\Requests\StudioScheduleRequest;
 use App\Http\Requests\StudioSummaryRequest;
 use App\Http\Requests\StudioTaskRequest;
 use App\Http\Requests\StudioTimelineRequest;
@@ -33,8 +31,9 @@ use App\Http\Requests\StudioYamlRequest;
 use App\Services\OppmYamlLoader;
 use App\Services\PlanComparison;
 use App\Services\ProjectNoteReview;
-use App\Services\RiskCommentary;
 use App\Services\RiskNoteReview;
+use App\Services\StudioExamples;
+use App\Services\StudioPlanBuilder;
 use App\Services\StudioPlanSchema;
 use App\Services\StudioUpdate;
 use App\Services\StudioYaml;
@@ -49,7 +48,6 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
-use Spatie\LaravelData\DataCollection;
 
 class StudioController extends Controller
 {
@@ -61,9 +59,51 @@ class StudioController extends Controller
 
     private const REDO = self::DRAFT.'_redo';
 
-    public function __construct(private OppmYamlLoader $loader, private WorkPlanRenderer $renderer, private RiskCommentary $commentary, private RiskNoteReview $noteReview, private ProjectNoteReview $projectReview)
+    public function __construct(private OppmYamlLoader $loader, private WorkPlanRenderer $renderer, private StudioPlanBuilder $builder, private RiskNoteReview $noteReview, private ProjectNoteReview $projectReview)
     {
         abort_unless(app()->environment('local', 'testing'), 404);
+    }
+
+    public static function hasWork(): bool
+    {
+        return session(self::DRAFT, []) !== [] || session(self::REDO, []) !== [];
+    }
+
+    public function exampleSchedule(string $example, StudioExamples $examples, StudioScheduleRequest $request): JsonResponse
+    {
+        $root = $examples->schedule($example, $request->validated());
+        $timeline = $root['timeline'];
+        $calendar = TimelineData::from(['horizon_months' => $timeline['periods'], 'stage_bands' => []] + $timeline);
+        $dates = fn (bool $end): array => array_map(fn (int $period): string => $calendar->dateFor($period, $end)->toDateString(), range(1, $timeline['periods']));
+
+        return response()->json([
+            'periodDays' => $timeline['period_days'],
+            'dates' => $dates(false), 'ends' => $dates(true),
+            'tasks' => array_map(fn (array $task): array => array_intersect_key($task, array_flip(['title', 'start', 'end'])), $root['initiatives']),
+            'milestones' => $timeline['stage_bands'],
+        ]);
+    }
+
+    public function startExample(string $example, StudioExamples $examples, StudioExampleRequest $request): RedirectResponse
+    {
+        $mine = $request->validated('mode') === 'mine';
+        $draft = $mine
+            ? $examples->personalize($example, $request->validated())
+            : $examples->draft($example);
+        if ($request->boolean('blank')) {
+            if (! self::hasWork()) {
+                session()->put('studio.example', $example);
+                session()->put(self::DRAFT, $draft);
+            }
+
+            return to_route('studio')->with('startBlank', true);
+        }
+        if (self::hasWork() && ! $request->boolean('replace')) {
+            return back()->withErrors(['example' => 'There is already a plan in this session. Review it before replacing it.']);
+        }
+        session()->put('studio.example', $example);
+
+        return $this->replaceDraft($draft)->with('personalized', $mine);
     }
 
     private function baseline(): OppmData
@@ -75,140 +115,7 @@ class StudioController extends Controller
 
     private function sample(bool $includeHidden = false): OppmData
     {
-        return $this->renderDraft($this->baseline(), session(self::DRAFT, []), $includeHidden);
-    }
-
-    /** @param array<string,mixed> $draft */
-    private function renderDraft(OppmData $plan, array $draft, bool $includeHidden = false): OppmData
-    {
-        $plan->presentation['baseline_milestones'] = $this->milestones($plan);
-        $risks = [];
-        $contexts = [];
-        foreach (($draft['riskOrder'] ?? range(0, OppmYamlLoader::MAX_RISKS - 1)) as $index) {
-            $risk = $plan->risks[$index] ?? new RiskData($draft['riskIds'][$index], '');
-            $fields = $draft['risks'][$index] ?? [];
-            $heading = 'Risk '.$risk->id;
-            if (preg_match('/^By Day (\d+),/', $plan->summary[$heading] ?? '', $match)) {
-                $risk->review_day = (int) $match[1];
-            }
-            if (isset($fields['removed'])) {
-                unset($plan->summary[$heading], $plan->presentation['summary_status'][$heading]);
-
-                continue;
-            }
-            $contexts[$heading] = $fields['note_context'] ?? $this->noteReview->context($risk->toArray(), $plan);
-            unset($fields['note_context']);
-            $risks[] = $risk;
-            if (isset($fields['summary'])) {
-                $plan->summary[$heading] = $fields['summary'];
-            }
-            if (isset($fields['summary']) && ! isset($fields['manual_forecast'])) {
-                $risk->manual_forecast = true;
-            }
-            unset($fields['summary']);
-            foreach ($fields as $field => $value) {
-                $risk->{$field} = $value;
-            }
-            if (isset($plan->summary[$heading])) {
-                $plan->presentation['summary_status'][$heading] = match ($risk->status) {
-                    'resolved' => 'complete',
-                    'pending' => 'in_progress',
-                    'immediate' => 'on_hold',
-                };
-            }
-        }
-        $plan->risks = new DataCollection(RiskData::class, $risks);
-        if (isset($draft['dashboard'])) {
-            $this->applyDashboard($plan, $draft['dashboard']);
-        }
-        if (isset($draft['notes']['Progress'])) {
-            $plan->summary['Progress'] = rtrim(explode('. ', $plan->summary['Progress'], 2)[0], '.').'. '.$draft['notes']['Progress'];
-        }
-        if (($draft['notes']['Startup'] ?? '') !== '') {
-            $plan->summary['Startup'] .= ' '.$draft['notes']['Startup'];
-        }
-        foreach ($draft['customForecasts'] ?? [] as $heading => $entry) {
-            $plan->summary[$heading] = $entry['note'];
-            $plan->presentation['summary_status'][$heading] = $entry['status'];
-        }
-        if (! $includeHidden) {
-            foreach ($draft['hiddenForecasts'] ?? [] as $heading) {
-                unset($plan->summary[$heading]);
-            }
-        }
-        if (isset($draft['forecastOrder'])) {
-            $positions = array_flip($draft['forecastOrder']);
-            uksort($plan->summary, fn (string $a, string $b): int => ($positions[$a] ?? PHP_INT_MAX) <=> ($positions[$b] ?? PHP_INT_MAX));
-        }
-        $objectives = [];
-        foreach (($draft['objectiveOrder'] ?? range(0, OppmYamlLoader::MAX_OBJECTIVES - 1)) as $index) {
-            $objective = $plan->key_results[$index] ?? new KeyResultData($draft['objectiveIds'][$index], '', '');
-            $fields = $draft['objectives'][$index] ?? null;
-            if (isset($fields['removed'])) {
-                continue;
-            }
-            if ($fields !== null) {
-                $objective->short_label = $fields['short_label'];
-                $objective->target = $fields['target'];
-            }
-            $objectives[] = $objective;
-        }
-        $plan->key_results = new DataCollection(KeyResultData::class, $objectives);
-        if (isset($draft['roster'])) {
-            $plan->stakeholders = new DataCollection(StakeholderData::class, $draft['roster']);
-        }
-        foreach ($plan->stakeholders as $role) {
-            $role->name = $draft['names'][$role->code] ?? $role->name;
-        }
-        if (isset($draft['milestones'])) {
-            $plan->timeline->horizon_months = count($draft['milestones']);
-        }
-        if (isset($draft['header'])) {
-            $header = $draft['header'];
-            $plan->header->project = $header['project'];
-            $plan->header->project_leader = $header['project_leader'];
-            $plan->header->date = 'Day '.$header['day'].' of '.$plan->timeline->horizon_months;
-            $plan->header->wig->text = $header['objective'];
-        }
-        if (isset($draft['milestones'])) {
-            $bands = [];
-            foreach ($draft['milestones'] as $index => $label) {
-                if ($label !== '') {
-                    $bands[] = new StageBandData($label, $index + 1, $index + 1);
-                }
-            }
-            $plan->timeline->stage_bands = new DataCollection(StageBandData::class, $bands);
-        }
-        $tasks = [];
-        foreach (($draft['order'] ?? range(0, $plan->initiatives->count() - 1)) as $key) {
-            $progress = $draft[$key] ?? [];
-            $task = $plan->initiatives[$key] ?? new InitiativeData(...$progress['plan']);
-            foreach ($progress['plan'] ?? [] as $field => $value) {
-                $task->{$field} = $value;
-            }
-            if ($progress !== []) {
-                $task->recordAccomplishments($progress['days'] ?? $task->completed_months);
-            }
-            $tasks[] = $task;
-        }
-        $plan->initiatives = new DataCollection(InitiativeData::class, $tasks);
-
-        $today = $this->headerFields($plan)['day'];
-        foreach ($plan->risks as $risk) {
-            $heading = 'Risk '.$risk->id;
-            if (isset($plan->summary[$heading])) {
-                $plan->presentation['note_warnings'][$heading] = $this->noteReview->warnings(
-                    $plan->summary[$heading], $contexts[$heading], $this->noteReview->context($risk->toArray(), $plan), $plan->stakeholders()
-                );
-                $line = $this->commentary->forecastLine($risk, $plan, $today, includeImpact: isset($draft['source']));
-                $plan->presentation['risk_commentary'][$heading] = $line;
-                if (! $risk->manual_forecast) {
-                    $plan->presentation['live_forecasts'][$heading] = $line;
-                }
-            }
-        }
-
-        return $plan;
+        return $this->builder->renderDraft($this->baseline(), session(self::DRAFT, []), $includeHidden);
     }
 
     public function __invoke(PlanComparison $comparison): InertiaResponse
@@ -221,6 +128,9 @@ class StudioController extends Controller
         $measures = $this->editorMeasures($plan);
 
         return Inertia::render('Studio', [
+            'example' => session('studio.example'),
+            'startBlank' => session('startBlank', false),
+            'personalized' => session('personalized', false),
             'independent' => isset($draft['source']),
             'pdfName' => $this->pdfName($plan),
             'blankElements' => Inertia::once(fn () => $this->renderer->canvas(null)->elements),
@@ -232,8 +142,8 @@ class StudioController extends Controller
             'currentStats' => $comparison->progress($plan),
             'paper' => [0, 0, ...WorkPlanRenderer::PAGE_SIZE],
             'project' => $plan->project(),
-            'header' => $this->headerFields($plan),
-            'milestones' => $this->milestones($plan),
+            'header' => $this->builder->headerFields($plan),
+            'milestones' => $this->builder->milestones($plan),
             'elements' => $this->renderer->canvas($plan)->elements,
             'rows' => $plan->initiatives(),
             'dashboard' => $this->dashboardRows($plan),
@@ -256,6 +166,8 @@ class StudioController extends Controller
             'availableRisk' => $this->availableRisk(),
             'periodCapacity' => OppmYamlLoader::MAX_PERIODS,
             'days' => $plan->timeline->horizon_months,
+            'periodDays' => $plan->timeline->period_days,
+            'dates' => $plan->timeline->start_date ? array_map(fn (int $day): string => $plan->timeline->periodLabel($day, true), range(1, $plan->timeline->horizon_months)) : [],
             'objectives' => $plan->key_results->count(),
             'edited' => $draft !== [],
             'undoLabel' => last(session(self::UNDO, []))['label'] ?? null,
@@ -267,7 +179,7 @@ class StudioController extends Controller
     {
         $rows = [];
         $measures = $this->editorMeasures($plan);
-        $milestones = $this->milestones($plan);
+        $milestones = $this->builder->milestones($plan);
         foreach (WorkPlanContent::forecast($plan) as [$heading, $entries]) {
             $text = $entries[0];
             $commentary = $plan->presentation['risk_commentary'][$heading] ?? null;
@@ -300,17 +212,6 @@ class StudioController extends Controller
         return $rows;
     }
 
-    /** @return list<string> */
-    private function milestones(OppmData $plan): array
-    {
-        $labels = array_fill(0, $plan->timeline->horizon_months, '');
-        foreach ($plan->timeline->stage_bands as $band) {
-            $labels[$band->start_month - 1] = $band->label;
-        }
-
-        return $labels;
-    }
-
     private function reviewDayChanges(OppmData $plan, callable $map): array
     {
         $changes = [];
@@ -340,8 +241,8 @@ class StudioController extends Controller
 
         $periods = range(1, $days);
         $positions = array_combine($this->moveVisibleSlot($periods, $periods, $from, $to), $periods);
-        $labels = $this->milestones($plan);
-        $header = $this->headerFields($plan);
+        $labels = $this->builder->milestones($plan);
+        $header = $this->builder->headerFields($plan);
         $header['day'] = $positions[$header['day']];
         $changes = ['milestones' => $this->moveVisibleSlot($labels, $labels, $from, $to), 'header' => $header];
         $changes += $this->reviewDayChanges($plan, fn (int $day): int => $positions[$day]);
@@ -378,7 +279,7 @@ class StudioController extends Controller
     public function changePeriod(StudioPeriodRequest $request): RedirectResponse
     {
         $plan = $this->sample();
-        $labels = $this->milestones($plan);
+        $labels = $this->builder->milestones($plan);
         $day = $request->integer('day');
         $action = $request->validated('action');
         $remove = $action === 'remove';
@@ -397,7 +298,7 @@ class StudioController extends Controller
         $shift = static fn (int $date): int => $remove
             ? $date - (int) ($date > $position)
             : $date + (int) ($date >= $position);
-        $header = $this->headerFields($plan);
+        $header = $this->builder->headerFields($plan);
         $header['day'] = min(count($labels), $shift($header['day']));
         $changes = ['milestones' => $labels, 'header' => $header];
         $changes += $this->reviewDayChanges($plan, fn (int $day): ?int => $remove && $day === $position ? null : $shift($day));
@@ -434,23 +335,13 @@ class StudioController extends Controller
         if (count($labels) !== $plan->timeline->horizon_months) {
             throw ValidationException::withMessages(['milestones' => 'Include one milestone field per project day.']);
         }
-        if ($labels !== $this->milestones($plan)) {
+        if ($labels !== $this->builder->milestones($plan)) {
             $this->remember(self::UNDO, 'milestones', 'Edit timeline milestones');
             session()->forget(self::REDO);
             session()->put(self::DRAFT.'.milestones', $labels);
         }
 
         return to_route('studio');
-    }
-
-    private function headerFields(OppmData $plan): array
-    {
-        return [
-            'project' => $plan->project(),
-            'project_leader' => $plan->header->project_leader,
-            'day' => (int) sscanf($plan->header->date, 'Day %d')[0],
-            'objective' => $plan->wig(),
-        ];
     }
 
     public function updateHeader(StudioHeaderRequest $request): RedirectResponse
@@ -462,7 +353,7 @@ class StudioController extends Controller
             throw ValidationException::withMessages(['day' => 'Choose a reporting day within the project timeline.']);
         }
         $fields['objective'] = preg_replace('/\s+/u', ' ', $fields['objective']);
-        if ($fields != $this->headerFields($plan)) {
+        if ($fields != $this->builder->headerFields($plan)) {
             $this->remember(self::UNDO, 'header', 'Edit project header');
             session()->forget(self::REDO);
             session()->put(self::DRAFT.'.header', $fields);
@@ -791,7 +682,7 @@ class StudioController extends Controller
         if ($key === 'customForecasts') {
             $this->remember(self::UNDO, [$key, 'noteMilestones'], ucfirst($action).' '.$heading.' forecast');
             if ($action === 'add') {
-                session()->put(self::DRAFT.'.noteMilestones.'.$heading, $this->milestones($plan));
+                session()->put(self::DRAFT.'.noteMilestones.'.$heading, $this->builder->milestones($plan));
             } else {
                 session()->forget(self::DRAFT.'.noteMilestones.'.$heading);
             }
@@ -822,7 +713,7 @@ class StudioController extends Controller
             if ($custom[$heading] != $entry) {
                 $this->remember(self::UNDO, ['customForecasts', 'noteMilestones'], 'Edit '.$heading.' forecast');
                 if ($note !== $row['note']) {
-                    session()->put(self::DRAFT.'.noteMilestones.'.$heading, $this->milestones($plan));
+                    session()->put(self::DRAFT.'.noteMilestones.'.$heading, $this->builder->milestones($plan));
                 }
                 session()->forget(self::REDO);
                 session()->put(self::DRAFT.'.customForecasts.'.$heading, $entry);
@@ -839,7 +730,7 @@ class StudioController extends Controller
         $key = $index === false ? 'notes.'.$heading : $this->riskKey($index);
         $this->remember(self::UNDO, $index === false ? [$key, 'noteMilestones'] : $key, 'Edit '.$heading.' forecast');
         if ($index === false) {
-            session()->put(self::DRAFT.'.noteMilestones.'.$heading, $this->milestones($plan));
+            session()->put(self::DRAFT.'.noteMilestones.'.$heading, $this->builder->milestones($plan));
         }
         session()->forget(self::REDO);
         session()->put(self::DRAFT.'.'.$key.($index === false ? '' : '.summary'), $note);
@@ -853,44 +744,13 @@ class StudioController extends Controller
         return to_route('studio');
     }
 
-    private function applyDashboard(OppmData $plan, array $measures): void
-    {
-        $original = array_slice($plan->dashboard(), 0, 2);
-        $items = [];
-        foreach ($measures as $i => $values) {
-            $prefix = ($values['currency'] ?? str_starts_with($plan->dashboard[$i]->target, '$')) ? '$' : '';
-            $items[] = new DashboardItemData(
-                $values['label'] ?? $plan->dashboard[$i]->label,
-                $prefix.number_format($values['target']),
-                $prefix.number_format($values['current']),
-            );
-        }
-        $visible = array_filter($items, fn (int $i): bool => empty($measures[$i]['hidden']), ARRAY_FILTER_USE_KEY);
-        $order = array_flip(session(self::DRAFT.'.metricOrder', []));
-        $visible = collect($visible)->sortBy(fn (DashboardItemData $item): int => $order[$item->label] ?? PHP_INT_MAX);
-        $plan->dashboard = new DataCollection(DashboardItemData::class, $visible->values()->all());
-        if (session()->has(self::DRAFT.'.source')) {
-            return;
-        }
-        [$startup, $funding] = $items;
-        if ($original === [$startup->toArray(), $funding->toArray()]) {
-            return;
-        }
-        $received = $measures[1]['current'];
-        $budget = $measures[1]['target'];
-        $percent = round(100 * $received / $budget, 1);
-        $balance = $received < $budget ? 'Request the remaining $'.number_format($budget - $received).' as needed.' : 'Budget fully funded.';
-        $plan->summary['Startup'] = "Startup cash {$startup->current}. Total received {$funding->current} ({$percent}% of {$funding->target}). {$balance}";
-        $plan->presentation['summary_status']['Startup'] = $measures[0]['current'] >= $measures[0]['target'] ? 'complete' : 'in_progress';
-    }
-
     private function dashboardRows(OppmData $plan): array
     {
         return array_map(fn (array $item): array => [
             'label' => $item['label'],
             'current' => (int) DashboardItemData::amount($item['current']),
             'target' => (int) DashboardItemData::amount($item['target']),
-            'currency' => str_starts_with($item['target'], '$'),
+            ...DashboardItemData::unit($item['target']),
         ], $plan->dashboard());
     }
 
@@ -944,7 +804,8 @@ class StudioController extends Controller
             if (! $independent && (($i < 2 && ($label !== $rows[$i]['label'] || ! $currency)) || ($i >= 2 && $hidden))) {
                 throw ValidationException::withMessages(['measures' => 'Keep the two funding sources in USD. Only funding metrics can be hidden.']);
             }
-            $values[] = ['label' => $label, 'current' => (int) $row['current'], 'target' => (int) $row['target'], 'currency' => $currency, 'hidden' => $hidden];
+            $code = $row['currency_code'] ?? (! isset($row['label']) ? ($rows[$i]['currency_code'] ?? null) : null);
+            $values[] = [...($code && $currency ? ['currency_code' => $code] : []), 'label' => $label, 'current' => (int) $row['current'], 'target' => (int) $row['target'], 'currency' => $currency, 'hidden' => $hidden];
         }
         $count = count(array_filter($values, fn (array $row): bool => ! $row['hidden']));
         if ($count < 1 || $count > OppmYamlLoader::MAX_METRICS || count(array_unique(array_map('mb_strtolower', array_column($values, 'label')))) !== count($values)) {
@@ -1234,7 +1095,7 @@ class StudioController extends Controller
             $changes = array_values(array_filter($changes, fn (array $change) => in_array($change['ref'], $approved, true)));
         }
         $plan = $this->sample();
-        $update = $service->prepare($plan, $changes, $this->editorMeasures($plan), $this->taskOrder($plan), array_values($this->visibleRiskSlots()), $this->headerFields($plan)['day'], ! session()->has(self::DRAFT.'.source'));
+        $update = $service->prepare($plan, $changes, $this->editorMeasures($plan), $this->taskOrder($plan), array_values($this->visibleRiskSlots()), $this->builder->headerFields($plan)['day'], ! session()->has(self::DRAFT.'.source'));
         if (! $apply) {
             return response()->json(['rows' => $update['rows'], 'proof' => $proof]);
         }
@@ -1399,7 +1260,7 @@ class StudioController extends Controller
     public function previewPlan(StudioCreateRequest $request, StudioPlanSchema $schema): JsonResponse
     {
         $draft = $this->setupDraft($request, $schema);
-        $plan = $this->renderDraft($schema->baseline($draft['source']), $draft);
+        $plan = $this->builder->renderDraft($schema->baseline($draft['source']), $draft);
         if ($request->boolean('entry') && $plan->initiatives->count() < OppmYamlLoader::MAX_TASKS) {
             $plan->presentation['task_entry_height'] = 18;
         }
@@ -1432,8 +1293,16 @@ class StudioController extends Controller
         ]);
     }
 
-    public function reset(): RedirectResponse
+    public function reset(StudioExamples $examples): RedirectResponse
     {
+        if ($example = session('studio.example')) {
+            $source = session(self::DRAFT.'.source');
+
+            return $this->replaceDraft($source
+                ? app(StudioPlanSchema::class)->draft(['oppm' => $source])
+                : $examples->draft($example));
+        }
+
         session()->forget([self::DRAFT, self::UNDO, self::REDO]);
 
         return to_route('studio');
@@ -1442,7 +1311,7 @@ class StudioController extends Controller
     private function pdfName(OppmData $plan): string
     {
         $project = Str::slug(preg_replace('/\bDay\s+\d+\s+simulation$/i', 'simulation', $plan->project())) ?: 'oppm';
-        $day = $this->headerFields($plan)['day'];
+        $day = $this->builder->headerFields($plan)['day'];
 
         return Str::limit($project, 80, '')."-day-{$day}";
     }

@@ -1,0 +1,107 @@
+oppm:
+  header:
+    project: Website Redesign
+    project_leader: Mia Santos
+    date: Day 6 of 14
+    wig:
+      text: Launch a faster storefront with 12 product pages and a checkout that works on every device.
+  timeline:
+    unit: day
+    relative: true
+    periods: 14
+    stage_bands:
+      - {label: REVIEW, start: 7, end: 7}
+      - {label: FINISH, start: 14, end: 14}
+  key_results:
+    - {id: G1, short_label: Pages approved, target: "12"}
+    - {id: G2, short_label: Tests passed, target: "24"}
+    - {id: G3, short_label: Devices verified, target: "5"}
+  stakeholders:
+    - {code: P0, name: Project lead}
+    - {code: P1, name: Designer}
+    - {code: P2, name: Developer}
+    - {code: P3, name: Editor}
+  initiatives:
+    - title: Audit existing pages
+      start: 1
+      end: 2
+      key_results: [G1]
+      raci: {P0: A, P3: R, P1: C}
+      completed_periods: [1, 2]
+    - title: Benchmark checkout speed
+      start: 1
+      end: 3
+      key_results: [G2]
+      raci: {P0: A, P2: R, P3: C}
+      completed_periods: [1, 2, 3]
+    - title: Map navigation and product categories
+      start: 2
+      end: 4
+      key_results: [G1]
+      raci: {P0: A, P1: R, P2: C}
+      completed_periods: [2, 3, 4]
+    - title: Approve mobile layouts
+      start: 3
+      end: 6
+      key_results: [G1]
+      raci: {P0: A, P1: R, P2: C}
+      completed_periods: [3, 4, 5, 6]
+    - title: Rewrite product descriptions
+      start: 4
+      end: 8
+      key_results: [G1]
+      raci: {P0: A, P3: R, P1: C}
+      completed_periods: [4, 5, 6]
+    - title: Build responsive product pages
+      start: 5
+      end: 9
+      key_results: [G1, G2]
+      raci: {P0: A, P2: R, P3: C}
+      completed_periods: [5, 6]
+    - title: Connect checkout and email receipts
+      start: 6
+      end: 10
+      key_results: [G2]
+      raci: {P0: A, P2: R, P3: C}
+      completed_periods: [6]
+    - title: Test keyboard and mobile navigation
+      start: 8
+      end: 11
+      key_results: [G2, G3]
+      raci: {P0: A, P1: R, P2: C}
+    - title: Check payments on five devices
+      start: 10
+      end: 12
+      key_results: [G3]
+      raci: {P0: A, P2: R, P3: C}
+    - title: Review redirects and search listings
+      start: 12
+      end: 13
+      key_results: [G1]
+      raci: {P0: A, P3: R, P1: C}
+    - title: Publish the site and monitor orders
+      start: 14
+      end: 14
+      key_results: [G1, G2, G3]
+      raci: {P0: A, P2: R, P3: C}
+  risks:
+    - id: A
+      title: Three product photos are missing
+      status: immediate
+      target_or_threshold: Request final images from the supplier.
+      review_day: 7
+      objective_impact: {G1: direct}
+      raci: {P0: A, P3: R}
+    - id: B
+      title: Mobile checkout loads slowly
+      status: pending
+      target_or_threshold: Compress images and retest on a slow connection.
+      review_day: 8
+      objective_impact: {G2: direct}
+      raci: {P0: A, P2: R}
+  dashboard:
+    - {label: Pages approved, current: 7, target: 12}
+    - {label: Tests passed, current: 9, target: 24}
+    - {label: Devices verified, current: 2, target: 5}
+  summary:
+    Progress: Finish the product copy before checkout testing.

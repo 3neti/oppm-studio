@@ -67,12 +67,12 @@ export function reviewPacket(plan: ReviewPlan) {
             raci: r.raci,
         })),
         metrics: plan.dashboard.map(
-            ({ label, current, target, currency }, i) => ({
+            ({ label, current, target, currency, currency_code }, i) => ({
                 ref: link('metric', i, 'Metric ' + (i + 1), label),
                 label,
                 current,
                 target,
-                unit: currency ? 'USD' : 'count',
+                unit: currency ? (currency_code ?? 'USD') : 'count',
             }),
         ),
         forecasts: plan.summary.map((s, i) => ({

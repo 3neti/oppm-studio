@@ -1,0 +1,106 @@
+oppm:
+  header:
+    project: Wedding Planning
+    project_leader: Sam Rivera
+    date: Day 12 of 30
+    wig:
+      text: Coordinate the final month of a garden wedding for 80 guests with a covered rain venue.
+  timeline:
+    unit: day
+    relative: true
+    periods: 30
+    stage_bands:
+      - {label: REVIEW, start: 13, end: 13}
+      - {label: FINISH, start: 30, end: 30}
+  key_results:
+    - {id: G1, short_label: Guest replies, target: "80"}
+    - {id: G2, short_label: Tables set, target: "10"}
+    - {id: G3, short_label: Vendors booked, target: "7"}
+  stakeholders:
+    - {code: P0, name: Couple}
+    - {code: P1, name: Coordinator}
+    - {code: P2, name: Caterer}
+    - {code: P3, name: Venue team}
+  initiatives:
+    - title: Review vendor contracts
+      start: 1
+      end: 3
+      key_results: [G3]
+      raci: {P0: A, P1: R, P2: C}
+      completed_periods: [1, 2, 3]
+    - title: Send guest reminders
+      start: 2
+      end: 6
+      key_results: [G1]
+      raci: {P0: A, P1: R, P2: C}
+      completed_periods: [2, 3, 4, 5, 6]
+    - title: Measure the garden and covered hall
+      start: 4
+      end: 8
+      key_results: [G2]
+      raci: {P0: A, P3: R, P1: C}
+      completed_periods: [4, 5, 6, 7, 8]
+    - title: Confirm the tasting menu
+      start: 6
+      end: 10
+      key_results: [G3]
+      raci: {P0: A, P2: R, P3: C}
+      completed_periods: [6, 7, 8, 9, 10]
+    - title: Collect meal choices and replies
+      start: 8
+      end: 16
+      key_results: [G1]
+      raci: {P0: A, P1: R, P2: C}
+      completed_periods: [8, 9, 10, 11, 12]
+    - title: Book remaining transport
+      start: 11
+      end: 17
+      key_results: [G3]
+      raci: {P0: A, P1: R, P2: C}
+      completed_periods: [11, 12]
+    - title: Finalize seating and meal counts
+      start: 15
+      end: 21
+      key_results: [G1, G2]
+      raci: {P0: A, P2: R, P3: C}
+    - title: Plan lighting and wet weather setup
+      start: 20
+      end: 24
+      key_results: [G2]
+      raci: {P0: A, P3: R, P1: C}
+    - title: Confirm delivery times
+      start: 25
+      end: 28
+      key_results: [G3]
+      raci: {P0: A, P1: R, P2: C}
+    - title: Set tables and rehearse
+      start: 29
+      end: 29
+      key_results: [G2]
+      raci: {P0: A, P3: R, P1: C}
+    - title: Welcome guests and coordinate dinner
+      start: 30
+      end: 30
+      key_results: [G1, G2, G3]
+      raci: {P0: A, P1: R, P2: C}
+  risks:
+    - id: A
+      title: Shuttle booking still pending
+      status: immediate
+      target_or_threshold: Confirm pickup times with the driver.
+      review_day: 13
+      objective_impact: {G3: direct}
+      raci: {P0: A, P1: R}
+    - id: B
+      title: Rain may move dinner indoors
+      status: pending
+      target_or_threshold: Hold the covered hall and check table spacing.
+      review_day: 14
+      objective_impact: {G2: direct}
+      raci: {P0: A, P3: R}
+  dashboard:
+    - {label: Guest replies, current: 68, target: 80}
+    - {label: Tables set, current: 0, target: 10}
+    - {label: Vendors booked, current: 6, target: 7}
+  summary:
+    Progress: Confirm transport before sharing the final itinerary.

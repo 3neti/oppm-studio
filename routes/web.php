@@ -1,12 +1,17 @@
 <?php
 
+use App\Http\Controllers\GalleryController;
 use App\Http\Controllers\StudioController;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'Welcome')->name('home');
+Route::get('/', [GalleryController::class, 'index'])->name('home');
+Route::get('examples/{example}.{format}', [GalleryController::class, 'download'])
+    ->whereIn('format', ['pdf', 'yaml'])->middleware('throttle:30,1')->name('examples.download');
 
 Route::prefix('studio')->controller(StudioController::class)->group(function (): void {
     Route::get('/', '__invoke')->name('studio');
+    Route::get('examples/{example}/schedule', 'exampleSchedule')->name('studio.exampleSchedule');
+    Route::post('examples/{example}', 'startExample')->name('studio.startExample');
     Route::post('create/preview', 'previewPlan')->name('studio.previewPlan');
     Route::post('create', 'createPlan')->name('studio.createPlan');
     Route::get('blank.pdf', 'blankPdf')->name('studio.blankPdf');

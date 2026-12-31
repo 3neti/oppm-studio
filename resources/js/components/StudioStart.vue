@@ -33,6 +33,7 @@ import type { SetupRisk } from '@/components/StudioSetupRisks.vue';
 import { previewPlan, createPlan, blankPdf, importYaml } from '@/routes/studio';
 const props = defineProps<{
     edited: boolean;
+    startBlank: boolean;
     disabled: boolean;
     focus: boolean;
     starter: string;
@@ -895,6 +896,7 @@ onMounted(() => {
 
         if (
             !raw &&
+            !props.startBlank &&
             (props.edited || sessionStorage.getItem('studio-started'))
         ) {
             return;
@@ -904,7 +906,7 @@ onMounted(() => {
     } catch {
         storageFailed.value = true;
 
-        if (props.edited) {
+        if (props.edited && !props.startBlank) {
             return;
         }
     }
@@ -912,6 +914,10 @@ onMounted(() => {
     open();
 
     if (!raw) {
+        if (props.startBlank) {
+            stage.value = 'blank';
+        }
+
         return;
     }
 

@@ -1,0 +1,184 @@
+<?php
+
+it('shows only fictional examples and opens the exact preview without signing in', function (): void {
+    $this->withoutVite();
+    $home = $this->get(route('home'))->assertOk()->assertDontSee('FASTrAC')->assertDontSee('Lester Hurtado');
+    $examples = $home->inertiaProps('examples');
+    expect(array_column($examples, 'key'))->toBe(['website', 'event', 'product', 'wedding', 'library']);
+    foreach ($examples as $example) {
+        $key = $example['key'];
+        $this->get(route('examples.download', [$key, 'yaml']))->assertDownload("oppm-$key.yaml")->assertSeeText($example['title']);
+        $pdf = $this->get(route('examples.download', [$key, 'pdf']))->assertDownload("oppm-$key.pdf");
+        expect($pdf->getContent())->toStartWith('%PDF-');
+        $this->post(route('studio.startExample', $key), ['replace' => true])->assertRedirect(route('studio'));
+        $plan = $this->get(route('studio'))->assertOk();
+        expect($plan->inertiaProps('elements'))->toEqual($example['elements']);
+        expect($plan->inertiaProps('independent'))->toBeTrue();
+    }
+});
+
+it('protects existing edits and resets guest copies to the selected example', function (): void {
+    $this->withoutVite();
+    $this->post(route('studio.startExample', 'website'))->assertRedirect(route('studio'));
+    $this->patch(route('studio.progress'), ['task' => 5, 'kind' => 'day', 'marker' => 7, 'complete' => true])->assertSessionHasNoErrors();
+    $revision = $this->get(route('studio'))->inertiaProps('revision');
+    $this->get(route('home'))->assertOk();
+    $this->get(route('examples.download', ['library', 'pdf']))->assertOk();
+    $this->post(route('studio.startExample', 'event'))->assertSessionHasErrors('example');
+    $this->post(route('studio.startExample', 'fastrac'))->assertNotFound();
+    $this->get(route('examples.download', ['fastrac', 'yaml']))->assertNotFound();
+    expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($revision);
+    $this->delete(route('studio.reset'))->assertRedirect(route('studio'));
+    expect($this->get(route('studio'))->inertiaProps('project'))->toBe('Website Redesign');
+});
+
+it('allows production previews without enabling the private editor', function (): void {
+    $this->withoutVite();
+    app()->instance('env', 'production');
+    expect($this->get(route('home'))->assertOk()->inertiaProps('editable'))->toBeFalse();
+    $this->get(route('studio'))->assertNotFound();
+    $this->post(route('studio.startExample', 'product'), ['_token' => csrf_token()])->assertNotFound();
+});
+
+it('keeps the current session when opening the blank editor from the gallery', function (): void {
+    $this->withoutVite();
+    $this->post(route('studio.startExample', 'event'))->assertRedirect(route('studio'));
+    $before = $this->get(route('studio'))->inertiaProps('revision');
+    $this->post(route('studio.startExample', 'product'), ['blank' => true])->assertRedirect(route('studio'));
+    $page = $this->get(route('studio'));
+    expect($page->inertiaProps('revision'))->toBe($before)
+        ->and($page->inertiaProps('startBlank'))->toBeTrue()
+        ->and($this->get(route('studio'))->inertiaProps('startBlank'))->toBeFalse();
+});
+
+it('starts a personal copy on day one and preserves its own baseline', function (string $key): void {
+    $this->withoutVite();
+    $route = route('studio.startExample', $key);
+    $this->post($route, ['mode' => 'explore'])->assertRedirect(route('studio'));
+    $demo = $this->get(route('studio'))->inertiaProps();
+    expect($demo['header']['day'])->toBeGreaterThan(1)
+        ->and(array_sum(array_column($demo['dashboard'], 'current')))->toBeGreaterThan(0);
+
+    $mine = ['mode' => 'mine', 'replace' => true, 'project' => 'My next project', 'leader' => 'Sam Lee', 'objective' => 'Prepare our team for opening day.'];
+    $this->post($route, $mine)->assertRedirect(route('studio'));
+    $page = $this->get(route('studio'))->inertiaProps();
+    expect($page['personalized'])->toBeTrue()
+        ->and($page['header'])->toEqual(['project' => $mine['project'], 'project_leader' => $mine['leader'], 'objective' => $mine['objective'], 'day' => 1])
+        ->and($page['undoLabel'])->toBeNull()
+        ->and($page['summary'])->toHaveCount(1)
+        ->and($page['summary'][0]['note'])->toBe('')
+        ->and(array_unique(array_column($page['risks'], 'status')))->toBe(['pending'])
+        ->and(array_column($page['dashboard'], 'target'))->toBe(array_column($demo['dashboard'], 'target'))
+        ->and(array_sum(array_column($page['dashboard'], 'current')))->toBe(0);
+    foreach (['groups', 'roles', 'milestones', 'days', 'tasks'] as $field) {
+        expect($page[$field])->toBe($demo[$field]);
+    }
+    foreach ($page['rows'] as $i => $row) {
+        foreach (['title', 'start_month', 'end_month', 'key_results', 'raci'] as $field) {
+            expect($row[$field])->toBe($demo['rows'][$i][$field]);
+        }
+        expect($row['completed_months'])->toBe([])->and($row['completed_key_results'])->toBe([]);
+    }
+    $this->patch(route('studio.progress'), ['task' => 1, 'kind' => 'day', 'marker' => 1, 'complete' => true])->assertSessionHasNoErrors();
+    $this->delete(route('studio.reset'))->assertRedirect(route('studio'));
+    expect($this->get(route('studio'))->inertiaProps('elements'))->toEqual($page['elements']);
+    $this->post($route, ['mode' => 'explore', 'replace' => true])->assertRedirect(route('studio'));
+    expect($this->get(route('studio'))->inertiaProps('elements'))->toEqual($demo['elements']);
+})->with(['website', 'event', 'product', 'wedding', 'library']);
+
+it('rejects incomplete personalization without replacing existing progress', function (): void {
+    $this->withoutVite();
+    $route = route('studio.startExample', 'website');
+    $this->post($route, ['mode' => 'explore']);
+    $revision = $this->get(route('studio'))->inertiaProps('revision');
+    $this->post($route, ['mode' => 'mine', 'replace' => true, 'leader' => '   '])->assertSessionHasErrors(['project', 'leader', 'objective']);
+    expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($revision);
+});
+
+it('fits a personal project to the same inclusive dates in preview, Studio, PDF and YAML', function (string $key): void {
+    $this->withoutVite();
+    $window = ['start_date' => '2027-01-02', 'end_date' => '2027-01-24', 'exclude_weekends' => 1];
+    $schedule = $this->getJson(route('studio.exampleSchedule', ['example' => $key] + $window))->assertOk()->json();
+    expect($schedule['dates'])->toHaveCount(15)
+        ->and($schedule['dates'][0])->toBe('2027-01-04')
+        ->and($schedule['dates'][5])->toBe('2027-01-11')
+        ->and(last($schedule['dates']))->toBe('2027-01-22')
+        ->and(last($schedule['milestones'])['start'])->toBe(15);
+
+    $data = ['mode' => 'mine', 'project' => 'Field trial', 'leader' => 'Sam', 'objective' => 'Run the pilot', 'budget' => 25000] + $window;
+    $this->post(route('studio.startExample', $key), $data)->assertSessionHasNoErrors();
+    $page = $this->get(route('studio'))->inertiaProps();
+    expect($page['days'])->toBe(15)
+        ->and($page['dates'][5])->toBe('11 Jan')
+        ->and(last($page['dashboard']))->toMatchArray(['label' => 'Budget spent', 'current' => 0, 'target' => 25000, 'currency' => true])
+        ->and(array_column($page['elements'], 'text'))->toContain('4 Jan 2027', '22 Jan', '$25,000');
+    foreach ($schedule['tasks'] as $i => $task) {
+        expect($page['rows'][$i])->toMatchArray(['start_month' => $task['start'], 'end_month' => $task['end']]);
+    }
+    $pdf = $this->get(route('studio.pdf'))->assertOk()->getContent();
+    $text = str_replace("\0", '', gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]));
+    expect($text)->toContain('4 Jan 2027', '22 Jan', '$25,000');
+    $yaml = $this->get(route('studio.exportYaml'))->getContent();
+    $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasNoErrors();
+    expect($this->get(route('studio'))->inertiaProps('elements'))->toEqual($page['elements']);
+    $this->delete(route('studio.reset'))->assertRedirect(route('studio'));
+    expect($this->get(route('studio'))->inertiaProps('elements'))->toEqual($page['elements']);
+})->with(['website', 'event', 'product', 'wedding', 'library']);
+
+it('checks the project window, milestones and optional whole dollar budget', function (): void {
+    $this->withoutVite();
+    $data = ['mode' => 'mine', 'project' => 'Trial', 'leader' => 'Sam', 'objective' => 'Close', 'start_date' => '2027-01-01', 'end_date' => '2027-01-14'];
+    $url = route('studio.startExample', 'website');
+    foreach ([['period_days' => 4], ['budget' => 0], ['budget' => -2], ['budget' => 1.5], ['end_date' => '2026-12-30'], ['end_date' => '2027-02-28'], ['end_date' => '2027-01-01'], ['end_date' => '2027-01-03', 'exclude_weekends' => true]] as $invalid) {
+        $this->post($url, $invalid + $data)->assertSessionHasErrors(array_key_first($invalid));
+    }
+    $this->post($url, $data)->assertSessionHasNoErrors();
+    $plan = $this->get(route('studio'))->inertiaProps();
+    expect($plan['dates'][1])->toBe('2 Jan')->and($plan['dashboard'])->toHaveCount(3)
+        ->and($plan['risks'][0]['review_day'])->toBe(7);
+});
+
+it('keeps grouped calendar ranges and clipped deadlines through export', function (int $size, bool $skip, array $starts, array $ends): void {
+    $this->withoutVite();
+    $window = ['start_date' => '2026-12-31', 'end_date' => '2027-01-11', 'period_days' => $size, 'exclude_weekends' => (int) $skip];
+    $schedule = $this->getJson(route('studio.exampleSchedule', ['example' => 'website'] + $window))->assertOk()->json();
+    expect($schedule['dates'])->toEqual($starts)->and($schedule['ends'])->toEqual($ends);
+    $this->post(route('studio.startExample', 'website'), $window + ['mode' => 'mine', 'project' => 'Trial', 'leader' => 'Sam', 'objective' => 'Run trial'])->assertSessionHasNoErrors();
+    $page = $this->get(route('studio'))->inertiaProps();
+    expect(last($page['dates']))->toBe('11 Jan');
+    expect(array_column($page['elements'], 'text'))->toContain('11 Jan');
+    expect($page['periodDays'])->toBe($size)->and($page['days'])->toBe(count($starts))->and(implode(' ', array_column($page['elements'], 'text')))->toContain('11 Jan');
+    $yaml = $this->get(route('studio.exportYaml'))->getContent();
+    $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasNoErrors();
+    expect($this->get(route('studio'))->inertiaProps('elements'))->toEqual($page['elements']);
+})->with([
+    [3, true, ['2026-12-31', '2027-01-05', '2027-01-08'], ['2027-01-04', '2027-01-07', '2027-01-11']],
+    [7, true, ['2026-12-31', '2027-01-07'], ['2027-01-06', '2027-01-11']],
+    [7, false, ['2026-12-31', '2027-01-07'], ['2027-01-06', '2027-01-11']],
+]);
+
+it('selects the finest readable interval and supports manual long ranges', function (string $end, int|string $requested, int $size, int $count): void {
+    $window = ['period_days' => $requested, 'start_date' => '2027-01-04', 'end_date' => $end, 'exclude_weekends' => 1];
+    $preview = $this->getJson(route('studio.exampleSchedule', ['example' => 'library'] + $window))->assertOk()->json();
+    expect($preview['periodDays'])->toBe($size)->and($preview['dates'])->toHaveCount($count)->and(last($preview['ends']))->toBe($end);
+    if ($size === 31) {
+        expect($preview['ends'][0])->toBe('2027-01-29')->and($preview['dates'][4])->toBe('2027-05-03');
+    }
+})->with([['2027-01-22', 'auto', 1, 15], ['2027-02-26', 'auto', 3, 14], ['2027-04-30', 'auto', 7, 17], ['2027-09-30', 'auto', 14, 20], ['2027-12-31', 'auto', 31, 12], ['2027-12-31', 14, 14, 26], ['2027-06-30', 31, 31, 6], ['2029-12-31', 'auto', 31, 36]]);
+
+it('preserves calendar months and non-dollar budget edits through YAML', function (): void {
+    $this->withoutVite();
+    $data = ['mode' => 'mine', 'project' => 'Festival', 'leader' => 'Sam', 'objective' => 'Run festival', 'period_days' => 'auto', 'start_date' => '2027-01-04', 'end_date' => '2027-12-31', 'currency_code' => 'PHP', 'budget' => 25000];
+    $url = route('studio.startExample', 'event');
+    $this->post($url, ['currency_code' => 'XYZ'] + $data)->assertSessionHasErrors('currency_code');
+    $this->post($url, ['end_date' => '2030-01-04'] + $data)->assertSessionHasErrors('end_date');
+    $this->post($url, $data)->assertSessionHasNoErrors();
+    $page = $this->get(route('studio'))->inertiaProps();
+    expect($page['days'])->toBe(12)->and(last($page['dashboard'])['currency_code'])->toBe('PHP');
+    $measures = $page['dashboard'];
+    $measures[array_key_last($measures)]['current'] = 500;
+    $this->patch(route('studio.updateDashboard'), compact('measures'))->assertSessionHasNoErrors();
+    $yaml = $this->get(route('studio.exportYaml'))->getContent();
+    $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasNoErrors();
+    expect(array_column($this->get(route('studio'))->inertiaProps('elements'), 'text'))->toContain('PHP 500', 'PHP 25,000', 'Dec 27');
+});

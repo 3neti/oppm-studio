@@ -31,11 +31,12 @@ class RiskCommentary
             return 'Resolved · '.$exposure.implode(' · ', $owners).'.';
         }
         $day = $risk->review_day;
+        $deadline = $day && $plan->timeline->start_date ? $plan->timeline->dateFor($day, true)->format('j M Y') : "Day {$day}";
         $timing = match (true) {
             $day === null => 'Date unassigned',
-            $day < $today => "Overdue since Day {$day}",
-            $day === $today => "Due today (Day {$day})",
-            default => "By Day {$day}",
+            $day < $today => "Overdue since {$deadline}",
+            $day === $today => $plan->timeline->period_days > 1 ? "Due this period ({$deadline})" : "Due today ({$deadline})",
+            default => "By {$deadline}",
         };
         $status = $risk->status === 'immediate' ? 'Urgent' : 'Pending';
         $action = trim($risk->target_or_threshold ?: $risk->title);
