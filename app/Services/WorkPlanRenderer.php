@@ -27,7 +27,7 @@ class WorkPlanRenderer
         $pdf->setCellPaddings(0, 0, 0, 0);
         $pdf->SetTitle(($blank ? 'Blank OPPM' : ($data?->project() ?? 'KwYC Check')).' — Work Plan');
         $pdf->AddPage();
-        $hasOfficeFonts = $this->registerFonts($pdf);
+        $hasSheetFonts = $this->registerFonts($pdf);
         if ($a3) {
             $pdf->StartTransform();
             $pdf->Scale(100 * $pdf->getPageWidth() / self::PAGE_SIZE[0], 100 * $pdf->getPageHeight() / self::PAGE_SIZE[1], 0, 0);
@@ -35,9 +35,9 @@ class WorkPlanRenderer
         $diagonalWidth = $data?->presentation['diagonal_width'] ?? 1.0;
         $this->grid($pdf, $data, $diagonalWidth, $blank);
         if ($data || $blank) {
-            (new WorkPlanContent($pdf, $hasOfficeFonts ? 'arial' : 'helvetica', self::PANEL_CENTER, $monochrome))->draw($data);
+            (new WorkPlanContent($pdf, $hasSheetFonts ? 'arimo' : 'helvetica', self::PANEL_CENTER, $monochrome))->draw($data);
         } else {
-            $this->drawReference($pdf, $hasOfficeFonts);
+            $this->drawReference($pdf, $hasSheetFonts);
         }
         if ($a3) {
             $pdf->StopTransform();
@@ -49,7 +49,7 @@ class WorkPlanRenderer
     public function canvas(?OppmData $data): SvgCanvas
     {
         $metrics = new TCPDF('L', 'pt', self::PAGE_SIZE);
-        $font = $this->registerFonts($metrics) ? 'arial' : 'helvetica';
+        $font = $this->registerFonts($metrics) ? 'arimo' : 'helvetica';
         $canvas = new SvgCanvas($metrics);
         $this->grid($canvas, $data, $data->presentation['diagonal_width'] ?? 1.0, $data === null);
         (new WorkPlanContent($canvas, $font, self::PANEL_CENTER))->draw($data);
@@ -57,7 +57,7 @@ class WorkPlanRenderer
         return $canvas;
     }
 
-    private function drawReference(TCPDF $pdf, bool $hasOfficeFonts): void
+    private function drawReference(TCPDF $pdf, bool $hasSheetFonts): void
     {
         $layout = File::json(resource_path('oppm/kwyc/layout.json'));
 
@@ -87,8 +87,8 @@ class WorkPlanRenderer
             } elseif ($baseline > 530 && $baseline < 570) {
                 $pdf->Rect(93.75, 530.25, 621, 38.25, 'CNZ');
             }
-            $family = $hasOfficeFonts
-                ? ($text === 'Work Plan' ? 'verdana' : 'arial')
+            $family = $hasSheetFonts
+                ? ($text === 'Work Plan' ? 'opensans' : 'arimo')
                 : (str_contains($text, '₱') ? 'dejavusans' : 'helvetica');
             $pdf->SetFont($family, $style, $size);
             $pdf->SetTextColor($gray);
@@ -103,17 +103,17 @@ class WorkPlanRenderer
     private function registerFonts(TCPDF $pdf): bool
     {
         $directory = rtrim(config('app.oppm_font_directory'), '/').'/';
-        $faces = ['Arial' => '', 'Arial Bold' => 'B', 'Arial Italic' => 'I', 'Arial Bold Italic' => 'BI', 'Verdana' => ''];
+        $faces = ['Arimo-Regular' => '', 'Arimo-Bold' => 'B', 'Arimo-Italic' => 'I', 'Arimo-BoldItalic' => 'BI', 'OpenSans-Regular' => ''];
         foreach (array_keys($faces) as $face) {
             if (! is_readable($directory.$face.'.ttf')) {
                 return false;
             }
         }
 
-        $cache = storage_path('framework/cache/kwyc-fonts-v7/');
+        $cache = storage_path('framework/cache/oppm-arimo-1-opensans-1/');
         File::ensureDirectoryExists($cache);
         foreach ($faces as $face => $style) {
-            $family = $face === 'Verdana' ? 'verdana' : 'arial';
+            $family = $face === 'OpenSans-Regular' ? 'opensans' : 'arimo';
             $metrics = $cache.$family.strtolower($style).'.json';
             if (! is_file($metrics)) {
                 new Import($directory.$face.'.ttf', $cache);

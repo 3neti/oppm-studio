@@ -14,7 +14,7 @@ return [
     */
 
     'name' => env('APP_NAME', 'Laravel'),
-    'oppm_font_directory' => env('OPPM_FONT_DIRECTORY', '/System/Library/Fonts/Supplemental'),
+    'oppm_font_directory' => env('OPPM_FONT_DIRECTORY', public_path('fonts/oppm')),
 
     /*
     |--------------------------------------------------------------------------

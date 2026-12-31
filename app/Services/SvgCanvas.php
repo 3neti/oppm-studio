@@ -90,12 +90,13 @@ final class SvgCanvas
 
     public function label(float $x, float $y, string $text, float $width, string $font, float $size, string $style, int $gray, bool $center, bool $vertical): void
     {
-        $length = min($width, $this->getStringWidth($text, $font, $style, $size));
+        $scale = $font === 'opensans' ? WorkPlanContent::TITLE_STRETCH / 100 : 1;
+        $length = min($width, $this->getStringWidth($text, $font, $style, $size) * $scale);
         if ($center) {
             $x += ($width - $length) / 2;
         }
         $attrs = [
-            'x' => $x, 'y' => $y, 'font-family' => ucfirst($font).', Arial, sans-serif',
+            'x' => $x, 'y' => $y, 'font-family' => ($font === 'opensans' ? 'Open Sans' : ucfirst($font)).', sans-serif',
             'font-size' => $size, 'font-weight' => str_contains($style, 'B') ? 'bold' : 'normal',
             'font-style' => str_contains($style, 'I') ? 'italic' : 'normal',
             'fill' => $this->color($gray), 'textLength' => $length, 'lengthAdjust' => 'spacingAndGlyphs',

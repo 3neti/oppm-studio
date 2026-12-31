@@ -10,6 +10,9 @@ use TCPDF;
 
 class WorkPlanContent
 {
+    /** Preserve the 38.085 pt title width of the Verdana reference at 7.5 pt. */
+    public const TITLE_STRETCH = 107.08;
+
     private const STATUS = [
         'complete' => ['Completed', [31, 160, 54]],
         'in_progress' => ['In progress', [232, 167, 40]],
@@ -40,7 +43,7 @@ class WorkPlanContent
             return;
         }
         $pdf = $this->pdf;
-        $font = $text === 'Work Plan' && $this->font === 'arial' ? 'verdana' : $this->font;
+        $font = $text === 'Work Plan' && $this->font === 'arimo' ? 'opensans' : $this->font;
         if ($pdf instanceof SvgCanvas) {
             $pdf->label($x, $y, $text, $width, $font, $size, $style, $gray, $center, $vertical);
 
@@ -49,7 +52,7 @@ class WorkPlanContent
         $pdf->StartTransform();
         $pdf->SetFont($font, $style, $size);
         $pdf->SetTextColor($gray);
-        $pdf->setFontStretching(100);
+        $pdf->setFontStretching($font === 'opensans' ? self::TITLE_STRETCH : 100);
         $length = $pdf->GetStringWidth($text);
         if ($length > $width) {
             $pdf->setFontStretching(100 * $width / $length);

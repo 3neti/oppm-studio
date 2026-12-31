@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\KwycReferenceRenderer;
+use App\Services\WorkPlanRenderer;
 use Illuminate\Support\Facades\File;
 
 it('draws the KwYC plan as a single landscape A4 vector page', function (): void {
@@ -38,18 +39,21 @@ it('draws both full diagonals and a level divider from the center to the right e
     );
 });
 
-it('embeds the installed Excel typefaces', function (): void {
-    foreach (['Arial', 'Arial Bold', 'Arial Italic', 'Arial Bold Italic', 'Verdana'] as $face) {
-        if (! is_readable(config('app.oppm_font_directory')."/{$face}.ttf")) {
-            $this->markTestSkipped('Requires the configured Arial and Verdana fonts.');
-        }
-    }
-
+it('embeds the bundled sheet fonts and uses the same title width on the web', function (): void {
     expect(app(KwycReferenceRenderer::class)->render())
-        ->toContain('+ArialMT', '+Arial-BoldMT', '+Arial-ItalicMT', '+Arial-BoldItalicMT', '+Verdana', '/FontFile2');
+        ->toContain('+Arimo-Regular', '+Arimo-Bold', '+Arimo-Italic', '+Arimo-BoldItalic', '+OpenSans-Regular', '/FontFile2');
+
+    $labels = collect(app(WorkPlanRenderer::class)->canvas(null)->elements)->where('tag', 'text');
+    $titles = $labels->where('text', 'Work Plan');
+    expect($titles)->toHaveCount(2);
+    foreach ($titles as $title) {
+        expect($title['attrs']['font-family'])->toBe('Open Sans, sans-serif')
+            ->and($title['attrs']['textLength'])->toEqualWithDelta(38.085, 0.01);
+    }
+    expect($labels->where('text', '!=', 'Work Plan')->pluck('attrs.font-family')->unique()->values()->all())->toBe(['Arimo, sans-serif']);
 });
 
-it('renders with generated core fonts when Office fonts are unavailable', function (): void {
+it('renders with generated core fonts when sheet fonts are unavailable', function (): void {
     config(['app.oppm_font_directory' => storage_path('framework/testing/absent-fonts')]);
 
     $pdf = app(KwycReferenceRenderer::class)->render();
