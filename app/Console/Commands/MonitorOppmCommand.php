@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\AdoptionReport;
 use App\Services\StudioMonitor;
 use Illuminate\Console\Command;
 use Illuminate\Http\Client\ConnectionException;
@@ -84,6 +85,15 @@ class MonitorOppmCommand extends Command
             'billing' => $usage['lastUpdatedAt'] ?? 'Unavailable', 'logCount' => count($logs ?? []),
         ])->render(), 0600);
         $this->info($path);
+        if ($production) {
+            $report = app(AdoptionReport::class);
+            $adoption = $directory.'/beta-adoption.html';
+            File::replace($adoption, view('adoption', [
+                'reports' => ['live' => $report->summarize($activity), 'example' => $report->summarize($report->example())],
+                'checked' => now('UTC')->format('Y-m-d H:i').' UTC',
+            ])->render(), 0600);
+            $this->info($adoption);
+        }
 
         return self::SUCCESS;
     }

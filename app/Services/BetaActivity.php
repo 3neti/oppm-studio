@@ -9,7 +9,7 @@ class BetaActivity
 {
     public const ACTIONS = ['visit', 'explore', 'create', 'export', 'resume'];
 
-    public function count(Session $session, string $action): void
+    public function count(Session $session, string $action, ?string $example = null): void
     {
         $today = now('UTC')->startOfDay();
         $day = $today->toDateString();
@@ -18,9 +18,13 @@ class BetaActivity
             return;
         }
         $key = 'beta-activity:'.$day;
-        $saved = Cache::lock($key.':lock', 5)->get(function () use ($key, $today, $action): bool {
+        $saved = Cache::lock($key.':lock', 5)->get(function () use ($key, $today, $action, $example): bool {
             $counts = Cache::get($key, array_fill_keys(self::ACTIONS, 0));
             $counts[$action]++;
+            if ($action === 'explore' && isset(AdoptionReport::DEMOS[$example])) {
+                $field = 'demo:'.$example;
+                $counts[$field] = ($counts[$field] ?? 0) + 1;
+            }
 
             return Cache::put($key, $counts, $today->copy()->addDays(7));
         });

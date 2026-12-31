@@ -24,7 +24,7 @@ class CountBetaActivity
         try {
             $action = $this->action($request, $response);
             if ($action !== null) {
-                app(BetaActivity::class)->count($request->session(), $action);
+                app(BetaActivity::class)->count($request->session(), $action, $request->route('example'));
             }
         } catch (Throwable) {
             // Unavailable counters must never interrupt a guest response.

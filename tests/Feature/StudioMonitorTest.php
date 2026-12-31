@@ -65,10 +65,12 @@ it('keeps a rolling anonymous production history without visitor details', funct
         $this->artisan('oppm:monitor --production')->assertSuccessful();
         $file = storage_path('app/private/beta-observations.json');
         expect(File::json($file))->toHaveCount(2);
+        expect(File::get(storage_path('app/private/beta-adoption.html')))->toContain('Weekly adoption', 'Simulated data only', 'Demo popularity');
         expect(File::get(storage_path('app/private/beta-monitor.html')))->toContain('PUBLIC BETA', '50.0%', '80.0%', 'Product activity', '<td>25</td>', 'Example only', 'Not reviewed', 'Review')->not->toContain('Private staging password');
         $this->travel(7)->days();
         $this->artisan('oppm:monitor --production')->assertSuccessful();
         expect(File::json($file))->toHaveCount(2);
+        expect(File::get(storage_path('app/private/beta-adoption.html')))->toContain('Weekly adoption', 'Simulated data only', 'Demo popularity');
         Http::assertNotSent(fn ($request) => $request->hasHeader('Authorization') || ! str_starts_with($request->url(), 'https://oppm-studio.3neti.com/'));
     } finally {
         app()->useStoragePath($original);
