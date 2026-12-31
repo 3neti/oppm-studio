@@ -86,6 +86,11 @@ class GalleryController extends Controller
         return $orders['current'].' / '.$orders['target'].' paid orders';
     }
 
+    public function videoActivity(): Response
+    {
+        return response()->noContent();
+    }
+
     public function clearGuestData(Request $request): Response
     {
         $request->session()->invalidate();

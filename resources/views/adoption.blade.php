@@ -64,6 +64,13 @@ table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:6px 9
 @endforeach
 </article>
 <article>
+<h2>Video engagement</h2>
+<p>Sessions per UTC day, summed over the week. Reaching the end can include seeking.</p>
+@foreach (['executive'=>'90-second overview','walkthrough'=>'Full walkthrough'] as $cut=>$label)
+<div class="row"><strong>{{ $label }}</strong><span>{{ array_sum(array_column(array_filter($report['days']), $cut.'_start')) }} starts · {{ array_sum(array_column(array_filter($report['days']), $cut.'_finish')) }} finishes</span></div>
+@endforeach
+</article>
+<article>
 <h2>Demo popularity</h2>
 <p>First demo explored per session each UTC day. {{ $report['known'] }} of {{ $report['totals']['explore'] ?? '—' }} demo starts have a known title.</p>
 @if ($report['known'])

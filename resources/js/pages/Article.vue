@@ -3,6 +3,7 @@ import { Head } from '@inertiajs/vue3';
 import { Maximize2, X, ZoomIn, ZoomOut } from '@lucide/vue';
 import { computed, nextTick, ref } from 'vue';
 import ExampleSheet from '@/components/ExampleSheet.vue';
+import LaunchFilm from '@/components/LaunchFilm.vue';
 import MagnifiedSheet from '@/components/MagnifiedSheet.vue';
 import OrderReview from '@/components/OrderReview.vue';
 import { home } from '@/routes';
@@ -94,6 +95,7 @@ async function openPlan(d: Day, x = 0, y = 0) {
                             >Day {{ r.day }} ↓</a
                         >
                     </nav>
+                    <LaunchFilm cut="walkthrough" />
                 </header>
                 <div
                     v-for="(chapter, i) in chapters"

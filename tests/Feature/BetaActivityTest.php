@@ -50,3 +50,18 @@ it('counts a successful restore after a rejected snapshot and separates UTC days
     $this->get($this->origin.'/studio', ['X-Studio-Continue' => '1'])->assertOk();
     expect(array_column(array_filter($this->activity->week()), 'resume'))->toBe([1, 1]);
 });
+
+it('counts each film event once per UTC session day and respects privacy preferences', function (string $event): void {
+    $url = $this->origin.'/films/activity/'.$event;
+    foreach (['DNT', 'Sec-GPC', 'X-Studio-Probe'] as $header) {
+        $this->postJson($url, [], [$header => '1'])->assertNoContent();
+    }
+    expect($this->activity->week()[$this->today][$event] ?? 0)->toBe(0);
+    $this->postJson($url)->assertNoContent();
+    $this->postJson($url)->assertNoContent();
+    expect($this->activity->week()[$this->today][$event])->toBe(1);
+    $this->postJson($this->origin.'/films/activity/visit')->assertNotFound();
+    $this->travel(1)->day();
+    $this->postJson($url)->assertNoContent();
+    expect($this->activity->week()[now('UTC')->toDateString()][$event])->toBe(1);
+})->with(BetaActivity::VIDEO_ACTIONS);

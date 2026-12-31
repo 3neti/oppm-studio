@@ -26,6 +26,7 @@ import { computed, nextTick, onUnmounted, ref } from 'vue';
 import ExampleSchedule from '@/components/ExampleSchedule.vue';
 import ExampleSheet from '@/components/ExampleSheet.vue';
 import GuestPrivacy from '@/components/GuestPrivacy.vue';
+import LaunchFilm from '@/components/LaunchFilm.vue';
 import MagnifiedSheet from '@/components/MagnifiedSheet.vue';
 import OrderReview from '@/components/OrderReview.vue';
 import ReturningPlan from '@/components/ReturningPlan.vue';
@@ -292,17 +293,18 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
             <section>
                 <h1 v-if="featured">On schedule. <em>Off target.</em></h1>
                 <h1 v-else>Your project,<br /><em>on one page.</em></h1>
-                <p v-if="featured" class="intro">
+                <div v-if="featured" class="intro">
                     <span
                         class="mb-2 block font-semibold text-balance text-[#183d37]"
                         >One page. One goal. Everyone accountable.</span
                     >
+                    <LaunchFilm cut="executive" />
                     <a
-                        class="font-semibold text-teal-800 underline underline-offset-4"
+                        class="inline-block font-semibold text-teal-800 underline underline-offset-4"
                         :href="article.url()"
                         >Read the story →</a
                     >
-                </p>
+                </div>
                 <p v-else class="intro">
                     Pick an example to see how tasks, dates, people and risks
                     fit together.

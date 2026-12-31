@@ -35,6 +35,10 @@ class CountBetaActivity
 
     private function action(Request $request, Response $response): ?string
     {
+        if ($response->getStatusCode() === 204 && $request->routeIs('videoActivity')) {
+            return $request->route('event');
+        }
+
         if ($response->isOk()) {
             return match (true) {
                 $request->routeIs('home') => 'visit',
