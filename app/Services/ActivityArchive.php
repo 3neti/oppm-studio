@@ -10,7 +10,7 @@ class ActivityArchive
 
     public function increment(string $action, ?string $example): void
     {
-        if (! in_array($action, [...BetaActivity::ACTIONS, ...BetaActivity::VIDEO_ACTIONS], true)) {
+        if (! in_array($action, [...BetaActivity::ACTIONS, ...BetaActivity::EXTRA_ACTIONS], true)) {
             return;
         }
         $columns = ['count_'.$action];
@@ -45,7 +45,7 @@ class ActivityArchive
             foreach (BetaActivity::ACTIONS as $action) {
                 $counts[$action] = (int) $record->{'count_'.$action};
             }
-            foreach (BetaActivity::VIDEO_ACTIONS as $action) {
+            foreach (BetaActivity::EXTRA_ACTIONS as $action) {
                 if (($record->{'count_'.$action} ?? 0) > 0) {
                     $counts[$action] = (int) $record->{'count_'.$action};
                 }

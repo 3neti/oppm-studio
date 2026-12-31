@@ -41,6 +41,7 @@ class CountBetaActivity
 
         if ($response->isOk()) {
             return match (true) {
+                $request->routeIs('publication') => BetaActivity::PUBLICATIONS[$request->route('document')],
                 $request->routeIs('home') => 'visit',
                 $request->routeIs('studio') && $request->header('X-Studio-Continue') === '1' => 'resume',
                 $request->routeIs('studio.pdf', 'studio.savedPdf', 'studio.blankPdf', 'examples.download')

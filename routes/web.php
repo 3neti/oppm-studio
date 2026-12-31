@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [GalleryController::class, 'index'])->middleware('throttle:60,1,gallery')->name('home');
 Route::get('the-first-100-orders', [GalleryController::class, 'article'])->middleware('throttle:60,1,gallery')->name('article');
+Route::get('publications/{document}.pdf', [GalleryController::class, 'publication'])
+    ->whereIn('document', array_keys(BetaActivity::PUBLICATIONS))->middleware('throttle:30,1,publication')->name('publication');
 Route::post('films/activity/{event}', [GalleryController::class, 'videoActivity'])
     ->whereIn('event', BetaActivity::VIDEO_ACTIONS)->middleware('throttle:60,1,video')->name('videoActivity');
 Route::delete('studio/guest-data', [GalleryController::class, 'clearGuestData'])->middleware('throttle:20,1,clear')->name('studio.clearGuestData');

@@ -401,18 +401,19 @@ async function clear() {
                         <p class="mt-2">
                             On the public beta we count gallery visits, demo
                             starts, video starts and finishes for each cut, plan
-                            creation, PDF downloads and resumed work once per
-                            action per session each UTC day. We also count which
-                            public demo you explore first that day in that
-                            session. We use the existing session to avoid repeat
-                            counts. The counters contain no identifiers or plan
-                            content. We store anonymous daily totals in a
-                            managed database in Singapore for the current UTC
-                            calendar month and the previous 12 months. Older
-                            rows are removed on the next activity or report
-                            check. Clearing your session leaves those totals
-                            unchanged. We skip counting when your browser sends
-                            Do Not Track or Global Privacy Control.
+                            creation, plan PDF downloads, downloads of the white
+                            paper and worksheet separately, and resumed work
+                            once per action per session each UTC day. We also
+                            count which public demo you explore first that day
+                            in that session. We use the existing session to
+                            avoid repeat counts. The counters contain no
+                            identifiers or plan content. We store anonymous
+                            daily totals in a managed database in Singapore for
+                            the current UTC calendar month and the previous 12
+                            months. Older rows are removed on the next activity
+                            or report check. Clearing your session leaves those
+                            totals unchanged. We skip counting when your browser
+                            sends Do Not Track or Global Privacy Control.
                         </p>
                         <p class="mt-2">
                             Our hosting and network providers process IP

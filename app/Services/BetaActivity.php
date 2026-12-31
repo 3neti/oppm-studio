@@ -11,6 +11,10 @@ class BetaActivity
 
     public const VIDEO_ACTIONS = ['executive_start', 'executive_finish', 'walkthrough_start', 'walkthrough_finish'];
 
+    public const PUBLICATIONS = ['white-paper' => 'white_paper', 'worksheet' => 'worksheet'];
+
+    public const EXTRA_ACTIONS = [...self::VIDEO_ACTIONS, 'white_paper', 'worksheet'];
+
     public const ACTIONS = ['visit', 'explore', 'create', 'export', 'resume'];
 
     public function count(Session $session, string $action, ?string $example = null): void
@@ -18,7 +22,7 @@ class BetaActivity
         $today = now('UTC')->startOfDay();
         $day = $today->toDateString();
         $flag = 'betaActivity.'.$action;
-        if (! in_array($action, [...self::ACTIONS, ...self::VIDEO_ACTIONS], true) || $session->get($flag) === $day) {
+        if (! in_array($action, [...self::ACTIONS, ...self::EXTRA_ACTIONS], true) || $session->get($flag) === $day) {
             return;
         }
         $this->archive->increment($action, $example);

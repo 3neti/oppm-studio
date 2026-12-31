@@ -6,7 +6,7 @@ import ExampleSheet from '@/components/ExampleSheet.vue';
 import LaunchFilm from '@/components/LaunchFilm.vue';
 import MagnifiedSheet from '@/components/MagnifiedSheet.vue';
 import OrderReview from '@/components/OrderReview.vue';
-import { home } from '@/routes';
+import { home, publication } from '@/routes';
 import { download } from '@/routes/examples';
 
 type Day = 1 | 14 | 21;
@@ -96,6 +96,11 @@ async function openPlan(d: Day, x = 0, y = 0) {
                         >
                     </nav>
                     <LaunchFilm cut="walkthrough" />
+                    <a
+                        href="#resources"
+                        class="mt-4 inline-block font-semibold text-teal-900 underline underline-offset-4"
+                        >Free white paper and worksheet ↓</a
+                    >
                 </header>
                 <div
                     v-for="(chapter, i) in chapters"
@@ -156,6 +161,67 @@ async function openPlan(d: Day, x = 0, y = 0) {
                     />
                 </div>
             </article>
+            <section
+                id="resources"
+                aria-labelledby="resources-heading"
+                class="bg-[#e6f2eb] px-5 py-12 sm:py-16"
+            >
+                <div class="mx-auto max-w-4xl">
+                    <p
+                        class="text-xs font-bold tracking-[.18em] text-teal-800 uppercase"
+                    >
+                        Free resources · No registration
+                    </p>
+                    <h2
+                        id="resources-heading"
+                        class="mt-3 mb-8 font-serif text-4xl tracking-tight"
+                    >
+                        Run your next project review
+                    </h2>
+                    <div class="grid gap-8 md:grid-cols-2">
+                        <div
+                            class="flex flex-col items-start border-t border-teal-900/30 pt-5"
+                        >
+                            <h3 class="font-serif text-2xl">
+                                The One-Page Execution System
+                            </h3>
+                            <p class="mt-2 mb-5 grow leading-relaxed">
+                                Follow Ana’s store launch and see how one-page
+                                planning and the four disciplines of execution
+                                guide her team’s decisions.
+                            </p>
+                            <a
+                                :href="publication.url('white-paper')"
+                                class="rounded-full bg-teal-800 px-5 py-3 text-sm font-semibold text-white hover:bg-teal-900"
+                                >Download the white paper ↓</a
+                            >
+                            <p class="mt-2 text-sm text-teal-900">
+                                PDF · 8 A4 pages · 1.6 MB
+                            </p>
+                        </div>
+                        <div
+                            class="flex flex-col items-start border-t border-teal-900/30 pt-5"
+                        >
+                            <h3 class="font-serif text-2xl">
+                                Review agenda and worksheet
+                            </h3>
+                            <p class="mt-2 mb-5 grow leading-relaxed">
+                                Use the 15-minute agenda to review the numbers.
+                                Print the worksheet to record the next action,
+                                its owner and the review date.
+                            </p>
+                            <a
+                                :href="publication.url('worksheet')"
+                                class="rounded-full border border-teal-800 px-5 py-3 text-sm font-semibold text-teal-900 hover:bg-white"
+                                >Download the agenda and worksheet ↓</a
+                            >
+                            <p class="mt-2 text-sm text-teal-900">
+                                PDF · 2 A4 pages · 240 KB
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </section>
         </main>
         <dialog
             ref="dialog"

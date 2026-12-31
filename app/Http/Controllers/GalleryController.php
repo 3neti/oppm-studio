@@ -14,6 +14,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class GalleryController extends Controller
 {
@@ -84,6 +85,19 @@ class GalleryController extends Controller
         $orders = collect($plan->dashboard())->firstWhere('label', 'Paid orders');
 
         return $orders['current'].' / '.$orders['target'].' paid orders';
+    }
+
+    public function publication(string $document): BinaryFileResponse
+    {
+        $filename = match ($document) {
+            'white-paper' => 'The-One-Page-Execution-System.pdf',
+            'worksheet' => 'Review-Agenda-and-Worksheet.pdf',
+        };
+
+        return response()->download(resource_path('publications/'.$filename), $filename, [
+            'Content-Type' => 'application/pdf',
+            'Cache-Control' => 'private, no-store',
+        ])->setPrivate();
     }
 
     public function videoActivity(): Response

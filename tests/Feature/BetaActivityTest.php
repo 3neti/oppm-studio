@@ -65,3 +65,24 @@ it('counts each film event once per UTC session day and respects privacy prefere
     $this->postJson($url)->assertNoContent();
     expect($this->activity->week()[now('UTC')->toDateString()][$event])->toBe(1);
 })->with(BetaActivity::VIDEO_ACTIONS);
+
+it('serves public PDFs and separates anonymous download totals from plan exports', function (string $slug, string $file, string $counter): void {
+    $url = $this->origin.'/publications/'.$slug.'.pdf';
+    foreach (['DNT', 'Sec-GPC', 'X-Studio-Probe'] as $header) {
+        $this->get($url, [$header => '1'])->assertOk();
+    }
+    $this->head($url)->assertOk();
+    $this->get($url, ['Purpose' => 'prefetch'])->assertOk();
+    $this->get($this->origin.'/publications/unknown.pdf')->assertNotFound();
+    expect($this->activity->week()[$this->today])->toBeNull();
+    $pdf = $this->get($url)->assertOk()->assertDownload($file)->assertHeader('Content-Type', 'application/pdf');
+    expect($pdf->getFile()->getRealPath())->toBe(resource_path('publications/'.$file));
+    $this->get($url)->assertOk();
+    expect($this->activity->week()[$this->today])->toBe(array_fill_keys(BetaActivity::ACTIONS, 0) + [$counter => 1]);
+    $this->travel(1)->day();
+    $this->get($url)->assertOk();
+    expect($this->activity->week()[now('UTC')->toDateString()][$counter])->toBe(1);
+})->with([
+    ['white-paper', 'The-One-Page-Execution-System.pdf', 'white_paper'],
+    ['worksheet', 'Review-Agenda-and-Worksheet.pdf', 'worksheet'],
+]);
