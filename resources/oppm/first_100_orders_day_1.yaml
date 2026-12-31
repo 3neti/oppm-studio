@@ -1,0 +1,186 @@
+oppm:
+  header:
+    project: 'The First 100 Orders (simulation)'
+    project_leader: 'Ana Reyes'
+    date: 'Day 1 of 30'
+    wig:
+      text: 'Grow the online store from 0 to 100 paid orders by Day 30 within a $5,000 budget.'
+  timeline:
+    unit: day
+    relative: true
+    periods: 30
+    stage_bands:
+      - { label: OPEN, start: 7, end: 7 }
+      - { label: REVIEW, start: 14, end: 14 }
+      - { label: REVIEW, start: 21, end: 21 }
+      - { label: FINISH, start: 30, end: 30 }
+  key_results:
+    -
+      id: G1
+      short_label: 'Launch store'
+      target: '8 launch tasks by Day 7'
+    -
+      id: G2
+      short_label: 'Reply same day'
+      target: '45 of 50 qualified inquiries'
+    -
+      id: G3
+      short_label: 'Secure checkout'
+      target: 'Verify payment and receipt'
+    -
+      id: G4
+      short_label: 'Win orders'
+      target: '100 paid orders by Day 30'
+  stakeholders:
+    -
+      code: A
+      name: 'Ana / Lead'
+    -
+      code: B
+      name: 'Ben / Sales'
+    -
+      code: C
+      name: 'Cara / Store'
+    -
+      code: D
+      name: 'Dan / Growth'
+  initiatives:
+    -
+      title: 'Set prices and approve launch budget'
+      start: 1
+      end: 1
+      key_results: [G1, G4]
+      raci: { A: A/R, B: I, C: I, D: C }
+    -
+      title: 'Confirm stock and shipping rates'
+      start: 1
+      end: 2
+      key_results: [G1]
+      raci: { A: A, B: C, C: R, D: I }
+    -
+      title: 'Publish product pages and photos'
+      start: 2
+      end: 4
+      key_results: [G1, G4]
+      raci: { A: A, B: I, C: R, D: C }
+    -
+      title: 'Connect payments and email receipts'
+      start: 2
+      end: 5
+      key_results: [G1, G3]
+      raci: { A: A, B: C, C: R, D: I }
+    -
+      title: 'Prepare replies for customer inquiries'
+      start: 3
+      end: 5
+      key_results: [G1, G2]
+      raci: { A: A, B: R, C: C, D: I }
+    -
+      title: 'Test mobile checkout and refunds'
+      start: 5
+      end: 6
+      key_results: [G1, G3]
+      raci: { A: A, B: C, C: R, D: I }
+    -
+      title: 'Schedule launch emails and ads'
+      start: 5
+      end: 6
+      key_results: [G1, G4]
+      raci: { A: A, B: C, C: I, D: R }
+    -
+      title: 'Open the store and verify live orders'
+      start: 7
+      end: 7
+      key_results: [G1, G4]
+      raci: { A: A/R, B: I, C: C, D: I }
+    -
+      title: 'Log qualified inquiries and reply times'
+      start: 8
+      end: 30
+      key_results: [G2]
+      raci: { A: A, B: R, C: I, D: C }
+    -
+      title: 'Reconcile paid orders and ad spend'
+      start: 8
+      end: 30
+      key_results: [G4]
+      raci: { A: A, B: I, C: C, D: R }
+    -
+      title: 'Review the 40-order checkpoint'
+      start: 14
+      end: 14
+      key_results: [G2, G4]
+      raci: { A: A/R, B: C, C: I, D: I }
+    -
+      title: 'Test a change to inquiry follow-up'
+      start: 15
+      end: 21
+      key_results: [G2, G4]
+      raci: { A: A, B: R, C: I, D: C }
+    -
+      title: 'Review reply rate and paid orders'
+      start: 21
+      end: 21
+      key_results: [G2, G4]
+      raci: { A: A/R, B: C, C: I, D: I }
+    -
+      title: 'Investigate the biggest sales gap'
+      start: 22
+      end: 23
+      key_results: [G3, G4]
+      raci: { A: A/R, B: I, C: C, D: I }
+    -
+      title: 'Test the fix and check conversion'
+      start: 24
+      end: 27
+      key_results: [G3, G4]
+      raci: { A: A, B: I, C: R, D: C }
+    -
+      title: 'Review orders, spend and next steps'
+      start: 28
+      end: 30
+      key_results: [G4]
+      raci: { A: A/R, B: I, C: I, D: C }
+  risks:
+    -
+      id: A
+      title: 'Afternoon inquiries go unanswered'
+      status: pending
+      target_or_threshold: 'Ben checks same-day replies at the first review.'
+      review_day: 14
+      objective_impact: { G2: direct, G4: indirect }
+      raci: { A: A, B: R, C: I, D: C }
+    -
+      id: B
+      title: 'Checkout failures cost sales'
+      status: pending
+      target_or_threshold: 'Cara checks failed payments before each review.'
+      review_day: 14
+      objective_impact: { G3: direct, G4: direct }
+      raci: { A: A, B: I, C: R, D: I }
+    -
+      id: C
+      title: 'Orders fall behind the sales plan'
+      status: pending
+      target_or_threshold: 'Ana checks for 40 paid orders by Day 14.'
+      review_day: 14
+      objective_impact: { G4: direct }
+      raci: { A: A, B: C, C: I, D: R }
+  dashboard:
+    -
+      label: 'Launch tasks'
+      current: 0
+      target: 8
+    -
+      label: 'Same day / 50'
+      current: 0
+      target: 45
+    -
+      label: 'Paid orders'
+      current: 0
+      target: 100
+  summary:
+    Progress: 'Opening plan. Complete eight launch tasks and open the store on Day 7.'
+    Follow-up: 'Ben will track qualified inquiries requesting a reply. Answer at least 45 of every 50 the same day (90%).'
+    Decision: 'Ana will compare paid orders with the Day 14 checkpoint of 40. Dan will reconcile orders and spending daily.'
+    Forecast: 'Target 100 paid orders by Day 30. Stay within the $5,000 budget.'
