@@ -2,6 +2,7 @@
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref, nextTick } from 'vue';
 
+import BoardArchive from '@/components/BoardArchive.vue';
 import BoardMeetingSummary from '@/components/BoardMeetingSummary.vue';
 import type { WeeklyReview } from '@/components/ExecutionReview.vue';
 import {
@@ -64,12 +65,14 @@ function clearFilters() {
     asOf.value = today;
 }
 const summarizing = ref(false);
-function open(summary = false) {
+const archive = ref(false);
+function open(summary = false, browsing = false) {
+    archive.value = browsing;
     summarizing.value = summary;
     clearFilters();
     form.reset();
     form.clearErrors();
-    editing.value = !props.items.length;
+    editing.value = !browsing && !props.items.length;
     notice.value = '';
     dialog.value?.showModal();
 }
@@ -87,6 +90,7 @@ function cancel() {
         editing.value = false;
     } else {
         dialog.value?.close();
+        archive.value = false;
     }
 }
 function save() {
@@ -120,7 +124,7 @@ defineExpose({ open, isOpen: () => !!dialog.value?.open });
 <template>
     <dialog
         ref="dialog"
-        :class="editing ? 'w-[34rem]' : 'w-[44rem]'"
+        :class="archive ? 'w-[64rem]' : editing ? 'w-[34rem]' : 'w-[44rem]'"
         aria-labelledby="decision-title"
         class="m-auto max-h-[90dvh] max-w-[95vw] rounded-2xl bg-[#f5faf7] p-5 text-sm text-[#123d35] shadow-xl backdrop:bg-slate-950/35 sm:p-6"
         @cancel.prevent="cancel"
@@ -135,9 +139,11 @@ defineExpose({ open, isOpen: () => !!dialog.value?.open });
                 </p>
                 <h2 id="decision-title" class="mt-1 text-2xl font-semibold">
                     {{
-                        summarizing
-                            ? 'Board meeting summary'
-                            : 'Board decisions'
+                        archive
+                            ? 'Board reporting archive'
+                            : summarizing
+                              ? 'Board meeting summary'
+                              : 'Board decisions'
                     }}
                 </h2>
             </div>
@@ -149,8 +155,13 @@ defineExpose({ open, isOpen: () => !!dialog.value?.open });
                 {{ editing && items.length ? 'Cancel' : 'Close' }}
             </button>
         </div>
+        <BoardArchive
+            v-if="archive && reviews.length"
+            :revision="revision"
+            :reviews="reviews"
+        />
         <BoardMeetingSummary
-            v-if="summarizing"
+            v-else-if="summarizing"
             :revision="revision"
             :project="project"
             :items="items"

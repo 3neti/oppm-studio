@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\RequireStudioPlan;
 use App\Services\BoardSnapshot;
+use App\Services\ExecutiveNarrative;
 use App\Services\OppmYamlLoader;
 use App\Services\StudioPlanBuilder;
 use Illuminate\Support\Facades\Crypt;
@@ -1383,6 +1384,12 @@ it('compares Task 7 delivery, funding and risk changes between saved sheets', fu
     $sheet = fn (array $changes) => $builder->renderDraft(app(OppmYamlLoader::class)->load(config('studio.test_fixture')), $changes);
     $metrics = [['current' => 50000, 'target' => 50000], ['current' => 50000, 'target' => 200000], ['current' => 8, 'target' => 10], ['current' => 3, 'target' => 3]];
     $first = $sheet(['dashboard' => $metrics]);
+    $baseline = $metrics;
+    foreach ($baseline as $i => &$entry) {
+        $entry['label'] = $first->dashboard()[$i]['label'];
+        $entry['currency'] = $i < 2;
+    }
+    unset($entry);
     $metrics[1]['current'] = 125000;
     $metrics[2]['current'] = 9;
     $draft = ['dashboard' => $metrics, 'risks' => [3 => ['status' => 'resolved'], 5 => ['status' => 'pending']]];
@@ -1394,9 +1401,19 @@ it('compares Task 7 delivery, funding and risk changes between saved sheets', fu
     foreach (['2026-12-21' => $first, '2026-12-28' => $sheet($draft)] as $date => $plan) {
         $reviews[] = ['date' => $date, 'boardSnapshot' => BoardSnapshot::capture($plan, [], $date, true)];
     }
+    $initial = ExecutiveNarrative::generate($first, $baseline, null, null);
+    expect($initial->text)->toContain('baseline')->not->toContain('125,000');
+    $prior = $baseline;
+    $prior[2]['current'] = 4;
+    $prior[3]['current'] = 1;
+    $partial = ExecutiveNarrative::generate($first, $baseline, ['date' => '2026-12-17', 'scoreboard' => $prior], null);
+    expect($partial->heading)->toContain('Scoreboard comparison only')
+        ->and($partial->text)->toContain('8 of 10', 'up from 4', 'from 1 to 3')->not->toContain('7 more tasks', '125,000');
+    $reviews[0]['scoreboard'] = $baseline;
     $draft = ['weeklyReviews' => $reviews];
     $this->withSession([RequireStudioPlan::DRAFT => $draft]);
     $this->getJson(route('studio.compareMeetings', ['earlier' => '2026-12-21', 'later' => '2026-12-28', 'revision' => hash('sha256', StudioPlanBuilder::payload($draft))]))
+        ->assertJsonPath('script', fn (string $script): bool => str_contains($script, '7 more tasks') && str_contains($script, '$75,000') && str_contains($script, '$125,000') && str_contains($script, '9 of 10') && str_contains($script, 'hardware suitability') && str_contains($script, 'DRE'))
         ->assertOk()->assertJsonCount(9, 'details')->assertJsonCount(1, 'immediateRisks')->assertJsonPath('immediateRisks.0', $first->risks[2]->title)
         ->assertJsonPath('metrics.Progress.1.delta', 7)
         ->assertJsonPath('metrics.Dashboard.1.delta', 75000)

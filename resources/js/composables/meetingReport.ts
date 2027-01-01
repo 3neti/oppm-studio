@@ -8,6 +8,7 @@ export type Metric = {
     delta: number | null;
 };
 export type Comparison = {
+    script: string;
     immediateRisks: string[];
     resolvedRisks: string[];
     actions: {

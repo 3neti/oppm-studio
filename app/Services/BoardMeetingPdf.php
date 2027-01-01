@@ -10,7 +10,7 @@ final class BoardMeetingPdf
 
     /** @param list<array<string,mixed>> $items
      * @param list<array<string,mixed>> $reviews */
-    public function __construct(private string $date, private array $items, private array $reviews, private ?string $origin = null) {}
+    public function __construct(private string $date, private array $items, private array $reviews, private ?string $origin = null, private ?ExecutiveNarrative $narrative = null) {}
 
     public function draw(SheetPdf $pdf, string $font, string $project): void
     {
@@ -62,6 +62,21 @@ final class BoardMeetingPdf
             return 126;
         };
         $y = $start();
+        if ($this->narrative) {
+            $pdf->SetFont($font, '', 12);
+            $height = $pdf->getStringHeight(742, $this->narrative->text);
+            $pdf->SetFillColor(241, 247, 245);
+            $pdf->Rect(34, $y, 774, $height + 39, 'F');
+            $pdf->SetFillColor(10, 115, 98);
+            $pdf->Rect(34, $y, 3, $height + 39, 'F');
+            $pdf->SetTextColor(9, 102, 88);
+            $pdf->SetFont($font, 'B', 10);
+            $pdf->Text(48, $y + 7, 'EXECUTIVE UPDATE     /     '.$this->narrative->heading);
+            $pdf->SetTextColor(...self::INK);
+            $pdf->SetFont($font, '', 12);
+            $pdf->MultiCell(742, 0, $this->narrative->text, 0, 'L', false, 1, 48, $y + 25);
+            $y += $height + 51;
+        }
         foreach ($groups as $title => $rows) {
             $heading = true;
             if (! $rows && $y > 514) {

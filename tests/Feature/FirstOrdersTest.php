@@ -232,6 +232,12 @@ it('records board rulings and reviews open actions independently of weekly relia
     $this->getJson(route('studio.compareMeetings', ['earlier' => '2026-12-21'] + $compare))->assertNotFound();
     $this->getJson(route('studio.compareMeetings', ['later' => '2026-12-28'] + $compare))->assertNotFound();
     $this->getJson(route('studio.compareMeetings', ['revision' => 'stale'] + $compare))->assertStatus(409);
+    $entry = ['date' => '2026-12-28', 'revision' => $revision()];
+    $this->getJson(route('studio.archiveMeeting', $entry))->assertOk()->assertJsonPath('project', $frozen->project())
+        ->assertJsonPath('narrative.heading', 'First recorded review')->assertJsonCount(2, 'items')
+        ->assertJsonPath('items.0.closedOn', '2026-12-28')->assertJsonPath('items.1.closedOn', null)->assertJsonMissingPath('boardSnapshot');
+    $this->getJson(route('studio.archiveMeeting', ['revision' => 'stale'] + $entry))->assertStatus(409);
+    $this->getJson(route('studio.archiveMeeting', ['date' => '2026-12-21'] + $entry))->assertNotFound();
     $packet = $this->get(route('studio.pdf', ['revision' => $revision()] + $archived))->assertOk()->getContent();
     expect(str_replace("\0", '', pdfPageCommands($packet)))->toContain($frozen->project())->not->toContain('Renamed after review');
     expect(str_replace("\0", '', pdfPageCommands($this->get(route('studio.pdf'))->getContent())))->toContain('Renamed after review');

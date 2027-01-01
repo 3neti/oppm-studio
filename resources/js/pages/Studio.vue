@@ -222,7 +222,6 @@ watch([mapOpen, () => props.revision], async ([open, revision], _, cleanup) => {
                 [start, end].some(
                     (review) => review.snapshotOrigin === 'Reconstructed',
                 ),
-                end.scoreboard,
             );
         }
     } catch {
@@ -2537,6 +2536,8 @@ function onScroll() {
                 @review="startReview"
                 @decide="decisions?.open()"
                 @summary="decisions?.open(true)"
+                @archive="decisions?.open(false, true)"
+                :has-reviews="weeklyReviews.length > 0"
                 :has-decisions="boardDecisions.length > 0"
                 :guide="guide"
                 :history="boardHistory"

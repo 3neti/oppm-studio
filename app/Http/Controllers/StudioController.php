@@ -34,6 +34,7 @@ use App\Http\Requests\StudioUpdateRequest;
 use App\Http\Requests\StudioYamlRequest;
 use App\Services\BoardMeetingPdf;
 use App\Services\BoardSnapshot;
+use App\Services\ExecutiveNarrative;
 use App\Services\LocalProjects;
 use App\Services\OppmYamlLoader;
 use App\Services\PlanComparison;
@@ -1569,6 +1570,7 @@ class StudioController extends Controller
         }
 
         return response()->json([
+            'script' => ExecutiveNarrative::generate($end, $this->dashboardRows($end), $reviews[$earlier], $start)->text,
             'resolvedRisks' => collect($end->risks->all())->filter(fn ($risk): bool => $risk->status === 'resolved' && collect($start->risks->all())->contains(fn ($prior): bool => $prior->id === $risk->id && $prior->title === $risk->title && $prior->status !== 'resolved'))->pluck('title')->values()->all(),
             'immediateRisks' => collect($end->risks->all())->filter(fn ($risk): bool => $risk->status === 'immediate')->pluck('title')->values()->all(),
             'actions' => $comparison->boardActions($original, $current, $before, $results, $earlier, $later),
@@ -1576,6 +1578,30 @@ class StudioController extends Controller
             'sheetChanged' => $start->toArray() !== $end->toArray(),
             'details' => $comparison->sheetChanges($start, $end),
         ])->header('Cache-Control', 'private, no-store');
+    }
+
+    /** @param list<array<string,mixed>> $reviews
+     * @return array{OppmData,list<array<string,mixed>>,string,ExecutiveNarrative}
+     */
+    private function historicalMeeting(array $reviews, string $date): array
+    {
+        $snapshot = collect($reviews)->firstWhere('date', $date)['boardSnapshot'] ?? null;
+        abort_unless($snapshot, 404);
+        [$plan,$saved] = BoardSnapshot::restore($snapshot);
+        $items = $this->decisions(['boardDecisions' => $saved, 'weeklyReviews' => array_filter($reviews, fn (array $review): bool => $review['date'] <= $date)]);
+        $previous = collect($reviews)->last(fn (array $review): bool => $review['date'] < $date);
+        $start = isset($previous['boardSnapshot']) ? BoardSnapshot::restore($previous['boardSnapshot'])[0] : null;
+        $narrative = ExecutiveNarrative::generate($plan, $this->dashboardRows($plan), $previous, $start);
+
+        return [$plan, $items, $snapshot['origin'], $narrative];
+    }
+
+    public function archiveMeeting(string $date): JsonResponse
+    {
+        abort_unless(request()->query('revision') === hash('sha256', $this->draftPayload()), 409);
+        [$plan,$items,,$narrative] = $this->historicalMeeting(session(self::DRAFT.'.weeklyReviews', []), $date);
+
+        return response()->json(['project' => $plan->project(), 'items' => $items, 'narrative' => $narrative])->header('Cache-Control', 'private, no-store');
     }
 
     public function pdf(StudioPdfRequest $request): Response
@@ -1595,17 +1621,18 @@ class StudioController extends Controller
             $draft = session(self::DRAFT, []);
             $items = $this->decisions($draft);
             $reviews = $draft['weeklyReviews'] ?? [];
-            abort_unless($items && in_array($date, array_column([...$items, ...$reviews], 'date'), true), 404);
             abort_unless($size === 'A4' && $appearance === 'color', 422);
             $origin = null;
+            $narrative = null;
             if ($request->boolean('historical')) {
-                $snapshot = collect($reviews)->firstWhere('date', $date)['boardSnapshot'] ?? null;
-                abort_unless($snapshot, 404);
-                [$plan,$saved] = BoardSnapshot::restore($snapshot);
-                $items = $this->decisions(['boardDecisions' => $saved, 'weeklyReviews' => array_filter($reviews, fn (array $review): bool => $review['date'] <= $date)]);
-                $origin = $snapshot['origin'];
+                [$plan,$items,$origin,$narrative] = $this->historicalMeeting($reviews, $date);
+                if (! $request->boolean('packet')) {
+                    $narrative = null;
+                }
+            } else {
+                abort_unless($items && in_array($date, array_column([...$items, ...$reviews], 'date'), true), 404);
             }
-            $meeting = new BoardMeetingPdf($date, $items, $reviews, $origin);
+            $meeting = new BoardMeetingPdf($date, $items, $reviews, $origin, $narrative);
             $summaryOnly = ! $request->boolean('packet');
             $filename = ($origin ? 'historical-' : '').($summaryOnly ? 'board-summary-' : 'board-packet-').$date;
         }
