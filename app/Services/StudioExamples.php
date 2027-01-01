@@ -40,6 +40,18 @@ class StudioExamples
         return array_keys(self::FILES);
     }
 
+    public function executionSnapshot(array $draft): ?string
+    {
+        $snapshot = match ($draft['source']['header']['date'] ?? null) {
+            'Day 1 of 30' => 'orders',
+            'Day 14 of 30' => 'orders-14',
+            'Day 21 of 30' => 'orders-21',
+            default => null,
+        };
+
+        return $snapshot !== null && $draft === $this->draft($snapshot) ? $snapshot : null;
+    }
+
     public function yaml(string $example): string
     {
         if (isset(self::REVIEWS[$example])) {

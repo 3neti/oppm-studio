@@ -33,6 +33,7 @@ class GalleryController extends Controller
         return Inertia::render('Welcome', [
             'missingPlan' => session('missingPlan', false),
             'currencies' => DashboardItemData::CURRENCIES,
+            'canResumeMap' => $active !== null && $this->examples->executionSnapshot($draft) !== null,
             'hasWork' => $active !== null, 'activePlan' => $active,
             'orderReviews' => $this->orderReviews(StudioExamples::REVIEWS),
             'examples' => array_map(function (string $key): array {

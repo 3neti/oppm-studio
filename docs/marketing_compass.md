@@ -35,3 +35,7 @@ Credit both traditions using the [M1 source note](brand_messaging.md#source-note
 ## Test for every asset
 
 After one viewing, can someone name the result, point to evidence of progress, explain the next decision and try the same exercise in Studio? If they remember only that the software makes PDFs, revise the story.
+
+## From reading to practice
+
+Use the [Execution Map](studio_compass.md#execution-map) to let readers point to evidence themselves. Learn explains the four disciplines. Present rehearses the seven-stop briefing. Introduce each experience publicly only once it ships. Ask a reader what changed, who acts and when the team will check again.

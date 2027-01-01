@@ -2,6 +2,7 @@
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
     Activity,
+    Compass,
     GripVertical,
     Eye,
     PencilRuler,
@@ -18,6 +19,8 @@ import {
 } from '@lucide/vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import DashboardInspector from '@/components/DashboardInspector.vue';
+import type { ReviewDay, ReviewData } from '@/components/ExecutionMap.vue';
+import ExecutionMap from '@/components/ExecutionMap.vue';
 import GuestPrivacy from '@/components/GuestPrivacy.vue';
 import HeaderInspector from '@/components/HeaderInspector.vue';
 import LocalDraft from '@/components/LocalDraft.vue';
@@ -64,6 +67,10 @@ type Primitive = {
 
 const props = defineProps<
     GridData & {
+        executionMap: Record<
+            ReviewDay,
+            ReviewData & { elements: Primitive[] | null }
+        > | null;
         paper: [number, number, number, number];
         project: string;
         startBlank: boolean;
@@ -124,6 +131,39 @@ type WorkMode = (typeof workModes)[number]['name'];
 const workMode = ref<WorkMode>(
     props.personalized ? 'Edit Plan' : 'Update Progress',
 );
+const mapButton = ref<HTMLButtonElement>();
+const mapOpen = ref(false);
+const discipline = ref(0);
+const mapDay = ref<ReviewDay>(1);
+const mapPreview = computed(() =>
+    mapOpen.value ? props.executionMap?.[mapDay.value]?.elements : null,
+);
+let previousMode: WorkMode = 'Preview';
+function toggleMap() {
+    if (mapOpen.value) {
+        mapOpen.value = false;
+        switchMode(previousMode);
+        mapButton.value?.focus();
+
+        return;
+    }
+
+    previousMode = workMode.value;
+    switchMode('Preview');
+
+    if (workMode.value === 'Preview') {
+        mapDay.value = props.header.day as ReviewDay;
+        discipline.value = 0;
+        mapOpen.value = true;
+        nextTick(() =>
+            document
+                .querySelector<HTMLButtonElement>(
+                    '#execution-map [aria-pressed="true"]',
+                )
+                ?.focus({ preventScroll: true }),
+        );
+    }
+}
 const editing = computed(() => workMode.value === 'Edit Plan');
 const preview = computed(() => workMode.value === 'Preview');
 const updating = computed(() => workMode.value === 'Update Progress');
@@ -142,6 +182,7 @@ function switchMode(mode: WorkMode) {
     movedColumn.value = undefined;
     pointer = undefined;
     message.value = '';
+    mapOpen.value = false;
     workMode.value = mode;
 }
 const saving = ref(false);
@@ -349,6 +390,7 @@ const aiFindings = ref<ReviewFinding[] | null>(null);
 watch(
     () => props.revision,
     () => {
+        mapOpen.value = false;
         aiFindings.value = null;
     },
 );
@@ -431,6 +473,12 @@ function closeInspector() {
     target?.focus({ preventScroll: true });
 }
 function escapeSelection() {
+    if (mapOpen.value) {
+        toggleMap();
+
+        return;
+    }
+
     movedRow.value = undefined;
     movedColumn.value = undefined;
     moving.value = undefined;
@@ -484,6 +532,17 @@ onMounted(() => {
         available.value = entry.contentRect;
     });
     observer.observe(viewport.value!);
+    const requested = Number(
+        new URLSearchParams(window.location.search).get('mapDay'),
+    );
+
+    if (
+        props.executionMap &&
+        (requested === 1 || requested === 14 || requested === 21)
+    ) {
+        toggleMap();
+        mapDay.value = requested;
+    }
 });
 onUnmounted(() => {
     observer?.disconnect();
@@ -587,6 +646,64 @@ const dropX = computed(() => {
 
     return undefined;
 });
+
+// Store review evidence, using the same PDF-point geometry as grid inspection.
+const highlights = computed(() => {
+    const task = (number: number, count = 1) => [
+        93.375,
+        top + (number - 1) * pitch.value,
+        621,
+        count * pitch.value,
+    ];
+
+    const day = mapDay.value;
+    const summary = (index: number) => [
+        36.375,
+        summaryTop + index * riskPitch,
+        678,
+        riskPitch,
+    ];
+    const metric = (index: number, count = 1) => [
+        350.25,
+        dashboardTop + index * dashboardPitch,
+        364.125,
+        count * dashboardPitch,
+    ];
+    const risk = (index: number) => [
+        36.375,
+        riskTop + index * riskPitch,
+        678,
+        riskPitch,
+    ];
+
+    return [
+        [[93.375, 65, 621, 20], metric(2)],
+        [task(9), ...(day === 1 ? [] : [task(12)]), metric(1), summary(1)],
+        [
+            metric(0, 3),
+            summary(0),
+            ...(day === 21 ? [summary(3)] : day === 1 ? [summary(2)] : []),
+        ],
+        [
+            day === 1 ? task(10, 2) : day === 14 ? task(12, 2) : task(14),
+            risk(day === 1 ? 2 : day === 14 ? 0 : 1),
+            summary(2),
+        ],
+    ][discipline.value];
+});
+watch(
+    [mapOpen, mapDay, discipline, focus, width],
+    async () => {
+        if (!mapOpen.value) {
+            return;
+        }
+
+        await nextTick();
+        const target = sheet.value?.querySelector('[data-evidence-group]');
+        target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    },
+    { flush: 'post' },
+);
 
 const handles = computed(() => [
     ...props.rows.map((task, i) => ({
@@ -1009,7 +1126,11 @@ function onScroll() {
                     >{{ health.urgent.length }} urgent</span
                 >
             </button>
+            <button v-if="mapPreview" class="action" @click="toggleMap">
+                Return to Day {{ header.day }}
+            </button>
             <StudioPdf
+                v-else
                 :project="project"
                 :name="pdfName"
                 :revision="revision"
@@ -1030,6 +1151,16 @@ function onScroll() {
                     <component :is="mode.icon" :size="15" />{{ mode.name }}
                 </button>
             </div>
+            <button
+                v-if="executionMap"
+                ref="mapButton"
+                class="action"
+                :aria-expanded="mapOpen"
+                :disabled="saving || !!moving || inspecting"
+                @click="toggleMap"
+            >
+                <Compass :size="16" />Execution Map
+            </button>
             <div v-if="!preview">
                 <button
                     popovertarget="sheet-jump"
@@ -1189,7 +1320,10 @@ function onScroll() {
                 </button>
             </div>
         </nav>
-        <div class="relative flex min-h-0 flex-1">
+        <div
+            class="relative flex min-h-0 flex-1"
+            :class="{ 'max-lg:flex-col': mapOpen }"
+        >
             <section
                 ref="viewport"
                 tabindex="0"
@@ -1248,7 +1382,7 @@ function onScroll() {
                     "
                 >
                     <component
-                        v-for="(item, index) in elements"
+                        v-for="(item, index) in mapPreview ?? elements"
                         v-memo="[item]"
                         :key="index"
                         :is="item.tag"
@@ -1609,6 +1743,55 @@ function onScroll() {
                             />
                         </g>
                     </g>
+                    <g v-if="mapOpen" pointer-events="none" aria-hidden="true">
+                        <mask
+                            id="execution-dim"
+                            maskUnits="userSpaceOnUse"
+                            x="0"
+                            y="0"
+                            :width="paper[2]"
+                            :height="paper[3]"
+                        >
+                            <rect
+                                x="0"
+                                y="0"
+                                :width="paper[2]"
+                                :height="paper[3]"
+                                fill="white"
+                            />
+                            <rect
+                                v-for="([x, y, w, h], i) in highlights"
+                                :key="i"
+                                :x="x"
+                                :y="y"
+                                :width="w"
+                                :height="h"
+                                fill="black"
+                            />
+                        </mask>
+                        <rect
+                            :width="paper[2]"
+                            :height="paper[3]"
+                            fill="#345850"
+                            opacity=".32"
+                            mask="url(#execution-dim)"
+                        />
+                        <g data-evidence-group>
+                            <rect
+                                v-for="([x, y, w, h], i) in highlights"
+                                :key="i"
+                                data-evidence
+                                :x="x - 0.8"
+                                :y="y - 0.8"
+                                :width="w + 1.6"
+                                :height="h + 1.6"
+                                rx="1.3"
+                                fill="none"
+                                stroke="#00715f"
+                                stroke-width="1.6"
+                            />
+                        </g>
+                    </g>
                 </svg>
                 <div
                     v-if="moving && (!moving.column || moving.dragged)"
@@ -1957,6 +2140,13 @@ function onScroll() {
                 :groups="groups"
                 :days="days"
                 @close="closeInspector"
+            />
+            <ExecutionMap
+                v-if="mapOpen && executionMap"
+                v-model="discipline"
+                v-model:day="mapDay"
+                :reviews="executionMap"
+                @close="toggleMap"
             />
         </div>
         <footer

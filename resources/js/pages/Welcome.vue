@@ -65,6 +65,7 @@ const props = defineProps<{
     examples: Example[];
     activePlan: InstanceType<typeof ReturningPlan>['$props']['active'];
     hasWork: boolean;
+    canResumeMap: boolean;
     sessionMinutes: number;
     missingPlan: boolean;
     currencies: string[];
@@ -163,6 +164,12 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
     const blank = action === 'blank';
 
     if (busy.value || (action === 'mine' && !ready.value)) {
+        return;
+    }
+
+    if (action === 'explore' && featured.value && props.canResumeMap) {
+        router.visit(studio.url({ query: { mapDay: reviewDay.value } }));
+
         return;
     }
 

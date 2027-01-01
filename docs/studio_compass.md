@@ -59,3 +59,13 @@ Does the change make the next project decision easier to see on one page? Can th
 - Create uses a fictional example. Review and Update show the exact project context before copying. Explain what goes to Studio for validation and what users choose to share externally. Never send a project to a provider automatically.
 - AI can interview, draft, critique and propose. Studio validates the data and calculates progress. People approve changes. Keep review findings advisory and show before and after values for updates. Reject stale proposals and make an approved batch reversible.
 - Use the same domain rules in the browser, future REST endpoints and MCP tools. Give agents scoped, revocable access to projects only with the owner's authorization. Keep hosted AI and provider API keys optional and demand-led.
+
+## Execution Map
+
+Use the WIG as the destination and the scoreboard as the compass. Learn follows FranklinCovey’s four disciplines. Present follows our own seven-stop reporting protocol, putting the score immediately after the goal. Credit the influence without implying endorsement. See the [Execution Map plan](studio_plan.md#execution-map--companion-to-the-one-page-execution-map).
+
+Highlight evidence on the live sheet and keep the surrounding grid visible. Pair every highlight with text and a question a manager can use on paper. Keep guidance optional, read-only and separate from plan data and clean exports. Preserve the selected discipline when changing view.
+
+Distinguish work completed, influenceable behavior and achieved results. A RACI assignment alone cannot establish a commitment. Name the action, owner and review date. Separate observation from causation and a spending ceiling from actual spend. Start with a labeled simulation, then use explicit mappings and deterministic calculations before considering optional AI coaching.
+
+For the store demonstration, hold the discipline constant while changing the review date. Day 1 has no measured reply rate. Compare Day 14 sales to the 40-order checkpoint. On Day 21 project the last seven days’ unrounded pace through Day 30 and explain the assumption. Treat the 50-inquiry sample and 40-order checkpoint as case facts, never defaults for other projects.

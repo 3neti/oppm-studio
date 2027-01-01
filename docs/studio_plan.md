@@ -81,3 +81,18 @@ Keep Projects, billing, collaboration and hosted AI outside the proposed pilot. 
 2. **Studio as a service.** Establish persistent project ownership, access controls, version history and expiring draft links. Publish schema, examples, validation, draft and rendering endpoints backed by shared application services.
 3. **Agent access.** Expose those services as MCP tools. Add OAuth and least-privilege permissions for reading a specific plan, creating drafts, checking health, proposing changes and rendering PDFs. Require human approval before applying updates. A copied prompt alone grants no access.
 4. **Optional integrated AI.** Evaluate hosted inference or user-supplied provider API keys only if demand justifies the cost, credential handling and privacy obligations. Keep subscription value focused on planning, history, collaboration, reporting and automation.
+
+## Execution Map · companion to The One-Page Execution Map
+
+| Stage | Deliverable | Acceptance |
+| --- | --- | --- |
+| EM1 | Learn on The First 100 Orders, Day 14 | Four selectable explanations highlight evidence on the original SVG in Paper and Focus. Preserve the selection across views, support keyboard, touch, zoom and dismissal. EM2 supersedes the initial Day 14-only preview. |
+| EM2 | Day 1, 14 and 21 | Implemented locally. Switch among all three snapshots inside Learn while keeping the same discipline and view. Show the opening targets, the Day 14 gap and the Day 21 pace projection and checkout review. |
+| EM3 | Present | Walk through WIG, scoreboard, lead measures, execution, risks, accountability, forecast and decision (seven stops, with forecast and decision together). |
+| EM4 | Presentation controls | Full screen, keyboard, remote and touch navigation with an accessible exit. |
+| EM5 | Portable execution data | Reference existing objectives, dashboard metrics, checkpoints, tasks and roles by stable identity. Validate optional mappings and preserve older plans. |
+| EM6 | Live compass | Recalculate after edits and undo. Show assumptions and missing evidence. |
+| EM7 | Print | Generate a clean board copy and a separate annotated presenter copy from one dated snapshot. |
+| EM8 | Discovery | Connect Publications and onboarding to the guided example and a route to create a personal plan. |
+
+Choose any unchanged store snapshot → Explore the demo → Execution Map. The selected day opens first. Only the preview changes as the reader compares days. Exit returns to the active draft and working mode. Never export another day’s sheet as the current project. Test each discipline across three days and two views, and ensure edited and personalized plans never receive the scenario’s commentary.

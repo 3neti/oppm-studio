@@ -122,7 +122,27 @@ class StudioController extends Controller
         return $this->builder->renderDraft($this->baseline(), session(self::DRAFT, []), $includeHidden);
     }
 
-    public function __invoke(PlanComparison $comparison): InertiaResponse
+    /** @return array<int, array<string, mixed>> */
+    private function executionReviews(StudioExamples $examples, string $snapshot, array $draft): array
+    {
+        $reviews = [];
+        foreach (['orders' => 1] + StudioExamples::REVIEWS as $key => $day) {
+            $current = $key === $snapshot;
+            $review = $current ? $draft : $examples->draft($key);
+            $source = $review['source'];
+            $reviews[$day] = [
+                'elements' => $current ? null : $this->renderer->canvas($this->builder->guestPlan($review))->elements,
+                'metrics' => $source['dashboard'],
+                'decision' => $source['summary']['Decision'],
+                'reviewDay' => $source['risks'][$day === 21 ? 1 : 0]['review_day'],
+                'deadline' => $source['timeline']['periods'],
+            ];
+        }
+
+        return $reviews;
+    }
+
+    public function __invoke(PlanComparison $comparison, StudioExamples $examples): InertiaResponse
     {
         $plan = $this->sample();
 
@@ -131,7 +151,10 @@ class StudioController extends Controller
         $baseline = $this->baseline();
         $measures = $this->editorMeasures($plan);
 
+        $snapshot = $examples->executionSnapshot($draft);
+
         return Inertia::render('Studio', [
+            'executionMap' => fn () => $snapshot !== null ? $this->executionReviews($examples, $snapshot, $draft) : null,
             'autosaveFrom' => session('studio.autosaveFrom'),
             'startBlank' => session('startBlank', false),
             'personalized' => session('personalized', false),
