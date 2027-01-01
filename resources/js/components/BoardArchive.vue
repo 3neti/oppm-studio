@@ -15,6 +15,24 @@ const props = defineProps<{ reviews: WeeklyReview[]; revision: string }>();
 const meetings = computed(() =>
     props.reviews.filter((row) => row.snapshotOrigin),
 );
+const bookOpen = ref(false);
+const from = ref(meetings.value.at(-12)?.date ?? meetings.value[0]?.date);
+const to = ref(meetings.value.at(-1)?.date ?? '');
+const included = computed(() =>
+    meetings.value.filter(
+        (row) => row.date >= from.value && row.date <= to.value,
+    ),
+);
+const bookUrl = computed(() =>
+    pdf.url({
+        query: {
+            revision: props.revision,
+            book_from: from.value,
+            book_to: to.value,
+            download: 1,
+        },
+    }),
+);
 const dates = computed(() => [...props.reviews].reverse());
 const selected = ref(dates.value[0].date);
 const review = computed(
@@ -96,6 +114,17 @@ watch(
             <h3 class="mb-3 font-semibold">
                 {{ reviews.length }} reviews · {{ meetings.length }} packets
             </h3>
+            <button
+                v-if="meetings.length >= 2"
+                :aria-expanded="bookOpen"
+                class="mb-3 w-full cursor-pointer rounded-lg border border-teal-800 bg-white px-3 py-2 font-semibold aria-expanded:bg-teal-100"
+                @click="
+                    bookOpen = !bookOpen;
+                    comparing = false;
+                "
+            >
+                {{ bookOpen ? 'Back to archive' : 'Board reporting book' }}
+            </button>
             <div
                 class="flex max-h-[58dvh] gap-2 overflow-auto pb-2 md:flex-col"
             >
@@ -106,6 +135,7 @@ watch(
                     :aria-pressed="row.date === review.date"
                     @click="
                         selected = row.date;
+                        bookOpen = false;
                         comparing = false;
                     "
                 >
@@ -118,7 +148,84 @@ watch(
                 </button>
             </div>
         </nav>
-        <section aria-label="Meeting record" class="min-w-0 wrap-anywhere">
+        <section
+            v-if="bookOpen"
+            aria-label="Board reporting book"
+            class="min-w-0"
+        >
+            <h3 class="text-xl font-bold">Board reporting book</h3>
+            <p class="mt-1 text-sm">
+                Choose 2–12 full packets. Scoreboard-only reviews are excluded.
+            </p>
+            <div
+                class="my-4 grid grid-cols-2 gap-3 rounded-xl bg-teal-900 p-4 text-white"
+            >
+                <label
+                    >First meeting<select
+                        v-model="from"
+                        class="mt-1 block w-full rounded bg-white p-2 text-teal-950"
+                    >
+                        <option
+                            v-for="row in meetings.slice(0, -1)"
+                            :key="row.date"
+                        >
+                            {{ row.date }}
+                        </option>
+                    </select></label
+                >
+                <label
+                    >Last meeting<select
+                        v-model="to"
+                        class="mt-1 block w-full rounded bg-white p-2 text-teal-950"
+                    >
+                        <option
+                            v-for="row in meetings.slice(1)"
+                            :key="row.date"
+                        >
+                            {{ row.date }}
+                        </option>
+                    </select></label
+                >
+            </div>
+            <p v-if="included.length < 2 || included.length > 12" role="alert">
+                Select a later end date and include up to 12 packets.
+            </p>
+            <template v-else>
+                <h4 class="font-bold">Confidential · A4 landscape</h4>
+                <div class="my-3 rounded-lg bg-teal-100/70 p-4">
+                    <strong
+                        >OPPM Studio cover · Linked contents · Executive
+                        overview</strong
+                    >
+                    <p>
+                        Includes the project leader, reporting period and a
+                        numbered confidentiality footer on every page.
+                    </p>
+                </div>
+                <ol class="space-y-2">
+                    <li
+                        v-for="row in included"
+                        :key="row.date"
+                        class="flex flex-wrap justify-between gap-2 rounded-lg border border-teal-900/15 bg-white p-3"
+                    >
+                        <strong
+                            >{{ row.date }} · {{ row.snapshotOrigin }}</strong
+                        ><span>OPPM + meeting summary</span>
+                    </li>
+                </ol>
+                <a
+                    class="mt-5 inline-block rounded-lg bg-teal-800 px-4 py-3 font-semibold text-white"
+                    :href="bookUrl"
+                    download
+                    >Download reporting book PDF</a
+                >
+            </template>
+        </section>
+        <section
+            v-else
+            aria-label="Meeting record"
+            class="min-w-0 wrap-anywhere"
+        >
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h3 class="text-lg font-semibold">
                     {{ comparing ? 'Compare archived meetings' : review.date }}

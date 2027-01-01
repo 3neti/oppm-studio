@@ -12,7 +12,7 @@ final class BoardMeetingPdf
      * @param list<array<string,mixed>> $reviews */
     public function __construct(private string $date, private array $items, private array $reviews, private ?string $origin = null, private ?ExecutiveNarrative $narrative = null) {}
 
-    public function draw(SheetPdf $pdf, string $font, string $project): void
+    public function draw(SheetPdf $pdf, string $font, string $project, bool $book = false): void
     {
         $groups = ['Decisions made' => [], 'Open from earlier meetings' => [], 'Closed at this meeting' => []];
         $next = null;
@@ -35,7 +35,7 @@ final class BoardMeetingPdf
             $groups[$group][] = $item;
         }
         $page = 0;
-        $start = function () use ($pdf, $font, $project, $next, &$page): float {
+        $start = function () use ($pdf, $font, $project, $next, $book, &$page): float {
             $pdf->AddPage();
             $page++;
             $pdf->SetFillColor(...self::INK);
@@ -53,11 +53,13 @@ final class BoardMeetingPdf
             $pdf->Text(654, 41, $next > $this->date ? $next : 'Not scheduled');
             $pdf->SetTextColor(...self::MUTED);
             $pdf->SetFont($font, '', 9);
-            $pdf->Text(34, 566, 'Status at close of meeting    /    '.$this->date);
+            $pdf->Text(34, $book ? 550 : 566, 'Status at close of meeting    /    '.$this->date);
             if ($this->origin) {
-                $pdf->Text(340, 566, $this->origin.' OPPM snapshot    /    '.$this->date);
+                $pdf->Text(340, $book ? 550 : 566, $this->origin.' OPPM snapshot    /    '.$this->date);
             }
-            $pdf->Text(700, 566, 'SUMMARY     /     '.$page);
+            if (! $book) {
+                $pdf->Text(700, 566, 'SUMMARY     /     '.$page);
+            }
 
             return 126;
         };

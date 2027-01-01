@@ -19,12 +19,7 @@ class WorkPlanRenderer
      */
     public function render(?OppmData $data = null, bool $a3 = false, bool $monochrome = false, bool $blank = false, ?BoardMeetingPdf $meeting = null, bool $summaryOnly = false): string
     {
-        $pdf = new SheetPdf('L', 'pt', $a3 ? 'A3' : self::PAGE_SIZE);
-        $pdf->setPrintHeader(false);
-        $pdf->setPrintFooter(false);
-        $pdf->SetMargins(0, 0, 0);
-        $pdf->SetAutoPageBreak(false);
-        $pdf->setCellPaddings(0, 0, 0, 0);
+        $pdf = $this->document($a3);
         $pdf->SetTitle(($blank ? 'Blank OPPM' : ($data?->project() ?? 'KwYC Check')).' — Work Plan');
         $hasSheetFonts = $this->registerFonts($pdf);
         if ($meeting) {
@@ -36,6 +31,29 @@ class WorkPlanRenderer
                 return $pdf->Output('', 'S');
             }
         }
+        $this->sheet($pdf, $data, $hasSheetFonts, $a3, $monochrome, $blank);
+
+        if ($meeting) {
+            $meeting->draw($pdf, $hasSheetFonts ? 'arimo' : 'helvetica', $data->project());
+        }
+
+        return $pdf->Output('', 'S');
+    }
+
+    private function document(bool $a3): SheetPdf
+    {
+        $pdf = new SheetPdf('L', 'pt', $a3 ? 'A3' : self::PAGE_SIZE);
+        $pdf->setPrintHeader(false);
+        $pdf->setPrintFooter(false);
+        $pdf->SetMargins(0, 0, 0);
+        $pdf->SetAutoPageBreak(false);
+        $pdf->setCellPaddings(0, 0, 0, 0);
+
+        return $pdf;
+    }
+
+    private function sheet(SheetPdf $pdf, ?OppmData $data, bool $hasSheetFonts, bool $a3, bool $monochrome, bool $blank): void
+    {
         $pdf->AddPage();
         if ($a3) {
             $pdf->StartTransform();
@@ -52,9 +70,31 @@ class WorkPlanRenderer
             $pdf->StopTransform();
         }
 
-        if ($meeting) {
-            $meeting->draw($pdf, $hasSheetFonts ? 'arimo' : 'helvetica', $data->project());
+    }
+
+    /** @param list<array{date:string,plan:OppmData,metrics:array,meeting:BoardMeetingPdf,origin:string,items:array}> $packets */
+    public function boardBook(array $packets): string
+    {
+        $pdf = $this->document(false);
+        $hasSheetFonts = $this->registerFonts($pdf);
+        $font = $hasSheetFonts ? 'arimo' : 'helvetica';
+        $pdf->SetTitle(last($packets)['plan']->project().' — Board reporting book');
+        $book = new BoardBookPdf;
+        $book->frontMatter($pdf, $font, last($packets)['plan'], $packets[0]['date'], last($packets)['date'], in_array('Reconstructed', array_column($packets, 'origin'), true));
+        $book->overview($pdf, $font, $packets);
+        $entries = [];
+        foreach ($packets as $packet) {
+            $pdf->SetTextColor(0, 0, 0);
+            $pdf->SetDrawColor(0, 0, 0);
+            $pdf->SetLineWidth(0.5);
+            $this->sheet($pdf, $packet['plan'], $hasSheetFonts, false, false, false);
+            $pdf->Bookmark($packet['date'].' — OPPM', 0, 0);
+            $sheet = $pdf->getPage();
+            $entries[] = ['date' => $packet['date'], 'sheet' => $sheet, 'summary' => $sheet + 1, 'origin' => $packet['origin']];
+            $packet['meeting']->draw($pdf, $font, $packet['plan']->project(), true);
+            $pdf->Bookmark($packet['date'].' — Meeting summary', 0, 0, $sheet + 1);
         }
+        $book->finish($pdf, $font, $entries);
 
         return $pdf->Output('', 'S');
     }

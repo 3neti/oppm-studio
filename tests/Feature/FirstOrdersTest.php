@@ -232,6 +232,13 @@ it('records board rulings and reviews open actions independently of weekly relia
     $this->getJson(route('studio.compareMeetings', ['earlier' => '2026-12-21'] + $compare))->assertNotFound();
     $this->getJson(route('studio.compareMeetings', ['later' => '2026-12-28'] + $compare))->assertNotFound();
     $this->getJson(route('studio.compareMeetings', ['revision' => 'stale'] + $compare))->assertStatus(409);
+    $book = ['book_from' => '2026-12-28', 'book_to' => '2027-01-04', 'revision' => $revision()];
+    $file = $this->get(route('studio.pdf', $book))->assertOk()->assertDownload('board-book-2026-12-28-to-2027-01-04.pdf');
+    expect(str_replace("\0", '', pdfPageCommands($file->getContent())))->toContain('Board reporting', 'January board', 'CONFIDENTIAL', 'PAGE 01 / 07')->not->toContain('Renamed after review');
+    $this->get(route('studio.pdf', ['revision' => str_repeat('0', 64)] + $book))->assertStatus(409);
+    $this->get(route('studio.pdf', ['book_from' => '2026-12-21'] + $book))->assertNotFound();
+    $this->get(route('studio.pdf', ['book_to' => '2026-12-28'] + $book))->assertSessionHasErrors('book_to');
+    $this->get(route('studio.pdf', array_diff_key($book, ['revision' => 1])))->assertSessionHasErrors('revision');
     $entry = ['date' => '2026-12-28', 'revision' => $revision()];
     $this->getJson(route('studio.archiveMeeting', $entry))->assertOk()->assertJsonPath('project', $frozen->project())
         ->assertJsonPath('narrative.heading', 'First recorded review')->assertJsonCount(2, 'items')

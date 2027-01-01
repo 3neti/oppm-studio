@@ -1609,6 +1609,23 @@ class StudioController extends Controller
         if ($request->has('revision') && $request->validated('revision') !== hash('sha256', $this->draftPayload())) {
             abort(409, 'The session changed. Refresh Studio before exporting.');
         }
+        if ($from = $request->validated('book_from')) {
+            $to = $request->validated('book_to');
+            $reviews = session(self::DRAFT.'.weeklyReviews', []);
+            $dates = collect($reviews)->filter(fn (array $entry): bool => isset($entry['boardSnapshot']) && $entry['date'] >= $from && $entry['date'] <= $to)->pluck('date')->all();
+            abort_unless(($dates[0] ?? null) === $from && last($dates) === $to, 404);
+            abort_if(count($dates) > 12, 422, 'Choose up to 12 historical packets.');
+            $packets = [];
+            foreach ($dates as $date) {
+                [$plan,$items,$origin,$narrative] = $this->historicalMeeting($reviews, $date);
+                $packets[] = ['date' => $date, 'plan' => $plan, 'items' => $items, 'origin' => $origin, 'metrics' => $this->dashboardRows($plan), 'meeting' => new BoardMeetingPdf($date, $items, $reviews, $origin, $narrative)];
+            }
+
+            return response($this->renderer->boardBook($packets), 200, [
+                'Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store',
+                'Content-Disposition' => 'attachment; filename="board-book-'.$from.'-to-'.$to.'.pdf"',
+            ]);
+        }
         $plan = $this->sample();
         $size = $request->validated('size', 'A4');
         $appearance = $request->validated('appearance', 'color');
