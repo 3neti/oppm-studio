@@ -143,3 +143,31 @@ it('edits execution evidence with history and YAML recovery', function (): void 
     $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasNoErrors();
     expect($this->get(route('studio'))->inertiaProps('execution'))->toEqual($execution);
 });
+
+it('records weekly snapshots and accounts for every prior commitment across recovery', function (): void {
+    $this->withoutVite();
+    $this->post(route('studio.importYaml'), ['yaml' => mappedOrdersYaml()])->assertSessionHasNoErrors();
+    $studio = fn () => $this->get(route('studio'))->assertOk();
+    $route = route('studio.recordReview');
+    $one = ['revision' => $studio()->inertiaProps('revision'), 'date' => '2026-12-03', 'next' => '2026-12-10', 'results' => [], 'commitments' => [['owner' => 'Alex', 'action' => 'Review replies'], ['owner' => 'Sam', 'action' => 'Review orders']]];
+    $this->post($route, $one + ['scoreboard' => [['current' => 999]]])->assertSessionHasNoErrors();
+    $first = $studio();
+    $snapshot = $first->inertiaProps('weeklyReviews.0');
+    expect($snapshot['scoreboard'])->toEqual($first->inertiaProps('dashboard'));
+    $this->post($route, $one)->assertSessionHasErrors('revision');
+    $measures = $first->inertiaProps('dashboard');
+    $measures[0]['current']++;
+    $this->patch(route('studio.updateDashboard'), compact('measures'))->assertSessionHasNoErrors();
+    $two = ['revision' => $studio()->inertiaProps('revision'), 'date' => '2026-12-10', 'next' => '2026-12-17', 'results' => ['Done', 'Carry forward'], 'commitments' => []];
+    $this->post($route, ['results' => ['Done']] + $two)->assertSessionHasErrors('results');
+    $this->post($route, ['date' => $one['date']] + $two)->assertSessionHasErrors('date');
+    $this->post($route, $two)->assertSessionHasNoErrors();
+    $history = $studio()->inertiaProps('weeklyReviews');
+    expect($history[0])->toEqual($snapshot)->and($history[1]['scoreboard'][0]['current'])->toBe($measures[0]['current'])->and($history[1]['commitments'])->toEqual([$one['commitments'][1]]);
+    $this->post(route('studio.undo'))->assertSessionHasNoErrors();
+    expect($studio()->inertiaProps('weeklyReviews'))->toEqual([$snapshot]);
+    $this->post(route('studio.redo'))->assertSessionHasNoErrors();
+    $yaml = $this->get(route('studio.exportYaml'))->getContent();
+    $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasNoErrors();
+    expect($studio()->inertiaProps('weeklyReviews'))->toEqual($history);
+});

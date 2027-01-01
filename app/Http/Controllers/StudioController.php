@@ -21,6 +21,7 @@ use App\Http\Requests\StudioRemoveObjectiveRequest;
 use App\Http\Requests\StudioRemoveRiskRequest;
 use App\Http\Requests\StudioRemoveTaskRequest;
 use App\Http\Requests\StudioReorderRequest;
+use App\Http\Requests\StudioReviewRequest;
 use App\Http\Requests\StudioRiskRequest;
 use App\Http\Requests\StudioRoleRequest;
 use App\Http\Requests\StudioRolesRequest;
@@ -156,6 +157,7 @@ class StudioController extends Controller
 
         return Inertia::render('Studio', [
             'execution' => $draft['execution'] ?? $draft['source']['execution'] ?? null,
+            'weeklyReviews' => $draft['weeklyReviews'] ?? [],
             'taskKeys' => $this->taskOrder($plan),
             'executionMap' => fn () => $snapshot !== null ? $this->executionReviews($examples, $snapshot, $draft) : null,
             'autosaveFrom' => session('studio.autosaveFrom'),
@@ -810,6 +812,55 @@ class StudioController extends Controller
             session()->put(self::DRAFT.'.dashboard', $this->editorMeasures($plan));
             session()->put(self::DRAFT.'.metricOrder', $this->moveVisibleSlot($labels, $labels, $from, $to));
         }
+
+        return to_route('studio');
+    }
+
+    public function recordReview(StudioReviewRequest $request, StudioYaml $yaml): RedirectResponse
+    {
+        $input = $request->validated();
+        if ($input['revision'] !== hash('sha256', $this->draftPayload())) {
+            throw ValidationException::withMessages(['revision' => 'The plan changed. Reload before recording this review.']);
+        }
+        $draft = session(self::DRAFT, []);
+        $reviews = $draft['weeklyReviews'] ?? [];
+        $previous = last($reviews);
+        if ($previous && $input['date'] <= $previous['date']) {
+            throw ValidationException::withMessages(['date' => 'Choose a date after the last review.']);
+        }
+        $prior = $previous['commitments'] ?? [];
+        if (count($input['results']) !== count($prior)) {
+            throw ValidationException::withMessages(['results' => 'Review every previous commitment.']);
+        }
+        $commitments = [];
+        foreach ($input['results'] as $i => $result) {
+            if ($result === 'Carry forward') {
+                $commitments[] = $prior[$i];
+            }
+        }
+        array_push($commitments, ...$input['commitments']);
+        if (count($commitments) > 6 || (! $previous && ! $commitments)) {
+            throw ValidationException::withMessages(['commitments' => 'Start with at least one commitment. Include up to six per review, counting carryovers.']);
+        }
+        $plan = $this->sample();
+        $header = $this->builder->headerFields($plan);
+        $mapping = $draft['execution'] ?? $draft['source']['execution'] ?? [];
+        $review = [
+            'date' => $input['date'], 'next' => $input['next'],
+            'cutoff' => ($plan->timeline->period_days > 1 ? 'Period ' : 'Day ').$header['day'],
+            'wig' => $mapping['wig'] ?? $header['objective'],
+            'scoreboard' => $this->dashboardRows($plan),
+            'results' => $input['results'], 'commitments' => $commitments,
+        ];
+        $index = count($reviews);
+        $draft['weeklyReviews'][] = $review;
+        $export = $yaml->export($plan, $draft);
+        if (strlen($export) > 1048576 || substr_count($export, "\n") >= 12000) {
+            throw ValidationException::withMessages(['date' => 'The review history would exceed the YAML import limit. Export this plan before starting a new series.']);
+        }
+        $this->remember(self::UNDO, 'weeklyReviews.'.$index, 'Record weekly review');
+        session()->forget(self::REDO);
+        session()->put(self::DRAFT.'.weeklyReviews.'.$index, $review);
 
         return to_route('studio');
     }

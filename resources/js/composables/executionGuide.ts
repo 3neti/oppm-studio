@@ -24,6 +24,10 @@ type Plan = GridData & {
         day: number;
         project_leader: string;
     };
+    comparison: Record<
+        string,
+        { label: string; current: number | null; delta: number | null }[]
+    >;
     currentStats: { complete: number };
 };
 
@@ -271,5 +275,171 @@ export function executionGuide(plan: Plan) {
         return { score, detail, evidence, question, regions };
     });
 
-    return { project: header.project, cutoff, stops, lessons };
+    const immediate = risks.filter((r) => r.status === 'immediate');
+    const goals = checks.map((c) => ({ ...c, index: metric(c.metric) }));
+
+    if (
+        outcome >= 0 &&
+        !goals.some(
+            (g) =>
+                g.index === outcome &&
+                g.period === plan.days &&
+                g.target === dashboard[outcome].target,
+        )
+    ) {
+        goals.push({
+            metric: dashboard[outcome].label,
+            period: plan.days,
+            target: dashboard[outcome].target,
+            index: outcome,
+        });
+    }
+
+    const unmet = goals.filter((g) => dashboard[g.index].current < g.target);
+    const late = unmet.some((g) => g.period < header.day);
+    const due = unmet.some((g) => g.period === header.day);
+    const complete =
+        outcome >= 0 && dashboard[outcome].current >= dashboard[outcome].target;
+    const missing =
+        outcome < 0 ||
+        leads.length !== (map.leads?.length ?? Number(!!map.lead_metric)) ||
+        checks.length !== (map.checkpoints?.length ?? Number(!!map.checkpoint));
+    const movement = leads.map((i) => {
+        const m = dashboard[i];
+        const delta = plan.comparison.Dashboard?.find(
+            (r) => r.label === m.label && r.current === m.current,
+        )?.delta;
+        const change =
+            delta == null
+                ? 'No baseline'
+                : delta === 0
+                  ? 'Unchanged'
+                  : (delta > 0 ? '+' : '−') + value(i, Math.abs(delta));
+
+        return {
+            text:
+                m.label +
+                ' · ' +
+                value(i, m.current) +
+                ' · ' +
+                change +
+                (delta == null ? '' : ' since baseline'),
+            falling: delta != null && delta < 0,
+        };
+    });
+    const warning = immediate.length > 0 || movement.some((m) => m.falling);
+    function assessment() {
+        if (late) {
+            return { label: 'Overdue', tone: 'red' };
+        }
+
+        if (due) {
+            return {
+                label:
+                    (plan.periodDays ?? 1) > 1
+                        ? 'Due this period'
+                        : 'Due today',
+                tone: 'amber',
+            };
+        }
+
+        if (warning) {
+            return { label: 'Needs attention', tone: 'amber' };
+        }
+
+        if (missing) {
+            return { label: 'Check setup', tone: 'gray' };
+        }
+
+        if (complete && !unmet.length) {
+            return { label: 'Goal reached', tone: 'green' };
+        }
+
+        return {
+            label: checks.length ? 'Monitoring' : 'No checkpoints',
+            tone: 'blue',
+        };
+    }
+    const health = {
+        ...assessment(),
+        rows: [
+            {
+                label: 'WIG',
+                lines: [
+                    outcome < 0
+                        ? 'Choose an outcome in Edit map.'
+                        : score(outcome) +
+                          ' · ' +
+                          (complete ? 'Target met' : 'by ' + period(plan.days)),
+                ],
+            },
+            {
+                label: 'Lead measures',
+                lines: movement.length
+                    ? movement.map((m) => m.text)
+                    : ['Choose a lead metric in Edit map.'],
+            },
+            {
+                label: 'Checkpoints',
+                lines: checks.length
+                    ? checks.map((c) => {
+                          const index = metric(c.metric);
+                          const gap = c.target - dashboard[index].current;
+                          const left = c.period - header.day;
+                          const state =
+                              gap <= 0
+                                  ? 'Met'
+                                  : left < 0
+                                    ? 'Overdue'
+                                    : left === 0
+                                      ? 'Due now'
+                                      : left +
+                                        ' ' +
+                                        ((plan.periodDays ?? 1) > 1
+                                            ? 'period'
+                                            : 'day') +
+                                        (left === 1 ? '' : 's') +
+                                        ' left';
+
+                          return (
+                              c.metric +
+                              ' · ' +
+                              value(index, dashboard[index].current) +
+                              ' / ' +
+                              value(index, c.target) +
+                              ' by ' +
+                              period(c.period) +
+                              ' · ' +
+                              state
+                          );
+                      })
+                    : ['No checkpoint assigned.'],
+            },
+            {
+                label: 'Immediate risks',
+                lines: immediate.length
+                    ? priority
+                          .map(({ index }) => {
+                              const r = risks[index];
+
+                              return (
+                                  r.id +
+                                  ' · ' +
+                                  r.title +
+                                  (r.review_day
+                                      ? ' · ' + period(r.review_day)
+                                      : '')
+                              );
+                          })
+                          .concat(
+                              immediate.length > 2
+                                  ? ['+' + (immediate.length - 2) + ' more']
+                                  : [],
+                          )
+                    : ['None recorded.'],
+            },
+        ],
+    };
+
+    return { project: header.project, cutoff, stops, lessons, health };
 }

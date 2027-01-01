@@ -17,7 +17,7 @@ const props = defineProps<{
 }>();
 const step = defineModel<number>({ required: true });
 const day = defineModel<ReviewDay>('day', { required: true });
-defineEmits<{ close: []; edit: [] }>();
+defineEmits<{ close: []; edit: []; review: [] }>();
 
 const disciplines = [
     ['WIG', 'Focus on the wildly important'],
@@ -232,6 +232,13 @@ const currentStop = computed(() => briefing.value[stop.value ?? 0]);
         >
             Edit map
         </button>
+        <button
+            v-if="stop === null"
+            class="mt-2 w-full cursor-pointer rounded-lg bg-teal-800 p-2 font-semibold text-white"
+            @click="$emit('review')"
+        >
+            Weekly review
+        </button>
         <template v-if="stop !== null">
             <PresentationControls
                 :project="guide?.project ?? 'The First 100 Orders'"
@@ -311,6 +318,46 @@ const currentStop = computed(() => briefing.value[stop.value ?? 0]);
                 Learn ·
                 {{ guide?.project ?? 'The First 100 Orders · Simulation' }}
             </p>
+            <details
+                v-if="guide"
+                class="my-3 rounded-xl border border-teal-900/15 bg-white text-sm"
+            >
+                <summary class="cursor-pointer p-3 font-bold">
+                    Execution Health
+                    <span
+                        class="mt-1 block rounded-md px-2 py-1"
+                        :class="
+                            {
+                                red: 'bg-red-100 text-red-900',
+                                amber: 'bg-amber-100 text-amber-950',
+                                gray: 'bg-slate-100 text-slate-800',
+                                green: 'bg-emerald-100 text-emerald-900',
+                                blue: 'bg-sky-100 text-sky-900',
+                            }[guide.health.tone]
+                        "
+                        >{{ guide.health.label }} · {{ guide.cutoff }}</span
+                    >
+                </summary>
+                <button
+                    v-for="(row, i) in guide.health.rows"
+                    :key="row.label"
+                    type="button"
+                    class="block w-full cursor-pointer border-t border-teal-900/10 px-3 py-2 text-left hover:bg-teal-50"
+                    :class="{ 'bg-teal-50': step === i }"
+                    @click="step = i"
+                >
+                    <strong class="text-xs text-teal-800"
+                        >{{ row.label }} ↗</strong
+                    >
+                    <span v-for="line in row.lines" :key="line" class="block">{{
+                        line
+                    }}</span>
+                </button>
+                <p class="px-3 pb-3 text-xs text-teal-800">
+                    Select a section to highlight its evidence. Targets use
+                    current totals. Time left alone cannot predict delivery.
+                </p>
+            </details>
             <div
                 role="group"
                 v-if="!guide"

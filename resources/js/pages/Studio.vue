@@ -23,6 +23,8 @@ import ExecutionEvidence from '@/components/ExecutionEvidence.vue';
 import ExecutionInspector from '@/components/ExecutionInspector.vue';
 import type { ReviewDay, ReviewData } from '@/components/ExecutionMap.vue';
 import ExecutionMap from '@/components/ExecutionMap.vue';
+import ExecutionReview from '@/components/ExecutionReview.vue';
+import type { WeeklyReview } from '@/components/ExecutionReview.vue';
 import GuestPrivacy from '@/components/GuestPrivacy.vue';
 import HeaderInspector from '@/components/HeaderInspector.vue';
 import LocalDraft from '@/components/LocalDraft.vue';
@@ -71,6 +73,7 @@ type Primitive = {
 
 const props = defineProps<
     GridData & {
+        weeklyReviews: WeeklyReview[];
         execution: ExecutionMapping | null;
         taskKeys: number[];
         executionMap: Record<
@@ -138,6 +141,12 @@ const workMode = ref<WorkMode>(
     props.personalized ? 'Edit Plan' : 'Update Progress',
 );
 const mapButton = ref<HTMLButtonElement>();
+const reviewing = ref(false);
+const reviewPanel = ref<InstanceType<typeof ExecutionReview>>();
+function startReview() {
+    mapDay.value = props.executionMap ? (props.header.day as ReviewDay) : 1;
+    reviewing.value = true;
+}
 const configuring = ref(false);
 const mapInspector = ref<InstanceType<typeof ExecutionInspector>>();
 function editMap() {
@@ -159,10 +168,15 @@ const mapPreview = computed(() =>
 );
 let previousMode: WorkMode = 'Preview';
 function toggleMap() {
+    if (reviewPanel.value && !reviewPanel.value.canClose()) {
+        return;
+    }
+
     if (mapInspector.value && !mapInspector.value.canClose()) {
         return;
     }
 
+    reviewing.value = false;
     configuring.value = false;
 
     if (mapOpen.value) {
@@ -198,6 +212,7 @@ function switchMode(mode: WorkMode) {
         mode === workMode.value ||
         saving.value ||
         moving.value ||
+        (reviewPanel.value && !reviewPanel.value.canClose()) ||
         (mapInspector.value && !mapInspector.value.canClose()) ||
         (inspector.value && !inspector.value.canClose())
     ) {
@@ -209,6 +224,7 @@ function switchMode(mode: WorkMode) {
     movedColumn.value = undefined;
     pointer = undefined;
     message.value = '';
+    reviewing.value = false;
     configuring.value = false;
     mapOpen.value = false;
     workMode.value = mode;
@@ -418,7 +434,7 @@ const aiFindings = ref<ReviewFinding[] | null>(null);
 watch(
     () => props.revision,
     () => {
-        if (!configuring.value) {
+        if (!configuring.value && !reviewing.value) {
             mapOpen.value = false;
         }
 
@@ -706,6 +722,10 @@ const highlights = computed(() => {
         678,
         riskPitch,
     ];
+
+    if (reviewing.value) {
+        return props.dashboard.map((_, i) => metric(i));
+    }
 
     const editor = mapInspector.value;
 
@@ -2243,8 +2263,22 @@ function onScroll() {
                 :days="days"
                 @close="closeInspector"
             />
+            <ExecutionReview
+                v-if="mapOpen && reviewing"
+                ref="reviewPanel"
+                :history="weeklyReviews"
+                :revision="revision"
+                :dashboard="dashboard"
+                :wig="execution?.wig || header.objective"
+                :cutoff="
+                    (periodDays && periodDays > 1 ? 'Period ' : 'Day ') +
+                    header.day
+                "
+                :owners="[header.project_leader, ...roles.map((r) => r.name)]"
+                @close="reviewing = false"
+            />
             <ExecutionInspector
-                v-if="mapOpen && configuring"
+                v-else-if="mapOpen && configuring"
                 ref="mapInspector"
                 :mapping="execution"
                 :plan="props"
@@ -2260,6 +2294,7 @@ function onScroll() {
             <ExecutionMap
                 v-else-if="mapOpen"
                 @edit="editMap"
+                @review="startReview"
                 :guide="guide"
                 v-model="discipline"
                 v-model:day="mapDay"

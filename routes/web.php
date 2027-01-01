@@ -41,6 +41,7 @@ Route::prefix('studio')->middleware(['throttle:180,1,workspace', RequireStudioPl
     Route::patch('summary/entries', 'changeForecast')->name('studio.changeForecast');
     Route::patch('summary', 'updateSummary')->name('studio.updateSummary');
     Route::patch('dashboard/order', 'reorderMetric')->name('studio.reorderMetric');
+    Route::post('execution/reviews', 'recordReview')->name('studio.recordReview');
     Route::patch('execution', 'updateExecution')->name('studio.updateExecution');
     Route::patch('dashboard', 'updateDashboard')->name('studio.updateDashboard');
     Route::patch('risk/order', 'reorderRisk')->name('studio.reorderRisk');
