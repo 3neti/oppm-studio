@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { X } from '@lucide/vue';
 import { computed } from 'vue';
+import PresentationControls from '@/components/PresentationControls.vue';
 
 export type ReviewDay = 1 | 14 | 21;
 export type ReviewData = {
@@ -113,6 +114,73 @@ const lesson = computed(() => {
             };
     }
 });
+const stop = defineModel<number | null>('stop', { required: true });
+const briefing = computed(() => {
+    const { metrics, deadline, reviewDay } = props.reviews[14];
+    const [launch, replies, orders] = metrics;
+    const remaining = orders.target - orders.current;
+    const days = deadline - 14;
+
+    return [
+        {
+            label: 'WIG',
+            time: '0:00–0:30',
+            headline: `${orders.target} paid orders by Day ${deadline}`,
+            evidence: 'Project objective',
+            script: 'I’m Ana Reyes. Today is Day 14. We started at zero and set a $5,000 spending limit. Our goal is to win paid orders. Opening the store was our first milestone.',
+            cue: 'Has our mandate changed since the last review?',
+        },
+        {
+            label: 'Scoreboard',
+            time: '0:30–1:15',
+            headline: `${checkpoint - orders.current} orders behind`,
+            evidence: 'Paid orders · Progress',
+            script: `We have ${orders.current} paid orders. The dashboard compares that with our final goal of ${orders.target}. The Progress line shows today’s checkpoint of ${checkpoint}. We have reached ${Math.round((100 * orders.current) / checkpoint)}% of today’s plan.`,
+            cue: `Distinguish the ${checkpoint - orders.current}-order gap today from the ${remaining} orders still needed by Day ${deadline}.`,
+        },
+        {
+            label: 'Lead measures',
+            time: '1:15–1:40',
+            headline: `${rate(replies.current)} vs ${rate(replies.target)}`,
+            evidence: 'Task 9 · Same day / 50 · Follow-up',
+            script: `On Days 8–14, we replied the same day to ${replies.current} of ${inquiries} qualified inquiries. We aimed for ${replies.target}. That leaves ${inquiries - replies.current} inquiries that missed the same-day cutoff.`,
+            cue: 'Which part of the response process can we change this week?',
+        },
+        {
+            label: 'Execution',
+            time: '1:40–2:00',
+            headline: `${launch.current} of ${launch.target} launch tasks complete`,
+            evidence: 'Tasks 1–8 and 11 · Progress',
+            script: 'We opened the store on schedule. The checkpoint review brings us to nine completed tasks overall. We’ve delivered the launch, but paid orders are behind plan.',
+            cue: 'Pause so the board can compare the completed rows with the sales result.',
+        },
+        {
+            label: 'Risks',
+            time: '2:00–3:00',
+            headline: 'Afternoons are uncovered',
+            evidence: 'Risks A–C · Follow-up',
+            script: 'Nobody covers afternoon inquiries. Cara is checking failed payments. We cannot yet say how many sales either issue cost us. Dan needs to reconcile spending before I can report how much of the $5,000 remains.',
+            cue: 'If asked about more advertising, explain why the team should test whether it can answer existing inquiries first.',
+        },
+        {
+            label: 'Accountability',
+            time: '3:00–4:00',
+            headline: `Review on Day ${reviewDay}`,
+            evidence: 'Tasks 12–13 · Risk A · RACI · Decision',
+            script: `Ben is responsible for afternoon replies on Days 15–${reviewDay}. I’m accountable. On Day ${reviewDay}, we’ll bring back the qualified inquiry count, same-day reply rate and paid orders. If replies improve but sales lag, we’ll examine checkout.`,
+            cue: 'Can the team staff all seven shifts? Invite questions about coverage.',
+        },
+        {
+            label: 'Forecast and decision',
+            time: '4:00–5:00',
+            headline: `${(remaining / days).toFixed(2)} orders a day needed`,
+            evidence: 'Paid orders · Decision · Forecast',
+            script: `We need ${remaining} orders in ${days} days. We’ve averaged ${(orders.current / 14).toFixed(2)} a day including launch preparation. I recommend testing afternoon coverage within the existing budget. Do you support that plan and a Day ${reviewDay} review?`,
+            cue: 'Ask if the board wants an earlier report. Read back the decision, owner and date, or record what evidence is missing.',
+        },
+    ];
+});
+const currentStop = computed(() => briefing.value[stop.value ?? 0]);
 </script>
 <template>
     <aside
@@ -130,62 +198,150 @@ const lesson = computed(() => {
                 <X :size="18" />
             </button>
         </div>
-        <p class="text-xs text-teal-800">
-            Learn · The First 100 Orders · Simulation
-        </p>
         <div
             role="group"
-            aria-label="Review day"
-            class="mt-3 grid grid-cols-3 gap-1 rounded-lg bg-teal-900/10 p-1"
+            aria-label="Execution Map mode"
+            class="my-2 flex gap-1 rounded-lg bg-teal-900/10 p-1"
         >
             <button
-                v-for="date in [1, 14, 21] as const"
-                :key="date"
-                :aria-pressed="date === day"
-                class="min-h-10 cursor-pointer rounded-md font-semibold hover:bg-white/60 aria-pressed:bg-white aria-pressed:text-teal-900 aria-pressed:shadow-sm"
-                @click="day = date"
+                v-for="mode in ['Learn', 'Present']"
+                :key="mode"
+                :aria-pressed="mode === 'Learn' ? stop === null : stop !== null"
+                class="min-h-10 flex-1 cursor-pointer rounded-md font-semibold aria-pressed:bg-teal-800 aria-pressed:text-white"
+                @click="stop = mode === 'Learn' ? null : (stop ?? 0)"
             >
-                Day {{ date }}
+                {{ mode }}
             </button>
         </div>
-        <div
-            role="group"
-            aria-label="Four disciplines"
-            class="my-3 grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-1"
-        >
-            <button
-                v-for="([label], i) in disciplines"
-                :key="label"
-                :aria-pressed="step === i"
-                class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-left font-semibold hover:bg-teal-100 aria-pressed:bg-teal-800 aria-pressed:text-white"
-                @click="step = i"
+        <template v-if="stop !== null">
+            <PresentationControls
+                :step="stop"
+                :total="briefing.length"
+                :label="currentStop.label"
+                :headline="currentStop.headline"
+                @navigate="stop = $event"
+                ><slot
+            /></PresentationControls>
+            <p class="mb-3 text-xs font-semibold text-teal-800">
+                Day 14 simulation · Five-minute board report
+            </p>
+            <div
+                role="group"
+                aria-label="Presentation steps"
+                class="grid grid-cols-7 gap-1"
             >
-                <span
-                    class="grid size-6 shrink-0 place-items-center rounded-full border border-current text-xs"
-                    >{{ i + 1 }}</span
-                >{{ label }}
-            </button>
-        </div>
-        <section
-            aria-live="polite"
-            aria-atomic="true"
-            class="border-t border-teal-900/20 pt-3"
-        >
-            <h3 class="font-semibold text-teal-800">
-                <span class="sr-only">Day {{ day }} · </span>
-                {{ disciplines[step][1] }}
-            </h3>
-            <p class="my-2 font-serif text-2xl tracking-tight lg:text-3xl">
-                {{ lesson.score }}
+                <button
+                    v-for="(item, i) in briefing"
+                    :key="item.label"
+                    :aria-label="i + 1 + ' · ' + item.label"
+                    :title="item.label"
+                    :aria-pressed="stop === i"
+                    class="min-h-10 cursor-pointer rounded-md border border-teal-900/20 bg-white font-semibold hover:bg-teal-50 aria-pressed:bg-teal-800 aria-pressed:text-white"
+                    @click="stop = i"
+                >
+                    {{ i + 1 }}
+                </button>
+            </div>
+            <section aria-live="polite" aria-atomic="true" class="mt-4">
+                <div
+                    class="flex justify-between text-xs font-semibold tracking-wide text-teal-800"
+                >
+                    <span>STEP {{ stop + 1 }} OF {{ briefing.length }}</span
+                    ><span>{{ currentStop.time }}</span>
+                </div>
+                <h3 class="mt-3 font-bold">{{ currentStop.label }}</h3>
+                <p class="my-2 font-serif text-2xl tracking-tight lg:text-3xl">
+                    {{ currentStop.headline }}
+                </p>
+                <p class="mb-3 text-xs font-semibold text-teal-800">
+                    {{ currentStop.evidence }}
+                </p>
+                <p class="text-sm leading-relaxed">
+                    “{{ currentStop.script }}”
+                </p>
+                <p class="mt-3 rounded-lg bg-[#deeee7] p-3">
+                    <strong
+                        class="mb-1 block text-xs tracking-wide text-teal-800 uppercase"
+                        >Presenter cue</strong
+                    >{{ currentStop.cue }}
+                </p>
+            </section>
+            <div class="sticky bottom-0 mt-3 flex gap-2 bg-[#f5faf7] py-2">
+                <button
+                    :disabled="stop === 0"
+                    class="min-h-11 flex-1 cursor-pointer rounded-lg border border-teal-900/20 font-semibold disabled:opacity-40"
+                    @click="stop--"
+                >
+                    Back
+                </button>
+                <button
+                    class="min-h-11 flex-1 cursor-pointer rounded-lg bg-teal-800 font-semibold text-white hover:bg-teal-900"
+                    @click="
+                        stop = stop === briefing.length - 1 ? null : stop + 1
+                    "
+                >
+                    {{ stop === briefing.length - 1 ? 'Finish' : 'Next' }}
+                </button>
+            </div>
+        </template>
+        <template v-else>
+            <p class="text-xs text-teal-800">
+                Learn · The First 100 Orders · Simulation
             </p>
-            <p class="text-sm leading-relaxed">{{ lesson.detail }}</p>
-            <p class="my-3 text-xs font-semibold text-teal-800">
-                {{ lesson.evidence }}
-            </p>
-            <p class="rounded-lg bg-[#deeee7] p-3 font-semibold">
-                {{ lesson.question }}
-            </p>
-        </section>
+            <div
+                role="group"
+                aria-label="Review day"
+                class="mt-3 grid grid-cols-3 gap-1 rounded-lg bg-teal-900/10 p-1"
+            >
+                <button
+                    v-for="date in [1, 14, 21] as const"
+                    :key="date"
+                    :aria-pressed="date === day"
+                    class="min-h-10 cursor-pointer rounded-md font-semibold hover:bg-white/60 aria-pressed:bg-white aria-pressed:text-teal-900 aria-pressed:shadow-sm"
+                    @click="day = date"
+                >
+                    Day {{ date }}
+                </button>
+            </div>
+            <div
+                role="group"
+                aria-label="Four disciplines"
+                class="my-3 grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-1"
+            >
+                <button
+                    v-for="([label], i) in disciplines"
+                    :key="label"
+                    :aria-pressed="step === i"
+                    class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-left font-semibold hover:bg-teal-100 aria-pressed:bg-teal-800 aria-pressed:text-white"
+                    @click="step = i"
+                >
+                    <span
+                        class="grid size-6 shrink-0 place-items-center rounded-full border border-current text-xs"
+                        >{{ i + 1 }}</span
+                    >{{ label }}
+                </button>
+            </div>
+            <section
+                aria-live="polite"
+                aria-atomic="true"
+                class="border-t border-teal-900/20 pt-3"
+            >
+                <h3 class="font-semibold text-teal-800">
+                    <span class="sr-only">Day {{ day }} · </span>
+                    {{ disciplines[step][1] }}
+                </h3>
+                <p class="my-2 font-serif text-2xl tracking-tight lg:text-3xl">
+                    {{ lesson.score }}
+                </p>
+                <p class="text-sm leading-relaxed">{{ lesson.detail }}</p>
+                <p class="my-3 text-xs font-semibold text-teal-800">
+                    {{ lesson.evidence }}
+                </p>
+                <p class="rounded-lg bg-[#deeee7] p-3 font-semibold">
+                    {{ lesson.question }}
+                </p>
+            </section>
+        </template>
         <p class="mt-4 text-xs text-slate-600">
             Inspired by FranklinCovey’s The 4 Disciplines of Execution. An
             independent OPPM Studio guide.

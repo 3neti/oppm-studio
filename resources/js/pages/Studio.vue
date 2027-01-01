@@ -19,6 +19,7 @@ import {
 } from '@lucide/vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import DashboardInspector from '@/components/DashboardInspector.vue';
+import ExecutionEvidence from '@/components/ExecutionEvidence.vue';
 import type { ReviewDay, ReviewData } from '@/components/ExecutionMap.vue';
 import ExecutionMap from '@/components/ExecutionMap.vue';
 import GuestPrivacy from '@/components/GuestPrivacy.vue';
@@ -135,8 +136,12 @@ const mapButton = ref<HTMLButtonElement>();
 const mapOpen = ref(false);
 const discipline = ref(0);
 const mapDay = ref<ReviewDay>(1);
+const presentationStop = ref<number | null>(null);
+const visibleDay = computed(() =>
+    presentationStop.value === null ? mapDay.value : 14,
+);
 const mapPreview = computed(() =>
-    mapOpen.value ? props.executionMap?.[mapDay.value]?.elements : null,
+    mapOpen.value ? props.executionMap?.[visibleDay.value]?.elements : null,
 );
 let previousMode: WorkMode = 'Preview';
 function toggleMap() {
@@ -153,6 +158,7 @@ function toggleMap() {
 
     if (workMode.value === 'Preview') {
         mapDay.value = props.header.day as ReviewDay;
+        presentationStop.value = null;
         discipline.value = 0;
         mapOpen.value = true;
         nextTick(() =>
@@ -656,7 +662,7 @@ const highlights = computed(() => {
         count * pitch.value,
     ];
 
-    const day = mapDay.value;
+    const day = visibleDay.value;
     const summary = (index: number) => [
         36.375,
         summaryTop + index * riskPitch,
@@ -676,6 +682,18 @@ const highlights = computed(() => {
         riskPitch,
     ];
 
+    if (presentationStop.value !== null) {
+        return [
+            [[93.375, 65, 621, 20]],
+            [metric(2), summary(0)],
+            [task(9), metric(1), summary(1)],
+            [task(1, 8), task(11), summary(0)],
+            [[36.375, riskTop, 678, 3 * riskPitch], summary(1)],
+            [task(12, 2), risk(0), summary(2)],
+            [metric(2), summary(2), summary(3)],
+        ][presentationStop.value];
+    }
+
     return [
         [[93.375, 65, 621, 20], metric(2)],
         [task(9), ...(day === 1 ? [] : [task(12)]), metric(1), summary(1)],
@@ -692,7 +710,7 @@ const highlights = computed(() => {
     ][discipline.value];
 });
 watch(
-    [mapOpen, mapDay, discipline, focus, width],
+    [mapOpen, visibleDay, discipline, presentationStop, focus, width],
     async () => {
         if (!mapOpen.value) {
             return;
@@ -1743,55 +1761,11 @@ function onScroll() {
                             />
                         </g>
                     </g>
-                    <g v-if="mapOpen" pointer-events="none" aria-hidden="true">
-                        <mask
-                            id="execution-dim"
-                            maskUnits="userSpaceOnUse"
-                            x="0"
-                            y="0"
-                            :width="paper[2]"
-                            :height="paper[3]"
-                        >
-                            <rect
-                                x="0"
-                                y="0"
-                                :width="paper[2]"
-                                :height="paper[3]"
-                                fill="white"
-                            />
-                            <rect
-                                v-for="([x, y, w, h], i) in highlights"
-                                :key="i"
-                                :x="x"
-                                :y="y"
-                                :width="w"
-                                :height="h"
-                                fill="black"
-                            />
-                        </mask>
-                        <rect
-                            :width="paper[2]"
-                            :height="paper[3]"
-                            fill="#345850"
-                            opacity=".32"
-                            mask="url(#execution-dim)"
-                        />
-                        <g data-evidence-group>
-                            <rect
-                                v-for="([x, y, w, h], i) in highlights"
-                                :key="i"
-                                data-evidence
-                                :x="x - 0.8"
-                                :y="y - 0.8"
-                                :width="w + 1.6"
-                                :height="h + 1.6"
-                                rx="1.3"
-                                fill="none"
-                                stroke="#00715f"
-                                stroke-width="1.6"
-                            />
-                        </g>
-                    </g>
+                    <ExecutionEvidence
+                        v-if="mapOpen"
+                        :paper="paper"
+                        :highlights="highlights"
+                    />
                 </svg>
                 <div
                     v-if="moving && (!moving.column || moving.dragged)"
@@ -2145,9 +2119,46 @@ function onScroll() {
                 v-if="mapOpen && executionMap"
                 v-model="discipline"
                 v-model:day="mapDay"
+                v-model:stop="presentationStop"
                 :reviews="executionMap"
                 @close="toggleMap"
-            />
+            >
+                <svg
+                    :viewBox="box.join(' ')"
+                    role="img"
+                    aria-label="The First 100 Orders · Day 14"
+                    style="
+                        width: 100%;
+                        height: 100%;
+                        display: block;
+                        white-space: pre;
+                        font-kerning: none;
+                        text-rendering: geometricPrecision;
+                    "
+                >
+                    <rect
+                        :x="box[0]"
+                        :y="box[1]"
+                        :width="box[2]"
+                        :height="box[3]"
+                        fill="white"
+                    />
+                    <component
+                        v-for="(item, index) in executionMap[14].elements ??
+                        elements"
+                        v-memo="[item]"
+                        :key="index"
+                        :is="item.tag"
+                        v-bind="item.attrs"
+                    >
+                        {{ item.text }}
+                    </component>
+                    <ExecutionEvidence
+                        :paper="paper"
+                        :highlights="highlights"
+                    />
+                </svg>
+            </ExecutionMap>
         </div>
         <footer
             v-if="!preview"
