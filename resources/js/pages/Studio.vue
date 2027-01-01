@@ -20,6 +20,7 @@ import {
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import DashboardInspector from '@/components/DashboardInspector.vue';
 import ExecutionEvidence from '@/components/ExecutionEvidence.vue';
+import ExecutionInspector from '@/components/ExecutionInspector.vue';
 import type { ReviewDay, ReviewData } from '@/components/ExecutionMap.vue';
 import ExecutionMap from '@/components/ExecutionMap.vue';
 import GuestPrivacy from '@/components/GuestPrivacy.vue';
@@ -40,6 +41,8 @@ import SummaryInspector from '@/components/SummaryInspector.vue';
 import TaskInspector from '@/components/TaskInspector.vue';
 import TimelineInspector from '@/components/TimelineInspector.vue';
 import type { ReviewFinding } from '@/composables/aiReview';
+import { executionGuide } from '@/composables/executionGuide';
+import type { ExecutionMapping } from '@/composables/executionGuide';
 import { planHealth } from '@/composables/planHealth';
 import type { HealthFinding } from '@/composables/planHealth';
 import { useGridInspection } from '@/composables/useGridInspection';
@@ -68,6 +71,8 @@ type Primitive = {
 
 const props = defineProps<
     GridData & {
+        execution: ExecutionMapping | null;
+        taskKeys: number[];
         executionMap: Record<
             ReviewDay,
             ReviewData & { elements: Primitive[] | null }
@@ -133,8 +138,17 @@ const workMode = ref<WorkMode>(
     props.personalized ? 'Edit Plan' : 'Update Progress',
 );
 const mapButton = ref<HTMLButtonElement>();
+const configuring = ref(false);
+const mapInspector = ref<InstanceType<typeof ExecutionInspector>>();
+function editMap() {
+    mapDay.value = props.executionMap ? (props.header.day as ReviewDay) : 1;
+    configuring.value = true;
+}
 const mapOpen = ref(false);
 const discipline = ref(0);
+const guide = computed(() =>
+    props.executionMap ? null : executionGuide(props),
+);
 const mapDay = ref<ReviewDay>(1);
 const presentationStop = ref<number | null>(null);
 const visibleDay = computed(() =>
@@ -145,6 +159,12 @@ const mapPreview = computed(() =>
 );
 let previousMode: WorkMode = 'Preview';
 function toggleMap() {
+    if (mapInspector.value && !mapInspector.value.canClose()) {
+        return;
+    }
+
+    configuring.value = false;
+
     if (mapOpen.value) {
         mapOpen.value = false;
         switchMode(previousMode);
@@ -157,7 +177,7 @@ function toggleMap() {
     switchMode('Preview');
 
     if (workMode.value === 'Preview') {
-        mapDay.value = props.header.day as ReviewDay;
+        mapDay.value = props.executionMap ? (props.header.day as ReviewDay) : 1;
         presentationStop.value = null;
         discipline.value = 0;
         mapOpen.value = true;
@@ -178,6 +198,7 @@ function switchMode(mode: WorkMode) {
         mode === workMode.value ||
         saving.value ||
         moving.value ||
+        (mapInspector.value && !mapInspector.value.canClose()) ||
         (inspector.value && !inspector.value.canClose())
     ) {
         return;
@@ -188,6 +209,7 @@ function switchMode(mode: WorkMode) {
     movedColumn.value = undefined;
     pointer = undefined;
     message.value = '';
+    configuring.value = false;
     mapOpen.value = false;
     workMode.value = mode;
 }
@@ -396,7 +418,10 @@ const aiFindings = ref<ReviewFinding[] | null>(null);
 watch(
     () => props.revision,
     () => {
-        mapOpen.value = false;
+        if (!configuring.value) {
+            mapOpen.value = false;
+        }
+
         aiFindings.value = null;
     },
 );
@@ -681,6 +706,58 @@ const highlights = computed(() => {
         678,
         riskPitch,
     ];
+
+    const editor = mapInspector.value;
+
+    if (editor) {
+        if (editor.tab === 'Decision') {
+            return props.summary.map((_, i) => summary(i));
+        }
+
+        const boxes = props.dashboard.flatMap((m, i) =>
+            editor.selected.includes(m.label) ? [metric(i)] : [],
+        );
+
+        if (
+            editor.tab === 'Checkpoints' &&
+            editor.period > 0 &&
+            editor.period <= props.days
+        ) {
+            boxes.push([
+                350.625 + ((editor.period - 1) * 270) / props.days,
+                top,
+                270 / props.days,
+                214.5,
+            ]);
+        }
+
+        const index = props.taskKeys.indexOf(editor.task - 1);
+
+        if (editor.tab === 'Leads' && index >= 0) {
+            boxes.push(task(index + 1));
+        }
+
+        if (editor.tab === 'WIG') {
+            boxes.push([93.375, 65, 621, 20]);
+        }
+
+        return boxes;
+    }
+
+    if (guide.value) {
+        const stop =
+            presentationStop.value === null
+                ? guide.value.lessons[discipline.value]
+                : guide.value.stops[presentationStop.value];
+
+        return stop.regions.map(({ kind, index }) =>
+            kind === 'header'
+                ? [93.375, 65, 621, 20]
+                : kind === 'task'
+                  ? task(index + 1)
+                  : { risk, metric, summary }[kind](index),
+        );
+    }
 
     if (presentationStop.value !== null) {
         return [
@@ -1170,7 +1247,6 @@ function onScroll() {
                 </button>
             </div>
             <button
-                v-if="executionMap"
                 ref="mapButton"
                 class="action"
                 :aria-expanded="mapOpen"
@@ -1766,6 +1842,58 @@ function onScroll() {
                         :paper="paper"
                         :highlights="highlights"
                     />
+                    <g
+                        v-if="
+                            configuring &&
+                            mapInspector &&
+                            mapInspector.tab !== 'Decision'
+                        "
+                        class="cursor-pointer"
+                        fill="transparent"
+                    >
+                        <rect
+                            v-for="(m, i) in dashboard"
+                            :key="m.label"
+                            @pointerdown.stop
+                            :data-pick-metric="m.label"
+                            x="350.25"
+                            :y="dashboardTop + i * dashboardPitch"
+                            width="364.125"
+                            :height="dashboardPitch"
+                            class="hover:fill-teal-600/20"
+                            @pointerup.stop="mapInspector.pick(m.label)"
+                        />
+                        <template v-if="mapInspector.tab === 'Checkpoints'">
+                            <rect
+                                v-for="d in days"
+                                :key="d"
+                                :data-pick-period="d"
+                                :x="350.625 + ((d - 1) * 270) / days"
+                                :y="top"
+                                :width="270 / days"
+                                height="214.5"
+                                class="hover:fill-teal-600/20"
+                                @pointerdown.stop
+                                @pointerup.stop="mapInspector.pickPeriod(d)"
+                            />
+                        </template>
+                        <template v-if="mapInspector.tab === 'Leads'">
+                            <rect
+                                v-for="(_, i) in rows"
+                                :key="i"
+                                @pointerdown.stop
+                                :data-pick-task="i + 1"
+                                x="93.375"
+                                :y="top + i * pitch"
+                                width="621"
+                                :height="pitch"
+                                class="hover:fill-teal-600/20"
+                                @pointerup.stop="
+                                    mapInspector.pickTask(taskKeys[i] + 1)
+                                "
+                            />
+                        </template>
+                    </g>
                 </svg>
                 <div
                     v-if="moving && (!moving.column || moving.dragged)"
@@ -2115,8 +2243,24 @@ function onScroll() {
                 :days="days"
                 @close="closeInspector"
             />
+            <ExecutionInspector
+                v-if="mapOpen && configuring"
+                ref="mapInspector"
+                :mapping="execution"
+                :plan="props"
+                :task-keys="taskKeys"
+                :objective="header.objective"
+                @close="configuring = false"
+                @saved="
+                    configuring = false;
+                    discipline = 0;
+                    mapOpen = true;
+                "
+            />
             <ExecutionMap
-                v-if="mapOpen && executionMap"
+                v-else-if="mapOpen"
+                @edit="editMap"
+                :guide="guide"
                 v-model="discipline"
                 v-model:day="mapDay"
                 v-model:stop="presentationStop"
@@ -2126,7 +2270,9 @@ function onScroll() {
                 <svg
                     :viewBox="box.join(' ')"
                     role="img"
-                    aria-label="The First 100 Orders · Day 14"
+                    :aria-label="
+                        guide?.project ?? 'The First 100 Orders · Day 14'
+                    "
                     style="
                         width: 100%;
                         height: 100%;
@@ -2144,8 +2290,7 @@ function onScroll() {
                         fill="white"
                     />
                     <component
-                        v-for="(item, index) in executionMap[14].elements ??
-                        elements"
+                        v-for="(item, index) in mapPreview ?? elements"
                         v-memo="[item]"
                         :key="index"
                         :is="item.tag"

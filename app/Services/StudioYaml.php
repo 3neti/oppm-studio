@@ -23,6 +23,17 @@ class StudioYaml
     public function export(OppmData $plan, array $changes): string
     {
         $root = $plan->toArray();
+        $execution = $changes['execution'] ?? $changes['source']['execution'] ?? [];
+        if ($execution !== []) {
+            if (isset($execution['lead_task'], $changes['order'])) {
+                $index = array_search($execution['lead_task'] - 1, $changes['order'], true);
+                unset($execution['lead_task']);
+                if ($index !== false) {
+                    $execution['lead_task'] = $index + 1;
+                }
+            }
+            $root['execution'] = $execution;
+        }
         $root['timeline']['relative'] = $plan->timeline->start_date === null;
         if ($plan->timeline->period_days === 1) {
             unset($root['timeline']['period_days'], $root['timeline']['end_date']);

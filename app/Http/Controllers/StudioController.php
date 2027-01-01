@@ -10,6 +10,7 @@ use App\Http\Requests\StudioCreateRequest;
 use App\Http\Requests\StudioDashboardRequest;
 use App\Http\Requests\StudioDraftRequest;
 use App\Http\Requests\StudioExampleRequest;
+use App\Http\Requests\StudioExecutionRequest;
 use App\Http\Requests\StudioForecastRequest;
 use App\Http\Requests\StudioHeaderRequest;
 use App\Http\Requests\StudioObjectiveRequest;
@@ -154,6 +155,8 @@ class StudioController extends Controller
         $snapshot = $examples->executionSnapshot($draft);
 
         return Inertia::render('Studio', [
+            'execution' => $draft['execution'] ?? $draft['source']['execution'] ?? null,
+            'taskKeys' => $this->taskOrder($plan),
             'executionMap' => fn () => $snapshot !== null ? $this->executionReviews($examples, $snapshot, $draft) : null,
             'autosaveFrom' => session('studio.autosaveFrom'),
             'startBlank' => session('startBlank', false),
@@ -806,6 +809,20 @@ class StudioController extends Controller
             session()->forget(self::REDO);
             session()->put(self::DRAFT.'.dashboard', $this->editorMeasures($plan));
             session()->put(self::DRAFT.'.metricOrder', $this->moveVisibleSlot($labels, $labels, $from, $to));
+        }
+
+        return to_route('studio');
+    }
+
+    public function updateExecution(StudioExecutionRequest $request, StudioPlanSchema $schema): RedirectResponse
+    {
+        $plan = $this->sample();
+        $mapping = $request->validated('execution');
+        $schema->validateExecution($mapping, array_column($this->dashboardRows($plan), 'label'), $plan->timeline->horizon_months, $this->taskOrder($plan));
+        if ($mapping !== session(self::DRAFT.'.execution', session(self::DRAFT.'.source.execution', []))) {
+            $this->remember(self::UNDO, 'execution', 'Edit Execution Map');
+            session()->forget(self::REDO);
+            session()->put(self::DRAFT.'.execution', $mapping);
         }
 
         return to_route('studio');

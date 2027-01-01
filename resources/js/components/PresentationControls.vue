@@ -3,6 +3,8 @@ import { Maximize, Monitor } from '@lucide/vue';
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 
 const props = defineProps<{
+    project: string;
+    cutoff: string;
     step: number;
     total: number;
     label: string;
@@ -132,7 +134,7 @@ function toggleAudience() {
     }
 
     win.opener = null;
-    win.document.title = 'Audience · The First 100 Orders';
+    win.document.title = 'Audience · ' + props.project;
     win.document.documentElement.lang = 'en';
     win.document.body.style.margin = '0';
     // Share the sheet fonts without copying any of the presenter’s page content.
@@ -224,7 +226,8 @@ onBeforeUnmount(() => {
                                 font-size: clamp(12px, 1.5vw, 20px);
                             "
                         >
-                            Day 14 simulation · {{ step + 1 }} / {{ total }} ·
+                            {{ project }} · {{ cutoff }} · {{ step + 1 }} /
+                            {{ total }} ·
                             {{ label }}
                         </div>
                         <div

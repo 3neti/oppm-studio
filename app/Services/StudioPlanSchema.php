@@ -22,7 +22,7 @@ class StudioPlanSchema
             $this->invalid('This plan contains too many fields for one page. Use the limits in the starter.');
         }
         $validator = Validator::make($document, [
-            'oppm' => 'required|array:header,timeline,key_results,stakeholders,initiatives,risks,dashboard,summary',
+            'oppm' => 'required|array:header,timeline,key_results,stakeholders,initiatives,risks,dashboard,summary,execution',
         ]);
         if ($validator->fails() || array_keys($document) !== ['oppm']) {
             $this->invalid('Use one oppm root with the fields in the starter. Do not include Studio metadata.');
@@ -105,6 +105,9 @@ class StudioPlanSchema
         if ($day > $periods || $total !== $periods) {
             $this->invalid("header.date must be Day 1 through Day $periods of $periods.");
         }
+        if (array_key_exists('execution', $root)) {
+            $this->validateExecution($root['execution'], array_column($root['dashboard'], 'label'), $periods, range(0, count($root['initiatives']) - 1));
+        }
         $ids = array_column($root['key_results'], 'id');
         $codes = array_column($root['stakeholders'], 'code');
         $root['risks'] ??= [];
@@ -173,6 +176,7 @@ class StudioPlanSchema
     /** @param array<string,mixed> $root */
     public function baseline(array $root): OppmData
     {
+        unset($root['execution']);
         foreach ($root['dashboard'] as $i => $row) {
             foreach (['current', 'target'] as $field) {
                 $root['dashboard'][$i][$field] = DashboardItemData::prefix(! empty($row['currency']), $row['currency_code'] ?? null).number_format($row[$field]);
@@ -183,6 +187,58 @@ class StudioPlanSchema
         $root['presentation'] = ['color_tasks' => true, 'summary_status' => ['Progress' => 'in_progress']];
 
         return $this->loader->fromArray($root);
+    }
+
+    /** @param list<string> $labels
+     * @param  list<int>  $keys
+     */
+    public function validateExecution(mixed $execution, array $labels, int $periods, array $keys): void
+    {
+        $integer = 'integer:strict';
+        $validator = Validator::make(compact('execution'), [
+            'execution' => 'sometimes|array:wig,leads,checkpoints,outcome,lead_metric,lead_task,checkpoint,decision',
+            'execution.outcome' => 'sometimes|required|string|max:18',
+            'execution.lead_metric' => 'sometimes|required|string|max:18',
+            'execution.lead_task' => "sometimes|required|$integer|min:1",
+            'execution.checkpoint' => 'sometimes|array:metric,period,target|required_array_keys:metric,period,target',
+            'execution.checkpoint.metric' => 'sometimes|required|string|max:18',
+            'execution.checkpoint.period' => "sometimes|required|$integer|min:1|max:$periods",
+            'execution.checkpoint.target' => "sometimes|required|$integer|between:0,999999999",
+            'execution.decision' => 'sometimes|required|string|max:180',
+
+            'execution.wig' => 'sometimes|required|string|max:180',
+            'execution.leads' => 'sometimes|list|max:4|prohibits:execution.lead_metric',
+            'execution.leads.*' => 'required|string|max:18|distinct',
+            'execution.checkpoints' => 'sometimes|list|max:12|prohibits:execution.checkpoint',
+            'execution.checkpoints.*' => 'required|array:metric,period,target|required_array_keys:metric,period,target',
+            'execution.checkpoints.*.metric' => 'required|string|max:18',
+            'execution.checkpoints.*.period' => "required|$integer|min:1|max:$periods",
+            'execution.checkpoints.*.target' => "required|$integer|between:0,999999999",
+
+        ]);
+        if ($validator->fails()) {
+            $this->invalid($validator->errors()->first());
+        }
+        $leads = $execution['leads'] ?? (isset($execution['lead_metric']) ? [$execution['lead_metric']] : []);
+        $checks = $execution['checkpoints'] ?? (isset($execution['checkpoint']) ? [$execution['checkpoint']] : []);
+        foreach ([$execution['outcome'] ?? null, ...$leads, ...array_column($checks, 'metric')] as $label) {
+            if ($label !== null && ! in_array($label, $labels, true)) {
+                $this->invalid('Choose an existing dashboard metric.');
+            }
+        }
+        if (in_array($execution['outcome'] ?? null, $leads, true)) {
+            $this->invalid('Use separate outcome and lead measures.');
+        }
+        if (isset($execution['lead_task']) && ! in_array($execution['lead_task'] - 1, $keys, true)) {
+            $this->invalid('Choose an existing lead task.');
+        }
+        $seen = [];
+        foreach ($checks as $check) {
+            if (isset($seen[$check['metric']][$check['period']])) {
+                $this->invalid('Use one target per metric per period.');
+            }
+            $seen[$check['metric']][$check['period']] = true;
+        }
     }
 
     private function invalid(string $message): never

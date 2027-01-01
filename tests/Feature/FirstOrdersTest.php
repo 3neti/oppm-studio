@@ -95,3 +95,51 @@ it('can revisit a store review without replacing the working day or clearing red
     $this->post(route('studio.redo'))->assertSessionHasNoErrors();
     expect($this->get(route('studio'))->inertiaProps('revision'))->not->toBe($before->inertiaProps('revision'));
 });
+
+function mappedOrdersYaml(): string
+{
+    return file_get_contents(resource_path('oppm/first_100_orders_day_14.yaml'))."\n  execution:\n    outcome: Paid orders\n    lead_task: 6\n    checkpoint: {metric: Launch tasks, period: 10, target: 1}\n";
+}
+
+it('imports the private execution example without publishing it and retains its mappings', function (): void {
+    $this->withoutVite();
+    $yaml = mappedOrdersYaml();
+    $this->post(route('studio.importYaml'), ['yaml' => $yaml])->assertSessionHasNoErrors();
+    $studio = $this->get(route('studio'))->assertOk();
+    expect($studio->inertiaProps('execution.checkpoint.period'))->toBe(10)
+        ->and($studio->inertiaProps('execution.outcome'))->toBe('Paid orders')
+        ->and($studio->inertiaProps('executionMap'))->toBeNull()
+        ->and($studio->inertiaProps('tasks'))->toBeGreaterThan(5);
+    $export = $this->get(route('studio.exportYaml'))->assertOk()->getContent();
+    expect(app(StudioYaml::class)->import($export)['source']['execution'])->toEqual($studio->inertiaProps('execution'));
+    $this->get(route('examples.download', ['mapped_orders', 'yaml']))->assertNotFound();
+});
+
+it('rejects missing execution evidence and supports unmapped plans', function (): void {
+    $this->withoutVite();
+    $yaml = mappedOrdersYaml();
+    foreach (['lead_task: 23', 'lead_metric: Unknown', 'checkpoint: {}', 'checkpoint: {metric: Launch tasks, period: 31, target: 1}'] as $mapping) {
+        $this->post(route('studio.importYaml'), ['yaml' => strstr($yaml, '  execution:', true)."  execution:\n    $mapping\n"])->assertSessionHasErrors('yaml');
+    }
+    $this->post(route('studio.importYaml'), ['yaml' => strstr($yaml, '  execution:', true)])->assertSessionHasNoErrors();
+    expect($this->get(route('studio'))->inertiaProps('execution'))->toBeNull();
+});
+
+it('edits execution evidence with history and YAML recovery', function (): void {
+    $this->withoutVite();
+    $this->post(route('studio.importYaml'), ['yaml' => mappedOrdersYaml()])->assertSessionHasNoErrors();
+    $original = $this->get(route('studio'))->inertiaProps('execution');
+    $execution = ['wig' => 'Win 100 orders by Day 30', 'outcome' => 'Paid orders', 'leads' => ['Launch tasks'], 'lead_task' => 6, 'checkpoints' => [['metric' => 'Launch tasks', 'target' => 1, 'period' => 10], ['metric' => 'Paid orders', 'target' => 3, 'period' => 21]], 'decision' => 'Prioritize sales?'];
+    foreach ([['outcome' => 'Unknown'], ['lead_task' => 23], ['leads' => ['Paid orders']], ['checkpoints' => [...$execution['checkpoints'], $execution['checkpoints'][0]]], ['checkpoints' => [['metric' => 'Launch tasks', 'target' => 1, 'period' => 31]]]] as $invalid) {
+        $this->patch(route('studio.updateExecution'), ['execution' => $invalid + $execution])->assertSessionHasErrors('yaml');
+    }
+    $this->patch(route('studio.updateExecution'), compact('execution'))->assertSessionHasNoErrors();
+    expect($this->get(route('studio'))->inertiaProps('execution'))->toEqual($execution);
+    $this->post(route('studio.undo'))->assertSessionHasNoErrors();
+    expect($this->get(route('studio'))->inertiaProps('execution'))->toEqual($original);
+    $this->post(route('studio.redo'))->assertSessionHasNoErrors();
+    $yaml = $this->get(route('studio.exportYaml'))->getContent();
+    expect(app(StudioYaml::class)->import($yaml)['execution'])->toEqual($execution);
+    $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasNoErrors();
+    expect($this->get(route('studio'))->inertiaProps('execution'))->toEqual($execution);
+});

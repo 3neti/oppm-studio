@@ -2,6 +2,7 @@
 import { X } from '@lucide/vue';
 import { computed } from 'vue';
 import PresentationControls from '@/components/PresentationControls.vue';
+import type { executionGuide } from '@/composables/executionGuide';
 
 export type ReviewDay = 1 | 14 | 21;
 export type ReviewData = {
@@ -10,10 +11,13 @@ export type ReviewData = {
     deadline: number;
     decision: string;
 };
-const props = defineProps<{ reviews: Record<ReviewDay, ReviewData> }>();
+const props = defineProps<{
+    guide: ReturnType<typeof executionGuide> | null;
+    reviews: Record<ReviewDay, ReviewData> | null;
+}>();
 const step = defineModel<number>({ required: true });
 const day = defineModel<ReviewDay>('day', { required: true });
-defineEmits<{ close: [] }>();
+defineEmits<{ close: []; edit: [] }>();
 
 const disciplines = [
     ['WIG', 'Focus on the wildly important'],
@@ -27,11 +31,15 @@ const checkpoint = 40;
 const inquiries = 50;
 const rate = (count: number) => Math.round((100 * count) / inquiries) + '%';
 const lesson = computed(() => {
-    const current = props.reviews[day.value];
+    if (props.guide) {
+        return props.guide.lessons[step.value];
+    }
+
+    const current = props.reviews![day.value];
     const [launch, replies, orders] = current.metrics;
     const opening = day.value === 1;
     const followUp = day.value === 21;
-    const [, priorReplies, priorOrders] = props.reviews[14].metrics;
+    const [, priorReplies, priorOrders] = props.reviews![14].metrics;
     const left = orders.target - orders.current;
     const days = current.deadline - day.value;
     const pace = (orders.current - priorOrders.current) / 7;
@@ -116,7 +124,11 @@ const lesson = computed(() => {
 });
 const stop = defineModel<number | null>('stop', { required: true });
 const briefing = computed(() => {
-    const { metrics, deadline, reviewDay } = props.reviews[14];
+    if (props.guide) {
+        return props.guide.stops;
+    }
+
+    const { metrics, deadline, reviewDay } = props.reviews![14];
     const [launch, replies, orders] = metrics;
     const remaining = orders.target - orders.current;
     const days = deadline - 14;
@@ -213,8 +225,17 @@ const currentStop = computed(() => briefing.value[stop.value ?? 0]);
                 {{ mode }}
             </button>
         </div>
+        <button
+            v-if="stop === null"
+            class="w-full cursor-pointer rounded-lg border border-teal-700 p-2 font-semibold"
+            @click="$emit('edit')"
+        >
+            Edit map
+        </button>
         <template v-if="stop !== null">
             <PresentationControls
+                :project="guide?.project ?? 'The First 100 Orders'"
+                :cutoff="guide?.cutoff ?? 'Day 14 simulation'"
                 :step="stop"
                 :total="briefing.length"
                 :label="currentStop.label"
@@ -223,7 +244,8 @@ const currentStop = computed(() => briefing.value[stop.value ?? 0]);
                 ><slot
             /></PresentationControls>
             <p class="mb-3 text-xs font-semibold text-teal-800">
-                Day 14 simulation · Five-minute board report
+                {{ guide?.cutoff ?? 'Day 14 simulation' }} · Five-minute board
+                report
             </p>
             <div
                 role="group"
@@ -286,10 +308,12 @@ const currentStop = computed(() => briefing.value[stop.value ?? 0]);
         </template>
         <template v-else>
             <p class="text-xs text-teal-800">
-                Learn · The First 100 Orders · Simulation
+                Learn ·
+                {{ guide?.project ?? 'The First 100 Orders · Simulation' }}
             </p>
             <div
                 role="group"
+                v-if="!guide"
                 aria-label="Review day"
                 class="mt-3 grid grid-cols-3 gap-1 rounded-lg bg-teal-900/10 p-1"
             >
@@ -327,7 +351,9 @@ const currentStop = computed(() => briefing.value[stop.value ?? 0]);
                 class="border-t border-teal-900/20 pt-3"
             >
                 <h3 class="font-semibold text-teal-800">
-                    <span class="sr-only">Day {{ day }} · </span>
+                    <span class="sr-only"
+                        >{{ guide?.cutoff ?? `Day ${day}` }} ·
+                    </span>
                     {{ disciplines[step][1] }}
                 </h3>
                 <p class="my-2 font-serif text-2xl tracking-tight lg:text-3xl">

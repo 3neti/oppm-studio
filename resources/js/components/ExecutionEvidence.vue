@@ -2,7 +2,7 @@
 defineProps<{ paper: number[]; highlights: number[][] }>();
 </script>
 <template>
-    <g pointer-events="none" aria-hidden="true">
+    <g v-if="highlights.length" pointer-events="none" aria-hidden="true">
         <mask
             id="execution-dim"
             maskUnits="userSpaceOnUse"
