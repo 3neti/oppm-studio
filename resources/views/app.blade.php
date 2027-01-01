@@ -34,6 +34,16 @@
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
+        @if (request()->routeIs('publications'))
+            <meta name="description" content="Download two free OPPM Studio white papers and a printable review worksheet. Follow a store launch and rehearse a five-minute board report.">
+            <meta property="og:title" content="Publications · OPPM Studio">
+            <meta property="og:type" content="website">
+            <meta property="og:url" content="{{ route('publications') }}">
+            <meta property="og:description" content="Two free white papers and a worksheet for your next project review.">
+            <meta property="og:image" content="{{ asset('Execution-Map.png') }}">
+            <link rel="canonical" href="{{ route('publications') }}">
+        @endif
+
         @fonts
 
         @vite(['resources/css/app.css', 'resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])

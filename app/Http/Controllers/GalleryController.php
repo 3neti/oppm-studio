@@ -87,6 +87,11 @@ class GalleryController extends Controller
         return $orders['current'].' / '.$orders['target'].' paid orders';
     }
 
+    public function publications(): InertiaResponse
+    {
+        return Inertia::render('Publications');
+    }
+
     public function publication(string $document): BinaryFileResponse
     {
         $filename = match ($document) {

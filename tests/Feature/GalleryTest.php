@@ -317,3 +317,12 @@ it('publishes all three illustrated reviews without exposing guest drafts', func
     }
     expect(array_column($response->inertiaProps('reviews'), 'score'))->toBe(['0 / 100 paid orders', '24 / 100 paid orders', '49 / 100 paid orders']);
 });
+
+it('serves a shareable publications page in production without a guest plan', function (): void {
+    $this->withoutVite();
+    app()->instance('env', 'production');
+    $this->get(route('publications'))->assertOk()
+        ->assertSee('property="og:title" content="Publications · OPPM Studio"', false)
+        ->assertSee('rel="canonical" href="'.route('publications').'"', false)
+        ->assertInertia(fn ($page) => $page->component('Publications')->missing('activePlan')->missing('elements'));
+});

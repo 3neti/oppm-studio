@@ -30,7 +30,7 @@ import LaunchFilm from '@/components/LaunchFilm.vue';
 import MagnifiedSheet from '@/components/MagnifiedSheet.vue';
 import OrderReview from '@/components/OrderReview.vue';
 import ReturningPlan from '@/components/ReturningPlan.vue';
-import { article, studio } from '@/routes';
+import { article, publications, studio } from '@/routes';
 import { download } from '@/routes/examples';
 import { startExample } from '@/routes/studio';
 
@@ -271,6 +271,15 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                     >OPPM Studio
                 </div>
                 <nav class="flex items-center gap-4 text-sm font-semibold">
+                    <a
+                        :href="publications.url()"
+                        class="inline-flex min-h-11 items-center gap-2 rounded-lg bg-teal-800 px-3 text-white hover:bg-teal-900 max-sm:text-xs"
+                        ><BookOpen
+                            class="hidden sm:block"
+                            :size="16"
+                            aria-hidden="true"
+                        />Publications</a
+                    >
                     <span
                         v-if="!hasWork"
                         class="hidden font-normal text-[#536862] sm:block"
@@ -279,9 +288,13 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                     <button
                         :disabled="busy"
                         class="blank"
+                        aria-label="Start blank"
                         @click="openExample('blank')"
                     >
-                        <FilePlus2 :size="16" />Start blank
+                        <FilePlus2 :size="16" /><span
+                            class="max-[440px]:sr-only"
+                            >Start blank</span
+                        >
                     </button>
                 </nav>
             </div>
@@ -1110,6 +1123,8 @@ button:disabled {
         gap: 8px;
     }
     .blank {
+        min-width: 44px;
+        min-height: 44px;
         padding: 0 8px;
         font-size: 12px;
         gap: 4px;
