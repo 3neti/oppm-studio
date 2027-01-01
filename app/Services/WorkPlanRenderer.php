@@ -64,6 +64,16 @@ class WorkPlanRenderer
         return $pdf->Output('', 'S');
     }
 
+    public function annotatedMap(OppmData $plan, array $mapping, bool $store, ?int $task): string
+    {
+        $pdf = $this->document(true);
+        $fonts = $this->registerFonts($pdf);
+        $this->sheet($pdf, $plan, $fonts, true, false, false, true);
+        (new AnnotatedExecutionMap($pdf, $fonts ? 'arimo' : 'helvetica'))->draw($plan, $mapping, $store, $task);
+
+        return $pdf->Output('', 'S');
+    }
+
     private function document(bool $a3): SheetPdf
     {
         $pdf = new SheetPdf('L', 'pt', $a3 ? 'A3' : self::PAGE_SIZE);
@@ -76,12 +86,17 @@ class WorkPlanRenderer
         return $pdf;
     }
 
-    private function sheet(SheetPdf $pdf, ?OppmData $data, bool $hasSheetFonts, bool $a3, bool $monochrome, bool $blank): void
+    private function sheet(SheetPdf $pdf, ?OppmData $data, bool $hasSheetFonts, bool $a3, bool $monochrome, bool $blank, bool $annotated = false): void
     {
         $pdf->AddPage();
         if ($a3) {
             $pdf->StartTransform();
-            $pdf->Scale(100 * $pdf->getPageWidth() / self::PAGE_SIZE[0], 100 * $pdf->getPageHeight() / self::PAGE_SIZE[1], 0, 0);
+            if ($annotated) {
+                $pdf->Translate(0, AnnotatedExecutionMap::OFFSET);
+                $pdf->Scale(100 * AnnotatedExecutionMap::SCALE, 100 * AnnotatedExecutionMap::SCALE, 0, 0);
+            } else {
+                $pdf->Scale(100 * $pdf->getPageWidth() / self::PAGE_SIZE[0], 100 * $pdf->getPageHeight() / self::PAGE_SIZE[1], 0, 0);
+            }
         }
         $diagonalWidth = $data?->presentation['diagonal_width'] ?? 1.0;
         $this->grid($pdf, $data, $diagonalWidth, $blank);

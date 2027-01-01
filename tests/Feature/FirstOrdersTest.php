@@ -362,3 +362,22 @@ it('renders a branded weekly summary only for a saved review and paginates long 
     $packet['revision'] = $this->get(route('studio'))->inertiaProps('revision');
     $this->post($url, $packet)->assertNotFound();
 });
+
+it('prints all four disciplines on the selected A3 snapshot without changing the active review', function (): void {
+    $this->withoutVite();
+    $this->post(route('studio.startExample', 'orders-14'))->assertRedirect(route('studio'));
+    $revision = $this->get(route('studio'))->inertiaProps('revision');
+    $options = ['revision' => $revision, 'execution_map' => 1];
+    foreach ([1, 14, 21] as $day) {
+        $pdf = $this->get(route('studio.pdf', $options + ['map_day' => $day]))->assertOk()->assertHeader('Content-Type', 'application/pdf')->getContent();
+        expect(preg_match_all('~/Type\s*/Page\b~', $pdf))->toBe(1)
+            ->and(str_replace("\0", '', pdfPageCommands($pdf)))->toContain("Day $day of 30", 'Wildly important goal', 'Lead measures', 'Scoreboard', 'Accountability');
+    }
+    expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($revision);
+    $this->get(route('studio.pdf', $options + ['map_day' => 9]))->assertSessionHasErrors('map_day');
+    $this->post(route('studio.importYaml'), ['yaml' => mappedOrdersYaml()])->assertSessionHasNoErrors();
+    $this->get(route('studio.pdf', $options))->assertStatus(409);
+    $options['revision'] = $this->get(route('studio'))->inertiaProps('revision');
+    $this->get(route('studio.pdf', $options + ['map_day' => 14]))->assertUnprocessable();
+    $this->get(route('studio.pdf', $options + ['download' => 1]))->assertOk();
+});

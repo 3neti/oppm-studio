@@ -1652,7 +1652,7 @@ class StudioController extends Controller
         return response()->json(['pdf' => base64_encode($pdf), 'filename' => $filename, 'facts' => $facts], 200, ['Cache-Control' => 'private, no-store']);
     }
 
-    public function pdf(StudioPdfRequest $request): Response|JsonResponse
+    public function pdf(StudioPdfRequest $request, StudioExamples $examples): Response|JsonResponse
     {
         if ($request->has('revision') && $request->validated('revision') !== hash('sha256', $this->draftPayload())) {
             abort(409, 'The session changed. Refresh Studio before exporting.');
@@ -1715,6 +1715,24 @@ class StudioController extends Controller
         $filename = $request->validated('filename', $this->pdfName($plan).'-'.$size.'-'.$appearance);
         $disposition = $request->boolean('download') ? 'attachment' : 'inline';
 
+        if ($request->validated('execution_map')) {
+            $draft = session(self::DRAFT, []);
+            $mapping = $draft['execution'] ?? $draft['source']['execution'] ?? [];
+            $task = array_search(($mapping['lead_task'] ?? 0) - 1, $this->taskOrder($plan), true);
+            $store = $examples->executionSnapshot($draft) !== null;
+            if ($request->has('map_day')) {
+                abort_unless($store, 422);
+                $day = $request->integer('map_day');
+                $plan = $examples->plan(array_search($day, ['orders' => 1] + StudioExamples::REVIEWS, true));
+            }
+            $filename = $this->pdfName($plan).'-day-'.$this->builder->headerFields($plan)['day'].'-execution-map-A3.pdf';
+
+            return response($this->renderer->annotatedMap($plan, $mapping, $store, $store ? 8 : ($task === false ? null : $task)), 200, [
+                'Content-Type' => 'application/pdf',
+                'Cache-Control' => 'private, no-store',
+                'Content-Disposition' => $disposition.'; filename="'.$filename.'"',
+            ]);
+        }
         $meeting = null;
         $summaryOnly = false;
         if ($date = $request->validated('meeting')) {

@@ -34,7 +34,9 @@ export type ReviewData = {
     deadline: number;
     decision: string;
 };
+import { pdf } from '@/routes/studio';
 const props = defineProps<{
+    revision: string;
     activeDay: number;
     wig: string;
     actions: BoardDecision[];
@@ -74,6 +76,15 @@ const comparisons = computed(
 );
 const step = defineModel<number>({ required: true });
 const day = defineModel<ReviewDay>('day', { required: true });
+const printUrl = (download: boolean) =>
+    pdf.url({
+        query: {
+            execution_map: 1,
+            revision: props.revision,
+            download: download ? 1 : 0,
+            ...(props.reviews ? { map_day: day.value } : {}),
+        },
+    });
 defineEmits<{
     close: [];
     edit: [];
@@ -96,6 +107,11 @@ const checkpoint = 40;
 const inquiries = 50;
 const rate = (count: number) => Math.round((100 * count) / inquiries) + '%';
 const scoreView = ref('Scoreboard');
+defineExpose({
+    showScores() {
+        scoreView.value = 'Scoreboard';
+    },
+});
 const paceRows = computed(() =>
     props.guide
         ? projectPaces(props.guide.scoreboard, props.weeklyReviews)
@@ -466,6 +482,29 @@ const currentStop = computed(() => {
                 Board reporting archive
             </button>
         </div>
+        <section
+            v-if="stop === null"
+            aria-label="Annotated A3 Execution Map"
+            class="my-3 rounded-lg border border-teal-800/20 bg-white p-3 text-xs"
+        >
+            <h3 class="font-bold">
+                Annotated A3 · {{ guide?.cutoff ?? 'Day ' + day }}
+            </h3>
+            <div class="mt-2 grid grid-cols-2 gap-2 text-center font-semibold">
+                <a
+                    :href="printUrl(false)"
+                    target="_blank"
+                    rel="noopener"
+                    class="rounded-lg border border-teal-800 py-2"
+                    >Preview A3 ↗</a
+                >
+                <a
+                    :href="printUrl(true)"
+                    class="rounded-lg bg-teal-800 py-2 text-white"
+                    >Download A3</a
+                >
+            </div>
+        </section>
         <template v-if="stop !== null">
             <PresentationControls
                 :project="guide?.project ?? 'The First 100 Orders'"

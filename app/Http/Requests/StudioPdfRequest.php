@@ -21,6 +21,14 @@ class StudioPdfRequest extends FormRequest
     /** @return array<string,string> */
     public function rules(): array
     {
+        if ($this->routeIs('studio.pdf') && $this->has('execution_map')) {
+            return [
+                'execution_map' => 'required|accepted',
+                'revision' => 'required|string|size:64',
+                'map_day' => 'sometimes|integer|in:1,14,21',
+                'download' => 'sometimes|boolean',
+            ];
+        }
         $brand = [];
         if ($this->routeIs('studio.brandedBook', 'studio.brandedPdf')) {
             $brand = [

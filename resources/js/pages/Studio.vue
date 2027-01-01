@@ -35,6 +35,7 @@ import type { ReviewDay, ReviewData } from '@/components/ExecutionMap.vue';
 import ExecutionMap from '@/components/ExecutionMap.vue';
 import ExecutionReview from '@/components/ExecutionReview.vue';
 import type { WeeklyReview } from '@/components/ExecutionReview.vue';
+import ExecutiveScore from '@/components/ExecutiveScore.vue';
 import GuestPrivacy from '@/components/GuestPrivacy.vue';
 import HeaderInspector from '@/components/HeaderInspector.vue';
 import LocalDraft from '@/components/LocalDraft.vue';
@@ -254,6 +255,24 @@ const mapPreview = computed(() =>
     mapOpen.value ? props.executionMap?.[visibleDay.value]?.elements : null,
 );
 let previousMode: WorkMode = 'Preview';
+const mapPanel = ref<InstanceType<typeof ExecutionMap>>();
+function openScoreboard() {
+    if (!mapOpen.value) {
+        toggleMap();
+    }
+
+    if (mapOpen.value) {
+        discipline.value = 2;
+        mapPanel.value?.showScores();
+        nextTick(() =>
+            document
+                .querySelector<HTMLButtonElement>(
+                    '#execution-map [aria-label="Scoreboard view"] button',
+                )
+                ?.focus(),
+        );
+    }
+}
 function toggleMap() {
     if (reviewPanel.value && !reviewPanel.value.canClose()) {
         return;
@@ -1671,6 +1690,27 @@ function onScroll() {
                 </button>
             </div>
         </nav>
+        <ExecutiveScore
+            v-if="
+                (executionMap || execution?.outcome) &&
+                !editing &&
+                !reviewing &&
+                !configuring &&
+                presentationStop === null
+            "
+            :progress="
+                summary.find(
+                    (s) => s.heading === 'Progress' && !s.note_warnings.length,
+                )?.note
+            "
+            :plan="guide?.scoreboard"
+            :day="mapOpen ? visibleDay : (header.day as ReviewDay)"
+            :reviews="executionMap"
+            :actions="boardDecisions"
+            :history="weeklyReviews"
+            :disabled="saving || !!moving || inspecting"
+            @details="openScoreboard"
+        />
         <div
             class="relative flex min-h-0 flex-1"
             :class="{ 'max-lg:flex-col': mapOpen }"
@@ -2537,6 +2577,8 @@ function onScroll() {
                 "
             />
             <ExecutionMap
+                ref="mapPanel"
+                :revision="revision"
                 :active-day="header.day"
                 :actions="boardDecisions"
                 :wig="execution?.wig || header.objective"
