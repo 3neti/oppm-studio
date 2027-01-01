@@ -69,3 +69,15 @@ Highlight evidence on the live sheet and keep the surrounding grid visible. Pair
 Distinguish work completed, influenceable behavior and achieved results. A RACI assignment alone cannot establish a commitment. Name the action, owner and review date. Separate observation from causation and a spending ceiling from actual spend. Start with a labeled simulation, then use explicit mappings and deterministic calculations before considering optional AI coaching.
 
 For the store demonstration, hold the discipline constant while changing the review date. Day 1 has no measured reply rate. Compare Day 14 sales to the 40-order checkpoint. On Day 21 project the last seven days’ unrounded pace through Day 30 and explain the assumption. Treat the 50-inquiry sample and 40-order checkpoint as case facts, never defaults for other projects.
+
+### Through EM32
+
+Keep the live page useful before opening any report. Learn explains evidence. Present separates audience facts from private prompts. Weekly review records a promise, owner, date and subsequent result. Board decisions have their own accountability record.
+
+Separate a meeting date from a document revision. Compare meetings to explain progress and revisions to explain corrections. Label reconstructions. Preserve the saved original and never infer changes from a legacy PDF without structured evidence. The archive is local to the browser. Disclose that clearing site data removes it and encourage independent backups. A classification is a label, not access control. Keep original PDFs on the device during dossier assembly.
+
+### Scoreboard rule
+
+Read the outcome first. Compare actual with a documented expectation for that cutoff. Show variance as actual minus expected, in the same unit. Keep the final target visible. Do not interpolate missing checkpoints, backdate today's result, or treat a forecast as a commitment. The task schedule supplies a separate work benchmark. A positive difference does not necessarily mean success. Keep currency amounts separate from spending and preserve sample sizes for rates.
+
+Check both examples after changes. The store can finish its launch and still be 16 orders short on Day 14. Task 7 can reach three demo packages while kits, funding and execution risk remain open. Neither observation alone authorizes sign-off.

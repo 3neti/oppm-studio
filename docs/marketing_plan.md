@@ -47,4 +47,4 @@ Keep potential features such as explicit lead and lag labels, guided reviews, re
 
 ## Execution Map companion
 
-The First 100 Orders and both white papers are published. The [Execution Map roadmap](studio_plan.md#execution-map--companion-to-the-one-page-execution-map) now includes local Learn comparisons across Days 1, 14 and 21. Use the 24 versus 40 checkpoint to test whether readers can distinguish a completed launch from a missed outcome. Reserve a direct Publications invitation for EM8.
+The First 100 Orders and both white papers are published. The [Execution Map roadmap](studio_plan.md#execution-map--companion-to-the-one-page-execution-map) now includes local Learn comparisons across Days 1, 14 and 21. Use the 24 versus 40 checkpoint to test whether readers can distinguish a completed launch from a missed outcome. The Publications invitation moved from the original EM8 sketch to proposed EM42.

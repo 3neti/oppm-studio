@@ -2,9 +2,17 @@
 import { X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import BoardFollowUp from '@/components/BoardFollowUp.vue';
+import ExecutionPace from '@/components/ExecutionPace.vue';
+import type { WeeklyReview } from '@/components/ExecutionReview.vue';
+import ExecutionScoreboard from '@/components/ExecutionScoreboard.vue';
 import PresentationControls from '@/components/PresentationControls.vue';
 import type { boardBriefing } from '@/composables/boardBriefing';
 import type { executionGuide } from '@/composables/executionGuide';
+import { projectPaces, storePace } from '@/composables/executionPace';
+import {
+    planScoreboard,
+    storeScoreboard,
+} from '@/composables/executionScoreboard';
 import { trendHeadline } from '@/composables/executionTrends';
 import type { PresentationHistory } from '@/composables/executionTrends';
 import type { executiveChange } from '@/composables/executiveChange';
@@ -17,6 +25,7 @@ export type ReviewData = {
     decision: string;
 };
 const props = defineProps<{
+    weeklyReviews: WeeklyReview[];
     hasDecisions: boolean;
     hasReviews: boolean;
     change: ReturnType<typeof executiveChange> | null;
@@ -72,9 +81,80 @@ const disciplines = [
 const checkpoint = 40;
 const inquiries = 50;
 const rate = (count: number) => Math.round((100 * count) / inquiries) + '%';
+const paceOpen = ref(false);
+const paceRows = computed(() =>
+    props.guide
+        ? projectPaces(props.guide.scoreboard, props.weeklyReviews)
+        : [
+              storePace(
+                  day.value,
+                  props.reviews![day.value].metrics[2],
+                  props.reviews![day.value].deadline,
+                  props.reviews![14].metrics[2].current,
+              ),
+          ],
+);
+const scores = computed(() =>
+    props.guide
+        ? planScoreboard(props.guide.scoreboard)
+        : storeScoreboard(
+              props.reviews![day.value].metrics,
+              day.value,
+              checkpoint,
+              inquiries,
+          ),
+);
+const scoreSource = computed(() => {
+    if (props.guide) {
+        const final =
+            props.guide.scoreboard.day === props.guide.scoreboard.days;
+
+        return (
+            'Expected work counts tasks due by the cutoff. ' +
+            (final
+                ? 'Final targets apply unless a checkpoint is set for this period.'
+                : 'Only checkpoints for this period count. A dash means no benchmark.')
+        );
+    }
+
+    const replies = props.reviews![day.value].metrics[1];
+    const sample =
+        day.value === 1
+            ? `No reply sample yet. The goal is ${replies.target} same-day replies per ${inquiries} inquiries.`
+            : `Days ${day.value - 6}–${day.value} · ${replies.current} of ${inquiries} inquiries received a same-day reply. Rate gaps use percentage points (pp).`;
+
+    return (
+        sample +
+        ' ' +
+        (day.value === 14
+            ? 'Orders use the Day 14 checkpoint.'
+            : 'No order checkpoint today. A dash means no observation or benchmark.')
+    );
+});
 const lesson = computed(() => {
     if (props.guide) {
-        return props.guide.lessons[step.value];
+        const original = props.guide.lessons[step.value];
+
+        if (step.value !== 2) {
+            return original;
+        }
+
+        const outcome = scores.value.find((row) => row.role === 'Outcome');
+
+        return {
+            ...original,
+            score: outcome
+                ? outcome.label +
+                  ' · ' +
+                  outcome.actual +
+                  ' of ' +
+                  outcome.target
+                : 'No outcome mapped',
+            detail:
+                props.guide.scoreboard.day === props.guide.scoreboard.days
+                    ? 'The final period has arrived. Review remaining gaps before sign-off.'
+                    : 'Compare results with the plan for this cutoff. Future targets are shown separately.',
+        };
     }
 
     const current = props.reviews![day.value];
@@ -166,6 +246,7 @@ const lesson = computed(() => {
 });
 const stop = defineModel<number | null>('stop', { required: true });
 const overview = ref(false);
+const scoring = computed(() => step.value === 2 && stop.value === null);
 watch(stop, () => (overview.value = false));
 const briefing = computed(() => {
     if (props.notes) {
@@ -269,7 +350,9 @@ const currentStop = computed(() => {
         id="execution-map"
         aria-label="Execution Map"
         class="shrink-0 overflow-y-auto border-teal-900/15 bg-[#f5faf7] p-3 text-[#123d35] max-lg:max-h-[40%] max-lg:border-t lg:border-l lg:p-5"
-        :class="overview ? 'lg:w-[28rem]' : 'lg:w-80'"
+        :class="
+            scoring ? 'lg:w-[29rem]' : overview ? 'lg:w-[28rem]' : 'lg:w-80'
+        "
     >
         <div class="flex items-center justify-between">
             <h2 class="text-base font-bold">Execution Map</h2>
@@ -296,41 +379,49 @@ const currentStop = computed(() => {
                 {{ mode }}
             </button>
         </div>
-        <button
-            v-if="stop === null"
-            class="w-full cursor-pointer rounded-lg border border-teal-700 p-2 font-semibold"
-            @click="$emit('edit')"
+        <div
+            :class="
+                scoring
+                    ? 'mb-3 grid grid-cols-2 items-stretch gap-1 text-xs [&>button]:mt-0'
+                    : 'contents'
+            "
         >
-            Edit map
-        </button>
-        <button
-            v-if="stop === null"
-            class="mt-2 w-full cursor-pointer rounded-lg bg-teal-800 p-2 font-semibold text-white"
-            @click="$emit('review')"
-        >
-            Weekly review
-        </button>
-        <button
-            v-if="stop === null || stop === 6"
-            class="mt-2 w-full cursor-pointer rounded-lg border border-teal-700 p-2 font-semibold"
-            @click="$emit('decide')"
-        >
-            Board decisions
-        </button>
-        <button
-            v-if="hasDecisions && (stop === null || stop === 6)"
-            class="mt-2 w-full cursor-pointer rounded-lg bg-teal-100 p-2 font-semibold text-teal-950"
-            @click="$emit('summary')"
-        >
-            Board meeting summary
-        </button>
-        <button
-            v-if="hasReviews && (stop === null || stop === 6)"
-            class="mt-2 w-full cursor-pointer rounded-lg bg-teal-900 p-2 font-semibold text-white"
-            @click="$emit('archive')"
-        >
-            Board reporting archive
-        </button>
+            <button
+                v-if="stop === null"
+                class="w-full cursor-pointer rounded-lg border border-teal-700 p-2 font-semibold"
+                @click="$emit('edit')"
+            >
+                Edit map
+            </button>
+            <button
+                v-if="stop === null"
+                class="mt-2 w-full cursor-pointer rounded-lg bg-teal-800 p-2 font-semibold text-white"
+                @click="$emit('review')"
+            >
+                Weekly review
+            </button>
+            <button
+                v-if="stop === null || stop === 6"
+                class="mt-2 w-full cursor-pointer rounded-lg border border-teal-700 p-2 font-semibold"
+                @click="$emit('decide')"
+            >
+                Board decisions
+            </button>
+            <button
+                v-if="hasDecisions && (stop === null || stop === 6)"
+                class="mt-2 w-full cursor-pointer rounded-lg bg-teal-100 p-2 font-semibold text-teal-950"
+                @click="$emit('summary')"
+            >
+                Board meeting summary
+            </button>
+            <button
+                v-if="hasReviews && (stop === null || stop === 6)"
+                class="mt-2 w-full cursor-pointer rounded-lg bg-teal-900 p-2 font-semibold text-white"
+                @click="$emit('archive')"
+            >
+                Board reporting archive
+            </button>
+        </div>
         <template v-if="stop !== null">
             <PresentationControls
                 :project="guide?.project ?? 'The First 100 Orders'"
@@ -595,7 +686,8 @@ const currentStop = computed(() => {
             <div
                 role="group"
                 aria-label="Four disciplines"
-                class="my-3 grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-1"
+                class="my-3 grid grid-cols-2 gap-1"
+                :class="scoring ? 'text-sm' : 'sm:grid-cols-4 lg:grid-cols-1'"
             >
                 <button
                     v-for="([label], i) in disciplines"
@@ -621,16 +713,53 @@ const currentStop = computed(() => {
                     </span>
                     {{ disciplines[step][1] }}
                 </h3>
-                <p class="my-2 font-serif text-2xl tracking-tight lg:text-3xl">
-                    {{ lesson.score }}
-                </p>
-                <p class="text-sm leading-relaxed">{{ lesson.detail }}</p>
-                <p class="my-3 text-xs font-semibold text-teal-800">
-                    {{ lesson.evidence }}
-                </p>
-                <p class="rounded-lg bg-[#deeee7] p-3 font-semibold">
-                    {{ lesson.question }}
-                </p>
+                <div
+                    v-if="scoring"
+                    role="group"
+                    aria-label="Scoreboard view"
+                    class="my-2 flex gap-1 rounded-lg bg-teal-900/10 p-1 text-sm"
+                >
+                    <button
+                        v-for="item in ['Scoreboard', 'Pace & recovery']"
+                        :key="item"
+                        type="button"
+                        class="min-h-10 flex-1 cursor-pointer rounded-md font-semibold aria-pressed:bg-teal-800 aria-pressed:text-white"
+                        :aria-pressed="
+                            paceOpen === (item === 'Pace & recovery')
+                        "
+                        @click="paceOpen = item === 'Pace & recovery'"
+                    >
+                        {{ item }}
+                    </button>
+                </div>
+                <ExecutionPace
+                    v-if="scoring && paceOpen"
+                    :key="guide?.cutoff ?? day"
+                    :rows="paceRows"
+                />
+                <template v-else>
+                    <p
+                        class="my-2 font-serif text-2xl tracking-tight lg:text-3xl"
+                    >
+                        {{ lesson.score }}
+                    </p>
+                    <ExecutionScoreboard
+                        v-if="scoring"
+                        :rows="scores"
+                        :cutoff="
+                            guide?.cutoff ??
+                            'Day ' + day + ' of ' + reviews![day].deadline
+                        "
+                        :source="scoreSource"
+                    />
+                    <p class="text-sm leading-relaxed">{{ lesson.detail }}</p>
+                    <p class="my-3 text-xs font-semibold text-teal-800">
+                        {{ lesson.evidence }}
+                    </p>
+                    <p class="rounded-lg bg-[#deeee7] p-3 font-semibold">
+                        {{ lesson.question }}
+                    </p>
+                </template>
             </section>
         </template>
         <p class="mt-4 text-xs text-slate-600">

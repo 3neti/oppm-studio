@@ -441,5 +441,22 @@ export function executionGuide(plan: Plan) {
         ],
     };
 
-    return { project: header.project, cutoff, stops, lessons, health };
+    return {
+        project: header.project,
+        cutoff,
+        stops,
+        lessons,
+        health,
+        scoreboard: {
+            dashboard,
+            day: header.day,
+            days: plan.days,
+            outcome: map.outcome,
+            leads: leads.map((i) => dashboard[i].label),
+            checks,
+            complete: plan.currentStats.complete,
+            periodDays: plan.periodDays ?? 1,
+            ends: rows.map((t) => t.end_month),
+        },
+    };
 }

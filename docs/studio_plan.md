@@ -84,15 +84,29 @@ Keep Projects, billing, collaboration and hosted AI outside the proposed pilot. 
 
 ## Execution Map · companion to The One-Page Execution Map
 
-| Stage | Deliverable | Acceptance |
-| --- | --- | --- |
-| EM1 | Learn on The First 100 Orders, Day 14 | Four selectable explanations highlight evidence on the original SVG in Paper and Focus. Preserve the selection across views, support keyboard, touch, zoom and dismissal. EM2 supersedes the initial Day 14-only preview. |
-| EM2 | Day 1, 14 and 21 | Implemented locally. Switch among all three snapshots inside Learn while keeping the same discipline and view. Show the opening targets, the Day 14 gap and the Day 21 pace projection and checkout review. |
-| EM3 | Present | Walk through WIG, scoreboard, lead measures, execution, risks, accountability, forecast and decision (seven stops, with forecast and decision together). |
-| EM4 | Presentation controls | Full screen, keyboard, remote and touch navigation with an accessible exit. |
-| EM5 | Portable execution data | Reference existing objectives, dashboard metrics, checkpoints, tasks and roles by stable identity. Validate optional mappings and preserve older plans. |
-| EM6 | Live compass | Recalculate after edits and undo. Show assumptions and missing evidence. |
-| EM7 | Print | Generate a clean board copy and a separate annotated presenter copy from one dated snapshot. |
-| EM8 | Discovery | Connect Publications and onboarding to the guided example and a route to create a personal plan. |
+### Implementation record through EM32
 
-Choose any unchanged store snapshot → Explore the demo → Execution Map. The selected day opens first. Only the preview changes as the reader compares days. Exit returns to the active draft and working mode. Never export another day’s sheet as the current project. Test each discipline across three days and two views, and ensure edited and personalized plans never receive the scenario’s commentary.
+The implementation sequence below supersedes the original eight-stage sketch. EM1–32 are on main through `80930e6`. This records implementation and local rehearsals. Public release acceptance is a separate gate.
+
+| Stage | Delivered | Evidence to retain |
+| --- | --- | --- |
+| EM1–2 | Learn overlay and three store snapshots | Change review day while keeping discipline and view. Exit to the active draft without replacing its data. |
+| EM3–4 | Seven-stop Present mode, presenter and audience windows | Rehearse full screen, keyboard, remote, touch and exit. Keep presenter prompts private. |
+| EM5–6 | Portable mappings and the on-sheet inspector | Set the outcome, leads, checkpoints and decision for an independent project. Preserve older plans. |
+| EM7–10 | Execution Health, weekly commitments, snapshots, trends and presentation history | Review prior commitments and trace the score to the recorded review. |
+| EM11–14 | Briefing, board decisions, owner register and follow-up | Carry actions into the next review. Distinguish requests, decisions and completion. |
+| EM15–18 | Meeting summaries, PDFs, dated packets and comparison inspector | Retrieve December 21 and 28 separately and identify reconstructed snapshots. |
+| EM19–22 | Task 7 progress simulation, executive narrative in Present and packets, reporting archive | Compare delivery, funding, risks and accountability between meetings. |
+| EM23–26 | Board book, linked contents, branding and reusable profiles | Reopen the browser and export branded sheets, packets and books. |
+| EM27–30 | References, explicit revision numbers, saved originals, notes and automatic comparisons | Recover the exact PDF. Compare recorded facts for matching dates and disclose missing legacy data. |
+| EM31–32 | Branded comparison PDF and consolidated revision dossier | Verify linked contents, continuous numbering and original navigation. Task 7 produced 17, 7 and 5 pages for book, packet and sheet in both views. |
+
+Board reporting is feature-complete for this phase. The original EM7 print and EM8 discovery goals remain open below. See the [compass](studio_compass.md#execution-map) and [remaining work](../TODO.md).
+
+### Next sequence
+
+- **EM33 · Enhanced scoreboard, verified locally.** Show actual, expected at cutoff, signed variance and final target in Learn. Rehearse Task 7 Day 21 and The First 100 Orders Days 1, 14 and 21 in Paper and Focus. A missing checkpoint must stay visible. Keep the selected snapshot separate from the active plan.
+- **EM34 · Implemented locally.** The scoreboard compares observed and required pace, projects completion and models recovery separately from the deadline. Verified with Task 7 and The First 100 Orders in Paper and Focus.
+- **EM35–37 · Proposed.** Measure definitions and direction, exception handling, then a scoreboard-led weekly meeting.
+- **EM38–41 · Proposed.** Printable overlay, paired board and presenter copies, timed rehearsal and full acceptance.
+- **EM42–44 · Proposed.** Publications invitation, guided onboarding, responsive and accessible public release verification. Explore parent and child OPPMs separately after these checks.

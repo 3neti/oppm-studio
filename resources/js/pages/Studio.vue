@@ -2532,6 +2532,7 @@ function onScroll() {
                 "
             />
             <ExecutionMap
+                :weekly-reviews="weeklyReviews"
                 v-else-if="mapOpen"
                 @edit="editMap"
                 @review="startReview"
