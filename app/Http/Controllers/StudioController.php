@@ -1610,7 +1610,7 @@ class StudioController extends Controller
         if ($request->has('revision') && $request->validated('revision') !== hash('sha256', $this->draftPayload())) {
             abort(409, 'The session changed. Refresh Studio before exporting.');
         }
-        $brand = $request->routeIs('studio.brandedBook', 'studio.brandedPdf') ? new BoardBrand($request->validated('organization'), $request->validated('reference'), $request->validated('classification'), $request->validated('color'), $request->file('logo')) : null;
+        $brand = $request->routeIs('studio.brandedBook', 'studio.brandedPdf') ? new BoardBrand($request->validated('organization'), $request->validated('reference'), $request->validated('classification'), $request->validated('color'), $request->file('logo'), $request->integer('document_revision', 1)) : null;
         if ($from = $request->validated('book_from')) {
             $to = $request->validated('book_to');
             $reviews = session(self::DRAFT.'.weeklyReviews', []);
@@ -1625,7 +1625,7 @@ class StudioController extends Controller
 
             return response($this->renderer->boardBook($packets, $brand), 200, [
                 'Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store',
-                'Content-Disposition' => 'attachment; filename="board-book-'.$from.'-to-'.$to.'.pdf"',
+                'Content-Disposition' => 'attachment; filename="board-book-'.$from.'-to-'.$to.$brand?->filenameSuffix().'.pdf"',
             ]);
         }
         $plan = $this->sample();
@@ -1659,7 +1659,7 @@ class StudioController extends Controller
         return response($this->renderer->render($plan, $size === 'A3', $appearance === 'monochrome', meeting: $meeting, summaryOnly: $summaryOnly, brand: $brand), 200, [
             'Content-Type' => 'application/pdf',
             'Cache-Control' => 'private, no-store',
-            'Content-Disposition' => $disposition.'; filename="'.$filename.'.pdf"',
+            'Content-Disposition' => $disposition.'; filename="'.$filename.$brand?->filenameSuffix().'.pdf"',
         ]);
     }
 }

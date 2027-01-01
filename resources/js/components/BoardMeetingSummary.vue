@@ -137,6 +137,7 @@ function download() {
                     </p>
                 </div>
                 <ProfilePdfLink
+                    :project="project"
                     v-if="origin"
                     class="rounded-lg bg-teal-800 px-3 py-2 font-semibold text-white"
                     :href="documentUrl(true, true)"
@@ -146,12 +147,14 @@ function download() {
             </div>
             <div class="flex flex-wrap items-center gap-3">
                 <ProfilePdfLink
+                    :project="project"
                     class="font-semibold underline"
                     :href="documentUrl(true)"
                     download
                     >Current OPPM + summary PDF</ProfilePdfLink
                 >
                 <ProfilePdfLink
+                    :project="project"
                     class="font-semibold underline"
                     :href="documentUrl(false)"
                     download

@@ -1476,6 +1476,7 @@ function onScroll() {
                 Return to Day {{ header.day }}
             </button>
             <StudioPdf
+                :review-date="weeklyReviews.at(-1)?.date"
                 v-else
                 :project="project"
                 :name="pdfName"

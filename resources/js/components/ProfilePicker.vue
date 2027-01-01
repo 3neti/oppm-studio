@@ -104,8 +104,10 @@ async function importFile(event: Event) {
             </button>
         </div>
         <p v-if="activeProfile" class="mt-2">
-            {{ activeProfile.classification }} · {{ activeProfile.reference }} ·
-            Default for Studio PDF exports on this browser.
+            {{ activeProfile.classification }} ·
+            {{ activeProfile.reference || 'Automatic document references' }} ·
+            This browser remembers each revision selection. Downloads do not
+            advance it or save a PDF history.
         </p>
         <div v-if="editing" class="mt-3">
             <div class="mb-3 flex flex-wrap items-center gap-3">

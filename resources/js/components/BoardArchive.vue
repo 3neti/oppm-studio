@@ -15,7 +15,11 @@ type RecordData = {
     items: BoardDecision[];
     narrative: { heading: string; text: string };
 };
-const props = defineProps<{ reviews: WeeklyReview[]; revision: string }>();
+const props = defineProps<{
+    project: string;
+    reviews: WeeklyReview[];
+    revision: string;
+}>();
 const meetings = computed(() =>
     props.reviews.filter((row) => row.snapshotOrigin),
 );
@@ -204,6 +208,7 @@ watch(
                     organization branding</label
                 >
                 <BookBranding
+                    :project="project"
                     v-if="branding && !activeProfile"
                     @saved="branding = false"
                     :from="from"
@@ -240,6 +245,7 @@ watch(
                         </li>
                     </ol>
                     <ProfilePdfLink
+                        :project="project"
                         class="mt-5 inline-block rounded-lg bg-teal-800 px-4 py-3 font-semibold text-white"
                         :href="bookUrl"
                         download
@@ -266,6 +272,7 @@ watch(
                         {{ comparing ? 'Back to meeting' : 'Compare meetings' }}
                     </button>
                     <ProfilePdfLink
+                        :project="project"
                         v-if="entry && !comparing"
                         class="rounded-lg bg-teal-800 px-3 py-2 font-semibold text-white"
                         :href="packet"

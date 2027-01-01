@@ -8,7 +8,12 @@ export type OrganizationProfile = {
     color: string;
     logo: string;
 };
-type Library = { profiles: OrganizationProfile[]; active: string };
+type Selection = { organization: string; id: string; number: number };
+type Library = {
+    revisions?: Selection[];
+    profiles: OrganizationProfile[];
+    active: string;
+};
 const key = 'studio.organizationProfiles.v1';
 export const profileError = ref('');
 export const exporting = ref(false);
@@ -23,8 +28,7 @@ export function checkProfile(raw: OrganizationProfile): OrganizationProfile {
         !organization.trim() ||
         organization.length > 48 ||
         /[\p{Cc}]/u.test(organization) ||
-        !reference.trim() ||
-        !/^[-A-Za-z0-9._ ]{1,32}$/.test(reference) ||
+        !/^[-A-Za-z0-9._ ]{0,32}$/.test(reference) ||
         !['Confidential', 'Internal', 'Restricted', 'Public'].includes(
             classification,
         ) ||
@@ -52,6 +56,15 @@ function load(): Library {
 
             return {
                 profiles: data.profiles.map(checkProfile),
+                revisions: Array.isArray(data.revisions)
+                    ? data.revisions.filter(
+                          (item: Selection) =>
+                              item &&
+                              Number.isInteger(item.number) &&
+                              item.number >= 1 &&
+                              item.number <= 99,
+                      )
+                    : [],
                 active: data.active,
             };
         }
@@ -82,9 +95,41 @@ export function clearProfiles() {
     localStorage.removeItem(key);
     library.value = { profiles: [], active: '' };
 }
-export function selectProfile(active: string, items = profiles.value) {
+export function selectedRevision(id: string) {
+    return (
+        library.value.revisions?.find(
+            (item) =>
+                item.id === id && item.organization === library.value.active,
+        )?.number ?? 1
+    );
+}
+export function chooseRevision(id: string, number: number) {
+    const organization = library.value.active;
+    const remaining = (library.value.revisions ?? []).filter(
+        (item) => item.id !== id || item.organization !== organization,
+    );
+
+    if (number > 1) {
+        remaining.push({ organization, id, number });
+    }
+
+    selectProfile(organization, profiles.value, remaining);
+}
+export function selectProfile(
+    active: string,
+    items = profiles.value,
+    revisions = library.value.revisions ?? [],
+) {
     try {
-        const data = { active, profiles: items };
+        const data = {
+            active,
+            profiles: items,
+            revisions: revisions.filter((row) =>
+                items.some(
+                    (profile) => profile.organization === row.organization,
+                ),
+            ),
+        };
         localStorage.setItem(key, JSON.stringify(data));
         library.value = data;
         profileError.value = '';
@@ -128,6 +173,7 @@ export async function exportProfile(
     url: string,
     profile: OrganizationProfile,
     preview = false,
+    documentRevision = 1,
 ) {
     if (exporting.value) {
         return;
@@ -152,6 +198,7 @@ export async function exportProfile(
         const body = new FormData();
         const params = new URL(url, location.href).searchParams;
         params.forEach((value, name) => body.set(name, value));
+        body.set('document_revision', String(documentRevision));
         const { logo, ...fields } = profile;
 
         for (const [name, value] of Object.entries(fields)) {

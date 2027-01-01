@@ -7,6 +7,7 @@ import { pdf } from '@/routes/studio';
 
 const props = defineProps<{
     project: string;
+    reviewDate?: string;
     name: string;
     revision: string;
     disabled: boolean;
@@ -178,6 +179,8 @@ function url(download: boolean) {
             </p>
             <div class="flex flex-wrap justify-end gap-2">
                 <ProfilePdfLink
+                    :project="project"
+                    :review-date="reviewDate"
                     preview
                     :href="valid ? url(false) : undefined"
                     :aria-disabled="!valid"
@@ -187,10 +190,12 @@ function url(download: boolean) {
                     >Preview PDF <ArrowUpRight :size="15"
                 /></ProfilePdfLink>
                 <ProfilePdfLink
+                    :project="project"
+                    :review-date="reviewDate"
                     :href="valid ? url(true) : undefined"
                     :aria-disabled="!valid"
                     download
-                    class="inline-flex items-center gap-2 rounded-lg bg-teal-800 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-900 aria-disabled:opacity-40"
+                    class="inline-flex flex-wrap items-center gap-2 rounded-lg bg-teal-800 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-900 aria-disabled:opacity-40"
                     ><Download :size="15" />Download PDF</ProfilePdfLink
                 >
             </div>

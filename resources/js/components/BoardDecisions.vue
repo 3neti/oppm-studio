@@ -156,6 +156,7 @@ defineExpose({ open, isOpen: () => !!dialog.value?.open });
             </button>
         </div>
         <BoardArchive
+            :project="project"
             v-if="archive && reviews.length"
             :revision="revision"
             :reviews="reviews"

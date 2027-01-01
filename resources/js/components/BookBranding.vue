@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import { documentReference } from '@/composables/documentReference';
 import type { OrganizationProfile } from '@/composables/organizationProfiles';
 import {
     profiles,
@@ -10,6 +11,7 @@ import {
 } from '@/composables/organizationProfiles';
 import { pdf } from '@/routes/studio';
 const props = defineProps<{
+    project?: string;
     from?: string;
     to?: string;
     revision?: string;
@@ -98,7 +100,19 @@ async function download(event: SubmitEvent) {
                     revision: props.revision,
                 },
             }),
-            data,
+            {
+                ...data,
+                reference:
+                    data.reference ||
+                    documentReference(
+                        data.organization,
+                        props.project ?? '',
+                        new URLSearchParams({
+                            book_from: props.from,
+                            book_to: props.to ?? '',
+                        }),
+                    ),
+            },
         );
         error.value = profileError.value;
 
@@ -149,7 +163,7 @@ async function download(event: SubmitEvent) {
                 }}</strong>
                 <p class="text-xs">
                     {{ classification }} ·
-                    {{ reference || 'Document reference' }}
+                    {{ reference || 'Automatic reference' }}
                 </p>
             </div>
         </div>
@@ -165,12 +179,11 @@ async function download(event: SubmitEvent) {
                     required
             /></label>
             <label
-                >Document reference<input
+                >Fixed reference (leave blank for automatic)<input
                     name="reference"
                     v-model="reference"
                     maxlength="32"
-                    required
-                    placeholder="BOARD-2026-12"
+                    placeholder="Automatic"
             /></label>
             <label
                 >Classification<select

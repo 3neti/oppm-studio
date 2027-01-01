@@ -240,11 +240,19 @@ it('records board rulings and reviews open actions independently of weekly relia
     $profile = array_diff_key($branding, ['book_from' => 1, 'book_to' => 1]);
     foreach ([[], ['size' => 'A3', 'appearance' => 'monochrome'], ['meeting' => '2026-12-28', 'packet' => 1, 'historical' => 1], ['meeting' => '2026-12-28', 'packet' => 1]] as $options) {
         $brandedSheet = $this->post(route('studio.brandedPdf'), $options + $profile)->assertOk();
-        expect(str_replace("\0", '', pdfPageCommands($brandedSheet->getContent())))->toContain('Sample organization', 'TEST-BOOK-01', 'RESTRICTED');
+        expect(str_replace("\0", '', pdfPageCommands($brandedSheet->getContent())))->toContain('Sample organization', 'TEST-BOOK-01', 'RESTRICTED', 'Rev. 01');
     }
     $this->post(route('studio.brandedPdf'), ['revision' => str_repeat('0', 64)] + $profile)->assertStatus(409);
     $this->post(route('studio.brandedPdf'), ['color' => 'bad'] + $profile)->assertSessionHasErrors('color');
     $custom = route('studio.brandedBook');
+    foreach ([$custom => $branding, route('studio.brandedPdf') => $profile, route('studio.brandedPdf').'?packet=1' => ['meeting' => '2026-12-28', 'packet' => 1, 'historical' => 1] + $profile] as $url => $data) {
+        $second = $this->post($url, ['document_revision' => 2] + $data)->assertOk();
+        expect(str_replace("\0", '', pdfPageCommands($second->getContent())))->toContain('TEST-BOOK-01', 'Rev. 02')->not->toContain('Rev. 01');
+        expect($second->headers->get('Content-Disposition'))->toContain('-rev-02.pdf');
+    }
+    foreach ([0, 100, 'wrong'] as $invalid) {
+        $this->post($custom, ['document_revision' => $invalid] + $branding)->assertSessionHasErrors('document_revision');
+    }
     $branded = $this->post($custom, $branding)->assertOk();
     expect(str_replace("\0", '', pdfPageCommands($branded->getContent())))->toContain('Sample organization', 'TEST-BOOK-01', 'RESTRICTED')->not->toContain('CONFIDENTIAL');
     $this->post($custom, ['logo' => UploadedFile::fake()->create('invalid.svg', 1, 'image/svg+xml'), 'classification' => 'Invalid', 'color' => 'red'] + $branding)->assertSessionHasErrors(['logo', 'classification', 'color']);

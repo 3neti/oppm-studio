@@ -134,11 +134,12 @@ final class BoardBookPdf
             $pdf->SetFont($font, 'B', 8);
             $pdf->Text(337, 579, $label);
             if ($this->brand) {
+                $pdf->Text(694, 579, $this->brand->revisionLabel());
                 $width = $pdf->GetStringWidth($this->brand->reference);
-                if ($width > 180) {
-                    $pdf->SetFont($font, 'B', 8 * 180 / $width);
+                if ($width > 157) {
+                    $pdf->SetFont($font, 'B', 8 * 157 / $width);
                 }
-                $pdf->Text(544, 579, $this->brand->reference);
+                $pdf->Text(529, 579, $this->brand->reference);
                 $pdf->SetFont($font, 'B', 8);
             }
             $pdf->Text(738, 579, sprintf('PAGE %02d / %02d', $page, $total));

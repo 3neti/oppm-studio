@@ -371,12 +371,13 @@ async function clear() {
                             }}
                         </p>
                         <p>
-                            Organization profiles and logos are stored
-                            separately in this browser until deleted. Selected
-                            branding is sent to generate PDFs. One encrypted
-                            draft stays until replaced, deleted or removed by
-                            your browser. Anyone using this profile can see its
-                            title, progress and save time and restore it.
+                            Organization profiles, logos, document references
+                            and revision selections are stored separately in
+                            this browser until deleted. Selected branding is
+                            sent to generate PDFs. One encrypted draft stays
+                            until replaced, deleted or removed by your browser.
+                            Anyone using this profile can see its title,
+                            progress and save time and restore it.
                         </p>
                     </div>
                     <section>

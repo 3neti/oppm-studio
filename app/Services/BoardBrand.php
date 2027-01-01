@@ -18,7 +18,7 @@ final readonly class BoardBrand
     /** @var list<int> */
     public array $light;
 
-    public function __construct(public string $name, public string $reference, public string $classification, string $color, public ?UploadedFile $logo)
+    public function __construct(public string $name, public string $reference, public string $classification, string $color, public ?UploadedFile $logo, public int $revision = 1)
     {
         $this->accent = array_map('hexdec', str_split(substr($color, 1), 2));
         $this->ink = $this->blend(0, 0.36);
@@ -32,10 +32,20 @@ final readonly class BoardBrand
         return array_map(fn (int $channel): int => (int) round($channel * $weight + $base * (1 - $weight)), $this->accent);
     }
 
+    public function revisionLabel(): string
+    {
+        return sprintf('Rev. %02d', $this->revision);
+    }
+
+    public function filenameSuffix(): string
+    {
+        return sprintf('-rev-%02d', $this->revision);
+    }
+
     public function markPages(SheetPdf $pdf, string $font, bool $monochrome): void
     {
         $pdf->SetAuthor($this->name);
-        $pdf->SetSubject($this->classification.' / '.$this->reference);
+        $pdf->SetSubject($this->classification.' / '.$this->reference.' / '.$this->revisionLabel());
         $scale = $pdf->getPageWidth() / WorkPlanRenderer::PAGE_SIZE[0];
         $total = $pdf->getNumPages();
         for ($page = 1; $page <= $total; $page++) {
@@ -51,7 +61,13 @@ final readonly class BoardBrand
             $pdf->SetFont($font, 'B', 8 * $scale);
             $pdf->Text(50 * $scale, 579 * $scale, $this->name);
             $pdf->Text(430 * $scale, 579 * $scale, strtoupper($this->classification));
-            $pdf->Text(526 * $scale, 579 * $scale, $this->reference);
+            $width = $pdf->GetStringWidth($this->reference);
+            if ($width > 172 * $scale) {
+                $pdf->SetFont($font, 'B', 8 * $scale * 172 * $scale / $width);
+            }
+            $pdf->Text(520 * $scale, 579 * $scale, $this->reference);
+            $pdf->SetFont($font, 'B', 8 * $scale);
+            $pdf->Text(704 * $scale, 579 * $scale, $this->revisionLabel());
             $pdf->Text(758 * $scale, 579 * $scale, sprintf('%02d / %02d', $page, $total));
         }
         $pdf->lastPage();
@@ -70,8 +86,8 @@ final readonly class BoardBrand
         $pdf->SetFont($font, 'B', 19);
         $pdf->MultiCell(780 - $x, 0, $this->name, 0, 'L', false, 1, $x, 62);
         $pdf->SetFont($font, 'B', 11);
-        $pdf->Text(47, 405, 'DOCUMENT REF.     /     '.$this->reference);
+        $pdf->Text(47, 405, 'DOCUMENT REF.     /     '.$this->reference.'     /     '.$this->revisionLabel());
         $pdf->SetFillColor(...$this->accent);
-        $pdf->Rect(0,0,842,7,'F');
+        $pdf->Rect(0, 0, 842, 7, 'F');
     }
 }
