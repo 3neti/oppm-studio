@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
-import type { GridData } from '@/composables/useGridInspection';
 
+import ExecutionTrends from '@/components/ExecutionTrends.vue';
+import type { ExecutionMapping } from '@/composables/executionGuide';
+import type { GridData } from '@/composables/useGridInspection';
 import { recordReview } from '@/routes/studio';
 
 type Metric = GridData['dashboard'][number];
@@ -18,6 +20,7 @@ export type WeeklyReview = {
 };
 const props = defineProps<{
     history: WeeklyReview[];
+    mapping: ExecutionMapping | null;
     revision: string;
     dashboard: Metric[];
     wig: string;
@@ -25,6 +28,7 @@ const props = defineProps<{
     owners: string[];
 }>();
 const emit = defineEmits<{ close: [] }>();
+const trends = ref(false);
 const index = ref(props.history.length);
 const saved = computed(() => props.history[index.value]);
 const previous = computed(() => props.history[index.value - 1]);
@@ -104,7 +108,7 @@ function canClose() {
         (!form.isDirty || window.confirm('Discard unsaved review changes?'))
     );
 }
-defineExpose({ canClose });
+defineExpose({ canClose, index, trends });
 </script>
 <template>
     <aside
@@ -122,8 +126,38 @@ defineExpose({ canClose });
                 Back to map
             </button>
         </div>
+        <div class="mt-3 flex gap-1 rounded-lg bg-teal-900/10 p-1">
+            <button
+                type="button"
+                class="flex-1 rounded-md p-2 font-semibold aria-pressed:bg-teal-800 aria-pressed:text-white"
+                :aria-pressed="!trends"
+                @click="trends = false"
+            >
+                Review
+            </button>
+            <button
+                type="button"
+                class="flex-1 rounded-md p-2 font-semibold aria-pressed:bg-teal-800 aria-pressed:text-white"
+                :aria-pressed="trends"
+                :disabled="form.processing"
+                @click="trends = true"
+            >
+                Trends
+            </button>
+        </div>
+        <ExecutionTrends
+            v-if="trends"
+            :history="history"
+            :initial="index"
+            :dashboard="dashboard"
+            :mapping="mapping"
+            @open="
+                index = $event;
+                trends = false;
+            "
+        />
         <select
-            v-if="history.length"
+            v-if="!trends && history.length"
             v-model="index"
             aria-label="Review history"
             class="mt-3"
@@ -135,17 +169,17 @@ defineExpose({ canClose });
             </option>
         </select>
         <p
-            v-if="saved"
+            v-if="!trends && saved"
             class="mt-2 rounded-lg bg-teal-100 p-2 font-semibold"
             role="status"
         >
             Snapshot saved · The sheet shows the live plan.
         </p>
-        <p class="mt-3 text-xs font-bold text-teal-800">
+        <p v-if="!trends" class="mt-3 text-xs font-bold text-teal-800">
             {{ saved?.cutoff ?? cutoff }} · WIG
         </p>
-        <p class="mt-1">{{ saved?.wig ?? wig }}</p>
-        <form @submit.prevent="save">
+        <p v-if="!trends" class="mt-1">{{ saved?.wig ?? wig }}</p>
+        <form v-if="!trends" @submit.prevent="save">
             <div v-if="!saved" class="mt-3 grid grid-cols-2 gap-2">
                 <label
                     >Review date<input

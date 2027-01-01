@@ -31,6 +31,7 @@ use App\Http\Requests\StudioTaskRequest;
 use App\Http\Requests\StudioTimelineRequest;
 use App\Http\Requests\StudioUpdateRequest;
 use App\Http\Requests\StudioYamlRequest;
+use App\Services\LocalProjects;
 use App\Services\OppmYamlLoader;
 use App\Services\PlanComparison;
 use App\Services\ProjectNoteReview;
@@ -65,6 +66,58 @@ class StudioController extends Controller
     public static function hasWork(): bool
     {
         return RequireStudioPlan::active();
+    }
+
+    public function localProjects(LocalProjects $projects): InertiaResponse
+    {
+        $catalog = $projects->catalog(request());
+        $cards = [];
+        foreach ($catalog as $key => $item) {
+            $saved = $projects->saved($key);
+            $description = $item['description'];
+            if ($saved) {
+                $plan = $this->builder->guestPlan($saved['draft']);
+                $progress = app(PlanComparison::class)->progress($plan);
+                $description = $plan->project().' · '.$progress['complete'].' of '.$progress['tasks'].' tasks complete · '.count($saved['draft']['weeklyReviews'] ?? []).' reviews';
+            }
+            $cards[] = [
+                'savedAt' => $saved['savedAt'] ?? null,
+                'key' => $key,
+                'title' => $item['title'],
+                'description' => $description,
+                'reference' => isset($item['pdf']),
+            ];
+        }
+
+        return Inertia::render('MyProjects', [
+            'projects' => $cards, 'privateKey' => session(LocalProjects::ACTIVE.'.key'), 'saveError' => session('saveError'),
+            'active' => self::hasWork() ? $this->sample()->project() : null,
+            'revision' => hash('sha256', $this->draftPayload()),
+        ]);
+    }
+
+    public function localReference(string $project, LocalProjects $projects): Response
+    {
+        $pdf = $projects->catalog(request())[$project]['pdf'] ?? null;
+        abort_unless($pdf, 404);
+
+        return response(base64_decode($pdf, true), 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline', 'Cache-Control' => 'private, no-store']);
+    }
+
+    public function openLocalProject(string $project, LocalProjects $projects, StudioYaml $yaml): RedirectResponse
+    {
+        $item = $projects->catalog(request())[$project] ?? null;
+        abort_unless($item, 404);
+        if (request()->input('revision') !== hash('sha256', $this->draftPayload()) || (self::hasWork() && ! request()->boolean('replace'))) {
+            throw ValidationException::withMessages(['plan' => 'The active plan changed. Refresh My Projects before opening another copy.']);
+        }
+        $saved = $projects->saved($project);
+        $draft = $saved['draft'] ?? $yaml->import($item['yaml']);
+        $this->builder->guestPlan($draft);
+        $response = $this->replaceDraft($draft);
+        session()->put([LocalProjects::ACTIVE => ['key' => $project, 'version' => $saved['version'] ?? 'initial', 'savedAt' => $saved['savedAt'] ?? null], self::UNDO => $saved['undo'] ?? [], self::REDO => $saved['redo'] ?? []]);
+
+        return $response;
     }
 
     public function exampleSchedule(string $example, StudioExamples $examples, StudioScheduleRequest $request): JsonResponse
@@ -156,6 +209,7 @@ class StudioController extends Controller
         $snapshot = $examples->executionSnapshot($draft);
 
         return Inertia::render('Studio', [
+            'localProjects' => LocalProjects::available(request()), 'localProject' => session(LocalProjects::ACTIVE),
             'execution' => $draft['execution'] ?? $draft['source']['execution'] ?? null,
             'weeklyReviews' => $draft['weeklyReviews'] ?? [],
             'taskKeys' => $this->taskOrder($plan),
@@ -1333,6 +1387,9 @@ class StudioController extends Controller
         if (empty($changes['source']) && ! StudioYaml::testFixture()) {
             throw ValidationException::withMessages(['plan' => 'This copy has no starting plan. Open a guest export instead.']);
         }
+        if (! request()->routeIs('studio.reset')) {
+            session()->forget(LocalProjects::ACTIVE);
+        }
         session()->put(self::DRAFT, $changes);
         session()->forget([self::UNDO, self::REDO]);
 
@@ -1407,6 +1464,12 @@ class StudioController extends Controller
 
     public function reset(StudioPlanSchema $schema): RedirectResponse
     {
+        if ($key = session(LocalProjects::ACTIVE.'.key')) {
+            $item = app(LocalProjects::class)->catalog(request())[$key] ?? null;
+            abort_unless($item, 404);
+
+            return $this->replaceDraft(app(StudioYaml::class)->import($item['yaml']));
+        }
         if ($source = session(self::DRAFT.'.source')) {
             return $this->replaceDraft($schema->draft(['oppm' => $source]));
         }

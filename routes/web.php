@@ -3,10 +3,14 @@
 use App\Http\Controllers\GalleryController;
 use App\Http\Controllers\StudioController;
 use App\Http\Middleware\RequireStudioPlan;
+use App\Http\Middleware\SaveLocalProject;
 use App\Services\BetaActivity;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [GalleryController::class, 'index'])->middleware('throttle:60,1,gallery')->name('home');
+Route::get('my-projects', [StudioController::class, 'localProjects'])->name('myProjects');
+Route::post('my-projects/{project}', [StudioController::class, 'openLocalProject'])->whereAlphaNumeric('project')->name('openLocalProject');
+Route::get('my-projects/{project}/reference', [StudioController::class, 'localReference'])->whereAlphaNumeric('project')->name('localReference');
 Route::get('the-first-100-orders', [GalleryController::class, 'article'])->middleware('throttle:60,1,gallery')->name('article');
 Route::get('publications', [GalleryController::class, 'publications'])->middleware('throttle:60,1,gallery')->name('publications');
 Route::get('publications/{document}.pdf', [GalleryController::class, 'publication'])
@@ -17,7 +21,7 @@ Route::delete('studio/guest-data', [GalleryController::class, 'clearGuestData'])
 Route::get('examples/{example}.{format}', [GalleryController::class, 'download'])
     ->whereIn('format', ['pdf', 'yaml'])->middleware('throttle:30,1,downloads')->name('examples.download');
 
-Route::prefix('studio')->middleware(['throttle:180,1,workspace', RequireStudioPlan::class])->controller(StudioController::class)->group(function (): void {
+Route::prefix('studio')->middleware(['throttle:180,1,workspace', RequireStudioPlan::class, SaveLocalProject::class])->controller(StudioController::class)->group(function (): void {
     Route::get('/', '__invoke')->name('studio');
     Route::get('examples/{example}/schedule', 'exampleSchedule')->middleware('throttle:120,1,preview')->name('studio.exampleSchedule');
     Route::post('examples/{example}', 'startExample')->name('studio.startExample');

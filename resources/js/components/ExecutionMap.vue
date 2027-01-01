@@ -3,6 +3,8 @@ import { X } from '@lucide/vue';
 import { computed } from 'vue';
 import PresentationControls from '@/components/PresentationControls.vue';
 import type { executionGuide } from '@/composables/executionGuide';
+import { trendHeadline } from '@/composables/executionTrends';
+import type { PresentationHistory } from '@/composables/executionTrends';
 
 export type ReviewDay = 1 | 14 | 21;
 export type ReviewData = {
@@ -12,9 +14,34 @@ export type ReviewData = {
     decision: string;
 };
 const props = defineProps<{
+    history: PresentationHistory | null;
     guide: ReturnType<typeof executionGuide> | null;
     reviews: Record<ReviewDay, ReviewData> | null;
 }>();
+const trends = defineModel<boolean>('trends', { required: true });
+const comparisons = computed(
+    () =>
+        props.history?.charts.flatMap((chart) => {
+            if (stop.value !== chart.step) {
+                return [];
+            }
+
+            const prior = chart.points.at(-2),
+                latest = chart.points.at(-1);
+
+            if (!prior || !latest) {
+                return [];
+            }
+
+            return [
+                (chart.label || chart.title) +
+                    ' · ' +
+                    prior.detail +
+                    ' → ' +
+                    latest.detail,
+            ];
+        }) ?? [],
+);
 const step = defineModel<number>({ required: true });
 const day = defineModel<ReviewDay>('day', { required: true });
 defineEmits<{ close: []; edit: []; review: [] }>();
@@ -192,7 +219,29 @@ const briefing = computed(() => {
         },
     ];
 });
-const currentStop = computed(() => briefing.value[stop.value ?? 0]);
+const currentStop = computed(() => {
+    const index = stop.value ?? 0;
+    const item = briefing.value[index];
+
+    if (!trends.value || !props.history) {
+        return item;
+    }
+
+    const headline = trendHeadline(props.history, index);
+
+    if (!headline) {
+        return item;
+    }
+
+    return {
+        ...item,
+        headline,
+        cue:
+            index === 5
+                ? 'Which commitments need a new owner or deadline?'
+                : item.cue,
+    };
+});
 </script>
 <template>
     <aside
@@ -271,6 +320,14 @@ const currentStop = computed(() => briefing.value[stop.value ?? 0]);
                     {{ i + 1 }}
                 </button>
             </div>
+            <button
+                v-if="history"
+                class="mt-2 w-full cursor-pointer rounded-lg border border-teal-700 p-2 font-semibold"
+                :aria-pressed="trends"
+                @click="trends = !trends"
+            >
+                {{ trends ? 'Hide trends' : 'Show trends' }}
+            </button>
             <section aria-live="polite" aria-atomic="true" class="mt-4">
                 <div
                     class="flex justify-between text-xs font-semibold tracking-wide text-teal-800"
@@ -288,6 +345,13 @@ const currentStop = computed(() => briefing.value[stop.value ?? 0]);
                 <p class="text-sm leading-relaxed">
                     “{{ currentStop.script }}”
                 </p>
+                <div
+                    v-if="comparisons.length"
+                    class="mt-3 text-sm text-teal-800"
+                >
+                    <strong>Last two reviews</strong>
+                    <p v-for="line in comparisons" :key="line">{{ line }}</p>
+                </div>
                 <p class="mt-3 rounded-lg bg-[#deeee7] p-3">
                     <strong
                         class="mb-1 block text-xs tracking-wide text-teal-800 uppercase"

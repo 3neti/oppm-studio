@@ -34,7 +34,7 @@ class GuestStudioOnly
             }
         }
 
-        if ($request->routeIs('home')) {
+        if ($request->routeIs('home', 'myProjects')) {
             $response->headers->set('Cache-Control', 'private, no-store');
         }
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Data\DashboardItemData;
 use App\Data\OppmData;
 use App\Http\Middleware\RequireStudioPlan;
+use App\Services\LocalProjects;
 use App\Services\PlanComparison;
 use App\Services\StudioExamples;
 use App\Services\StudioPlanBuilder;
@@ -31,6 +32,7 @@ class GalleryController extends Controller
         }
 
         return Inertia::render('Welcome', [
+            'localProjects' => LocalProjects::available(request()),
             'missingPlan' => session('missingPlan', false),
             'currencies' => DashboardItemData::CURRENCIES,
             'canResumeMap' => $active !== null && $this->examples->executionSnapshot($draft) !== null,

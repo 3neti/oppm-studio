@@ -17,7 +17,15 @@ import {
     Undo2,
     Redo2,
 } from '@lucide/vue';
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    onUnmounted,
+    ref,
+    watch,
+} from 'vue';
 import DashboardInspector from '@/components/DashboardInspector.vue';
 import ExecutionEvidence from '@/components/ExecutionEvidence.vue';
 import ExecutionInspector from '@/components/ExecutionInspector.vue';
@@ -32,6 +40,7 @@ import ObjectiveInspector from '@/components/ObjectiveInspector.vue';
 import PlanComparison from '@/components/PlanComparison.vue';
 import type { ComparisonRow } from '@/components/PlanComparison.vue';
 import PlanHealth from '@/components/PlanHealth.vue';
+import PresentationTrends from '@/components/PresentationTrends.vue';
 import RiskInspector from '@/components/RiskInspector.vue';
 import RolesInspector from '@/components/RolesInspector.vue';
 import StudioAiReview from '@/components/StudioAiReview.vue';
@@ -45,11 +54,12 @@ import TimelineInspector from '@/components/TimelineInspector.vue';
 import type { ReviewFinding } from '@/composables/aiReview';
 import { executionGuide } from '@/composables/executionGuide';
 import type { ExecutionMapping } from '@/composables/executionGuide';
+import { presentationHistory } from '@/composables/executionTrends';
 import { planHealth } from '@/composables/planHealth';
 import type { HealthFinding } from '@/composables/planHealth';
 import { useGridInspection } from '@/composables/useGridInspection';
 import type { GridData } from '@/composables/useGridInspection';
-import { home } from '@/routes';
+import { home, myProjects } from '@/routes';
 import {
     reorderObjective,
     reorderRole,
@@ -73,6 +83,12 @@ type Primitive = {
 
 const props = defineProps<
     GridData & {
+        localProjects: boolean;
+        localProject: {
+            key: string;
+            version: string;
+            savedAt: string | null;
+        } | null;
         weeklyReviews: WeeklyReview[];
         execution: ExecutionMapping | null;
         taskKeys: number[];
@@ -160,6 +176,18 @@ const guide = computed(() =>
 );
 const mapDay = ref<ReviewDay>(1);
 const presentationStop = ref<number | null>(null);
+const boardHistory = computed(() =>
+    presentationHistory(props.weeklyReviews, props.dashboard, props.execution),
+);
+const showTrends = ref(false);
+watch(presentationStop, (step) => {
+    showTrends.value = step !== null && [0, 1, 2, 5].includes(step);
+});
+const visibleHistory = computed(() =>
+    mapOpen.value && presentationStop.value !== null && showTrends.value
+        ? boardHistory.value
+        : null,
+);
 const visibleDay = computed(() =>
     presentationStop.value === null ? mapDay.value : 14,
 );
@@ -262,7 +290,9 @@ function visitDraft(
     if (resetDraft) {
         if (
             !window.confirm(
-                'Reset this session to its starting plan? Your saved browser copy will remain available.',
+                props.localProject
+                    ? 'Reset this project to its original local copy? This replaces its saved edits and clears undo history.'
+                    : 'Reset this session to its starting plan? Your saved browser copy will remain available.',
             )
         ) {
             return;
@@ -572,6 +602,114 @@ watch(
     },
     { flush: 'post' },
 );
+function rememberView() {
+    if (!props.localProject) {
+        return;
+    }
+
+    try {
+        localStorage.setItem(
+            'studio.view.' + props.localProject.key,
+            JSON.stringify({
+                focus: focus.value,
+                zoom: zoom.value,
+                mode: mapOpen.value ? previousMode : workMode.value,
+                x: viewport.value?.scrollLeft,
+                y: viewport.value?.scrollTop,
+                map: mapOpen.value,
+                discipline: discipline.value,
+                stop: presentationStop.value,
+                trends: showTrends.value,
+                review: reviewing.value,
+                reviewIndex: reviewPanel.value?.index,
+                reviewTrends: reviewPanel.value?.trends,
+            }),
+        );
+    } catch {
+        // Browser storage can be disabled independently of local project saves.
+    }
+}
+watch(
+    [
+        focus,
+        zoom,
+        workMode,
+        mapOpen,
+        discipline,
+        presentationStop,
+        showTrends,
+        reviewing,
+        () => reviewPanel.value?.index,
+        () => reviewPanel.value?.trends,
+    ],
+    rememberView,
+    { flush: 'post' },
+);
+function restoreView() {
+    if (!props.localProject || props.startBlank) {
+        return;
+    }
+
+    try {
+        const view = JSON.parse(
+            localStorage.getItem('studio.view.' + props.localProject.key) ??
+                'null',
+        );
+
+        if (!view) {
+            return;
+        }
+
+        focus.value = view.focus === true;
+
+        if (Number.isFinite(view.zoom)) {
+            zoom.value = Math.max(0.5, Math.min(5, view.zoom));
+        }
+
+        if (workModes.some((m) => m.name === view.mode)) {
+            workMode.value = view.mode;
+        }
+
+        if (view.map === true) {
+            toggleMap();
+
+            if ([0, 1, 2, 3].includes(view.discipline)) {
+                discipline.value = view.discipline;
+            }
+
+            if ([0, 1, 2, 3, 4, 5, 6].includes(view.stop)) {
+                presentationStop.value = view.stop;
+            }
+
+            reviewing.value = view.review === true;
+            nextTick(() => {
+                showTrends.value = view.trends === true;
+
+                if (reviewPanel.value) {
+                    if (
+                        Number.isInteger(view.reviewIndex) &&
+                        view.reviewIndex >= 0 &&
+                        view.reviewIndex <= props.weeklyReviews.length
+                    ) {
+                        reviewPanel.value.index = view.reviewIndex;
+                    }
+
+                    reviewPanel.value.trends = view.reviewTrends === true;
+                }
+            });
+        }
+
+        requestAnimationFrame(() =>
+            requestAnimationFrame(() =>
+                viewport.value?.scrollTo(view.x || 0, view.y || 0),
+            ),
+        );
+    } catch {
+        // Ignore an invalid view preference and open the saved plan.
+    }
+}
+let removeProjectHeader: (() => void) | undefined;
+
 let observer: ResizeObserver | undefined;
 onMounted(() => {
     window.addEventListener('keydown', historyShortcut);
@@ -579,6 +717,20 @@ onMounted(() => {
         available.value = entry.contentRect;
     });
     observer.observe(viewport.value!);
+    removeProjectHeader = router.on('before', (event) => {
+        const project = props.localProject;
+
+        if (
+            project &&
+            event.detail.visit.method !== 'get' &&
+            event.detail.visit.url.origin === location.origin
+        ) {
+            event.detail.visit.headers['X-Studio-Project'] =
+                project.key + ':' + project.version;
+        }
+    });
+    window.addEventListener('pagehide', rememberView);
+    restoreView();
     const requested = Number(
         new URLSearchParams(window.location.search).get('mapDay'),
     );
@@ -590,6 +742,11 @@ onMounted(() => {
         toggleMap();
         mapDay.value = requested;
     }
+});
+onBeforeUnmount(() => {
+    rememberView();
+    removeProjectHeader?.();
+    window.removeEventListener('pagehide', rememberView);
 });
 onUnmounted(() => {
     observer?.disconnect();
@@ -1154,6 +1311,22 @@ function onScroll() {
                 </svg>
                 OPPM Studio
             </Link>
+            <Link
+                v-if="
+                    localProjects &&
+                    !configuring &&
+                    !inspecting &&
+                    !saving &&
+                    !moving
+                "
+                :href="myProjects()"
+                @click.capture="
+                    if (reviewPanel && !reviewPanel.canClose())
+                        $event.preventDefault();
+                "
+                class="font-semibold text-teal-800 hover:underline"
+                >My Projects</Link
+            >
             <StudioStart
                 v-if="!preview"
                 ref="startDialog"
@@ -2123,6 +2296,12 @@ function onScroll() {
                     </template>
                 </aside>
             </section>
+            <PresentationTrends
+                v-if="visibleHistory"
+                class="max-lg:hidden!"
+                :history="visibleHistory"
+                :step="presentationStop ?? 0"
+            />
             <PlanHealth
                 v-if="healthOpen"
                 v-bind="health"
@@ -2267,6 +2446,7 @@ function onScroll() {
                 v-if="mapOpen && reviewing"
                 ref="reviewPanel"
                 :history="weeklyReviews"
+                :mapping="execution"
                 :revision="revision"
                 :dashboard="dashboard"
                 :wig="execution?.wig || header.objective"
@@ -2296,48 +2476,58 @@ function onScroll() {
                 @edit="editMap"
                 @review="startReview"
                 :guide="guide"
+                :history="boardHistory"
+                v-model:trends="showTrends"
                 v-model="discipline"
                 v-model:day="mapDay"
                 v-model:stop="presentationStop"
                 :reviews="executionMap"
                 @close="toggleMap"
             >
-                <svg
-                    :viewBox="box.join(' ')"
-                    role="img"
-                    :aria-label="
-                        guide?.project ?? 'The First 100 Orders · Day 14'
-                    "
-                    style="
-                        width: 100%;
-                        height: 100%;
-                        display: block;
-                        white-space: pre;
-                        font-kerning: none;
-                        text-rendering: geometricPrecision;
-                    "
-                >
-                    <rect
-                        :x="box[0]"
-                        :y="box[1]"
-                        :width="box[2]"
-                        :height="box[3]"
-                        fill="white"
-                    />
-                    <component
-                        v-for="(item, index) in mapPreview ?? elements"
-                        v-memo="[item]"
-                        :key="index"
-                        :is="item.tag"
-                        v-bind="item.attrs"
+                <div style="display: flex; width: 100%; height: 100%; gap: 1vw">
+                    <svg
+                        :viewBox="box.join(' ')"
+                        role="img"
+                        :aria-label="
+                            guide?.project ?? 'The First 100 Orders · Day 14'
+                        "
+                        style="
+                            width: 100%;
+                            min-width: 0;
+                            height: 100%;
+                            display: block;
+                            white-space: pre;
+                            font-kerning: none;
+                            text-rendering: geometricPrecision;
+                        "
                     >
-                        {{ item.text }}
-                    </component>
-                    <ExecutionEvidence
-                        :paper="paper"
-                        :highlights="highlights"
+                        <rect
+                            :x="box[0]"
+                            :y="box[1]"
+                            :width="box[2]"
+                            :height="box[3]"
+                            fill="white"
+                        />
+                        <component
+                            v-for="(item, index) in mapPreview ?? elements"
+                            v-memo="[item]"
+                            :key="index"
+                            :is="item.tag"
+                            v-bind="item.attrs"
+                        >
+                            {{ item.text }}
+                        </component>
+                        <ExecutionEvidence
+                            :paper="paper"
+                            :highlights="highlights"
+                        />
+                    </svg>
+                    <PresentationTrends
+                        v-if="visibleHistory"
+                        :history="visibleHistory"
+                        :step="presentationStop ?? 0"
                     />
-                </svg>
+                </div>
             </ExecutionMap>
         </div>
         <footer
@@ -2374,7 +2564,18 @@ function onScroll() {
                 :disabled="saving || inspecting || !!moving"
                 @changed="localDialog?.refresh()"
             />
+            <span
+                v-if="localProject"
+                class="font-medium text-teal-800"
+                role="status"
+                >{{
+                    localProject.savedAt
+                        ? 'Saved on this Mac'
+                        : 'Changes save on this Mac'
+                }}</span
+            >
             <LocalDraft
+                v-else
                 ref="localDialog"
                 :autosave-from="autosaveFrom"
                 :project="project"
