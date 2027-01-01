@@ -3,6 +3,8 @@ import { computed, ref } from 'vue';
 import type { BoardDecision } from '@/components/BoardDecisions.vue';
 import type { WeeklyReview } from '@/components/ExecutionReview.vue';
 import MeetingComparison from '@/components/MeetingComparison.vue';
+import ProfilePdfLink from '@/components/ProfilePdfLink.vue';
+import ProfilePicker from '@/components/ProfilePicker.vue';
 import { meetingSummary } from '@/composables/decisionRegister';
 
 import { pdf } from '@/routes/studio';
@@ -134,29 +136,30 @@ function download() {
                         }}
                     </p>
                 </div>
-                <a
+                <ProfilePdfLink
                     v-if="origin"
                     class="rounded-lg bg-teal-800 px-3 py-2 font-semibold text-white"
                     :href="documentUrl(true, true)"
                     download
-                    >Historical packet PDF</a
+                    >Historical packet PDF</ProfilePdfLink
                 >
             </div>
             <div class="flex flex-wrap items-center gap-3">
-                <a
+                <ProfilePdfLink
                     class="font-semibold underline"
                     :href="documentUrl(true)"
                     download
-                    >Current OPPM + summary PDF</a
+                    >Current OPPM + summary PDF</ProfilePdfLink
                 >
-                <a
+                <ProfilePdfLink
                     class="font-semibold underline"
                     :href="documentUrl(false)"
                     download
-                    >Summary PDF</a
+                    >Summary PDF</ProfilePdfLink
                 >
                 <span class="text-xs">A4 landscape</span>
             </div>
+            <ProfilePicker />
             <div ref="report">
                 <section
                     v-for="group in sections"

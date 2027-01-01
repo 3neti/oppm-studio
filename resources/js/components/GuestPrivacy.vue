@@ -2,6 +2,7 @@
 import { router, usePage } from '@inertiajs/vue3';
 import { ShieldCheck, Trash2, X } from '@lucide/vue';
 import { nextTick, onMounted, ref } from 'vue';
+import { clearProfiles } from '@/composables/organizationProfiles';
 import { draftState } from '@/lib/guestDraft';
 import { home } from '@/routes';
 import { clearGuestData } from '@/routes/studio';
@@ -122,6 +123,7 @@ async function clear() {
     }
 
     try {
+        clearProfiles();
         localStorage.setItem('studio.clearTime', String(Date.now()));
     } catch {
         message += ' Close other Studio tabs on this device.';
@@ -220,9 +222,9 @@ async function clear() {
                 <div v-if="confirming" class="space-y-4 p-5">
                     <p>
                         This ends your guest session, including undo and redo
-                        history, deletes the saved plan in this browser profile
-                        and turns off autosave. The saved plan may differ from
-                        the one open now.
+                        history, deletes the saved plan and organization
+                        profiles in this browser and turns off autosave. The
+                        saved plan may differ from the one open now.
                     </p>
                     <p class="rounded-lg bg-amber-50 p-3 text-amber-950">
                         This cannot be undone. Cancel and export YAML first if
@@ -369,10 +371,12 @@ async function clear() {
                             }}
                         </p>
                         <p>
-                            One encrypted draft stays until replaced, deleted or
-                            removed by your browser. Anyone using this profile
-                            can see its title, progress and save time and
-                            restore it.
+                            Organization profiles and logos are stored
+                            separately in this browser until deleted. Selected
+                            branding is sent to generate PDFs. One encrypted
+                            draft stays until replaced, deleted or removed by
+                            your browser. Anyone using this profile can see its
+                            title, progress and save time and restore it.
                         </p>
                     </div>
                     <section>

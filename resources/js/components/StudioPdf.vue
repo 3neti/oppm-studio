@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ArrowUpRight, Download, FileText, X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import ProfilePdfLink from '@/components/ProfilePdfLink.vue';
+import ProfilePicker from '@/components/ProfilePicker.vue';
 import { pdf } from '@/routes/studio';
 
 const props = defineProps<{
@@ -84,6 +86,7 @@ function url(download: boolean) {
                 </button>
             </div>
             <p class="mt-1 text-xs text-slate-600">{{ project }}</p>
+            <ProfilePicker />
             <fieldset class="mt-5">
                 <legend class="mb-2 font-semibold">
                     Paper size
@@ -174,20 +177,21 @@ function url(download: boolean) {
                 changes. Preview opens the full page in a new tab.
             </p>
             <div class="flex flex-wrap justify-end gap-2">
-                <a
+                <ProfilePdfLink
+                    preview
                     :href="valid ? url(false) : undefined"
                     :aria-disabled="!valid"
                     target="_blank"
                     rel="noopener"
                     class="inline-flex items-center gap-2 rounded-lg border border-teal-700 px-3 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-50 aria-disabled:opacity-40"
                     >Preview PDF <ArrowUpRight :size="15"
-                /></a>
-                <a
+                /></ProfilePdfLink>
+                <ProfilePdfLink
                     :href="valid ? url(true) : undefined"
                     :aria-disabled="!valid"
                     download
                     class="inline-flex items-center gap-2 rounded-lg bg-teal-800 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-900 aria-disabled:opacity-40"
-                    ><Download :size="15" />Download PDF</a
+                    ><Download :size="15" />Download PDF</ProfilePdfLink
                 >
             </div>
         </dialog>

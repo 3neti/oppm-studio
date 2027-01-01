@@ -30,6 +30,8 @@ Route::prefix('studio')->middleware(['throttle:180,1,workspace', RequireStudioPl
     Route::get('blank.pdf', 'blankPdf')->middleware('throttle:30,1,downloads')->name('studio.blankPdf');
     Route::get('execution/archive/{date}', 'archiveMeeting')->middleware('throttle:120,1,preview')->name('studio.archiveMeeting');
     Route::get('execution/compare/{earlier}/{later}', 'compareMeetings')->middleware('throttle:120,1,preview')->name('studio.compareMeetings');
+    Route::post('pdf/branded', 'pdf')->middleware('throttle:30,1,downloads')->name('studio.brandedPdf');
+    Route::post('book/branded', 'pdf')->middleware('throttle:30,1,downloads')->name('studio.brandedBook');
     Route::get('pdf', 'pdf')->middleware('throttle:30,1,downloads')->name('studio.pdf');
     Route::patch('timeline/order', 'reorderPeriod')->name('studio.reorderPeriod');
     Route::patch('timeline/period', 'changePeriod')->name('studio.changePeriod');

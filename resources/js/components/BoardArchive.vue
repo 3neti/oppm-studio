@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { BoardDecision } from '@/components/BoardDecisions.vue';
+import BookBranding from '@/components/BookBranding.vue';
 import type { WeeklyReview } from '@/components/ExecutionReview.vue';
 import MeetingComparison from '@/components/MeetingComparison.vue';
+import ProfilePdfLink from '@/components/ProfilePdfLink.vue';
+import ProfilePicker from '@/components/ProfilePicker.vue';
 import { meetingSummary } from '@/composables/decisionRegister';
+import { activeProfile } from '@/composables/organizationProfiles';
 import { archiveMeeting, pdf } from '@/routes/studio';
 
 type RecordData = {
@@ -16,6 +20,7 @@ const meetings = computed(() =>
     props.reviews.filter((row) => row.snapshotOrigin),
 );
 const bookOpen = ref(false);
+const branding = ref(false);
 const from = ref(meetings.value.at(-12)?.date ?? meetings.value[0]?.date);
 const to = ref(meetings.value.at(-1)?.date ?? '');
 const included = computed(() =>
@@ -190,34 +195,56 @@ watch(
             <p v-if="included.length < 2 || included.length > 12" role="alert">
                 Select a later end date and include up to 12 packets.
             </p>
-            <template v-else>
-                <h4 class="font-bold">Confidential · A4 landscape</h4>
-                <div class="my-3 rounded-lg bg-teal-100/70 p-4">
-                    <strong
-                        >OPPM Studio cover · Linked contents · Executive
-                        overview</strong
-                    >
-                    <p>
-                        Includes the project leader, reporting period and a
-                        numbered confidentiality footer on every page.
-                    </p>
-                </div>
-                <ol class="space-y-2">
-                    <li
-                        v-for="row in included"
-                        :key="row.date"
-                        class="flex flex-wrap justify-between gap-2 rounded-lg border border-teal-900/15 bg-white p-3"
-                    >
+            <template v-else
+                ><ProfilePicker />
+                <label
+                    v-if="!activeProfile"
+                    class="mb-4 flex cursor-pointer items-center gap-2 font-semibold"
+                    ><input type="checkbox" v-model="branding" />Use
+                    organization branding</label
+                >
+                <BookBranding
+                    v-if="branding && !activeProfile"
+                    @saved="branding = false"
+                    :from="from"
+                    :to="to"
+                    :revision="revision"
+                />
+                <template v-else>
+                    <h4 class="font-bold">
+                        {{ activeProfile?.classification ?? 'Confidential' }} ·
+                        A4 landscape
+                    </h4>
+                    <div class="my-3 rounded-lg bg-teal-100/70 p-4">
                         <strong
-                            >{{ row.date }} · {{ row.snapshotOrigin }}</strong
-                        ><span>OPPM + meeting summary</span>
-                    </li>
-                </ol>
-                <a
-                    class="mt-5 inline-block rounded-lg bg-teal-800 px-4 py-3 font-semibold text-white"
-                    :href="bookUrl"
-                    download
-                    >Download reporting book PDF</a
+                            >{{
+                                activeProfile?.organization ?? 'OPPM Studio'
+                            }}
+                            cover · Linked contents · Executive overview</strong
+                        >
+                        <p>
+                            Includes the project leader, reporting period and a
+                            numbered confidentiality footer on every page.
+                        </p>
+                    </div>
+                    <ol class="space-y-2">
+                        <li
+                            v-for="row in included"
+                            :key="row.date"
+                            class="flex flex-wrap justify-between gap-2 rounded-lg border border-teal-900/15 bg-white p-3"
+                        >
+                            <strong
+                                >{{ row.date }} ·
+                                {{ row.snapshotOrigin }}</strong
+                            ><span>OPPM + meeting summary</span>
+                        </li>
+                    </ol>
+                    <ProfilePdfLink
+                        class="mt-5 inline-block rounded-lg bg-teal-800 px-4 py-3 font-semibold text-white"
+                        :href="bookUrl"
+                        download
+                        >Download reporting book PDF</ProfilePdfLink
+                    ></template
                 >
             </template>
         </section>
@@ -238,15 +265,16 @@ watch(
                     >
                         {{ comparing ? 'Back to meeting' : 'Compare meetings' }}
                     </button>
-                    <a
+                    <ProfilePdfLink
                         v-if="entry && !comparing"
                         class="rounded-lg bg-teal-800 px-3 py-2 font-semibold text-white"
                         :href="packet"
                         download
-                        >Download board packet</a
+                        >Download board packet</ProfilePdfLink
                     >
                 </div>
             </div>
+            <ProfilePicker v-if="!comparing && entry" />
             <MeetingComparison
                 v-if="comparing"
                 :meetings="meetings"

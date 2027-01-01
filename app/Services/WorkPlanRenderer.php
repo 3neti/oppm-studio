@@ -17,24 +17,23 @@ class WorkPlanRenderer
      * Fixture coordinates are PDF points from the Excel export, measured from the top left.
      * Label widths preserve Excel spacing across different font versions.
      */
-    public function render(?OppmData $data = null, bool $a3 = false, bool $monochrome = false, bool $blank = false, ?BoardMeetingPdf $meeting = null, bool $summaryOnly = false): string
+    public function render(?OppmData $data = null, bool $a3 = false, bool $monochrome = false, bool $blank = false, ?BoardMeetingPdf $meeting = null, bool $summaryOnly = false, ?BoardBrand $brand = null): string
     {
         $pdf = $this->document($a3);
         $pdf->SetTitle(($blank ? 'Blank OPPM' : ($data?->project() ?? 'KwYC Check')).' — Work Plan');
         $hasSheetFonts = $this->registerFonts($pdf);
         if ($meeting) {
             $pdf->SetTitle($data->project().' — Board meeting summary');
-            if ($summaryOnly) {
-
-                $meeting->draw($pdf, $hasSheetFonts ? 'arimo' : 'helvetica', $data->project());
-
-                return $pdf->Output('', 'S');
-            }
         }
-        $this->sheet($pdf, $data, $hasSheetFonts, $a3, $monochrome, $blank);
-
+        if (! $summaryOnly) {
+            $this->sheet($pdf, $data, $hasSheetFonts, $a3, $monochrome, $blank);
+        }
+        $font = $hasSheetFonts ? 'arimo' : 'helvetica';
         if ($meeting) {
-            $meeting->draw($pdf, $hasSheetFonts ? 'arimo' : 'helvetica', $data->project());
+            $meeting->draw($pdf, $font, $data->project(), $brand !== null, $brand);
+        }
+        if ($brand) {
+            $brand->markPages($pdf, $font, $monochrome);
         }
 
         return $pdf->Output('', 'S');
@@ -73,13 +72,17 @@ class WorkPlanRenderer
     }
 
     /** @param list<array{date:string,plan:OppmData,metrics:array,meeting:BoardMeetingPdf,origin:string,items:array}> $packets */
-    public function boardBook(array $packets): string
+    public function boardBook(array $packets, ?BoardBrand $brand = null): string
     {
         $pdf = $this->document(false);
         $hasSheetFonts = $this->registerFonts($pdf);
         $font = $hasSheetFonts ? 'arimo' : 'helvetica';
         $pdf->SetTitle(last($packets)['plan']->project().' — Board reporting book');
-        $book = new BoardBookPdf;
+        $book = new BoardBookPdf($brand);
+        if ($brand) {
+            $pdf->SetAuthor($brand->name);
+            $pdf->SetSubject($brand->classification.' / '.$brand->reference);
+        }
         $book->frontMatter($pdf, $font, last($packets)['plan'], $packets[0]['date'], last($packets)['date'], in_array('Reconstructed', array_column($packets, 'origin'), true));
         $book->overview($pdf, $font, $packets);
         $entries = [];
@@ -91,7 +94,7 @@ class WorkPlanRenderer
             $pdf->Bookmark($packet['date'].' — OPPM', 0, 0);
             $sheet = $pdf->getPage();
             $entries[] = ['date' => $packet['date'], 'sheet' => $sheet, 'summary' => $sheet + 1, 'origin' => $packet['origin']];
-            $packet['meeting']->draw($pdf, $font, $packet['plan']->project(), true);
+            $packet['meeting']->draw($pdf, $font, $packet['plan']->project(), true, $brand);
             $pdf->Bookmark($packet['date'].' — Meeting summary', 0, 0, $sheet + 1);
         }
         $book->finish($pdf, $font, $entries);

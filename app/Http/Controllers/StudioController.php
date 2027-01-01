@@ -32,6 +32,7 @@ use App\Http\Requests\StudioTaskRequest;
 use App\Http\Requests\StudioTimelineRequest;
 use App\Http\Requests\StudioUpdateRequest;
 use App\Http\Requests\StudioYamlRequest;
+use App\Services\BoardBrand;
 use App\Services\BoardMeetingPdf;
 use App\Services\BoardSnapshot;
 use App\Services\ExecutiveNarrative;
@@ -1609,6 +1610,7 @@ class StudioController extends Controller
         if ($request->has('revision') && $request->validated('revision') !== hash('sha256', $this->draftPayload())) {
             abort(409, 'The session changed. Refresh Studio before exporting.');
         }
+        $brand = $request->routeIs('studio.brandedBook', 'studio.brandedPdf') ? new BoardBrand($request->validated('organization'), $request->validated('reference'), $request->validated('classification'), $request->validated('color'), $request->file('logo')) : null;
         if ($from = $request->validated('book_from')) {
             $to = $request->validated('book_to');
             $reviews = session(self::DRAFT.'.weeklyReviews', []);
@@ -1621,7 +1623,7 @@ class StudioController extends Controller
                 $packets[] = ['date' => $date, 'plan' => $plan, 'items' => $items, 'origin' => $origin, 'metrics' => $this->dashboardRows($plan), 'meeting' => new BoardMeetingPdf($date, $items, $reviews, $origin, $narrative)];
             }
 
-            return response($this->renderer->boardBook($packets), 200, [
+            return response($this->renderer->boardBook($packets, $brand), 200, [
                 'Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store',
                 'Content-Disposition' => 'attachment; filename="board-book-'.$from.'-to-'.$to.'.pdf"',
             ]);
@@ -1654,7 +1656,7 @@ class StudioController extends Controller
             $filename = ($origin ? 'historical-' : '').($summaryOnly ? 'board-summary-' : 'board-packet-').$date;
         }
 
-        return response($this->renderer->render($plan, $size === 'A3', $appearance === 'monochrome', meeting: $meeting, summaryOnly: $summaryOnly), 200, [
+        return response($this->renderer->render($plan, $size === 'A3', $appearance === 'monochrome', meeting: $meeting, summaryOnly: $summaryOnly, brand: $brand), 200, [
             'Content-Type' => 'application/pdf',
             'Cache-Control' => 'private, no-store',
             'Content-Disposition' => $disposition.'; filename="'.$filename.'.pdf"',

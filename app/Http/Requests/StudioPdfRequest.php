@@ -9,7 +9,24 @@ class StudioPdfRequest extends FormRequest
     /** @return array<string,string> */
     public function rules(): array
     {
-        return [
+        $brand = [];
+        if ($this->routeIs('studio.brandedBook', 'studio.brandedPdf')) {
+            $brand = [
+                'revision' => 'required|string|size:64',
+
+                'organization' => 'required|string|max:48|not_regex:/[[:cntrl:]]/',
+                'reference' => 'required|string|max:32|regex:/^[a-zA-Z0-9._ -]+$/D',
+                'classification' => 'required|in:Confidential,Internal,Restricted,Public',
+                'color' => 'required|string|regex:/^#[a-fA-F0-9]{6}$/D',
+                'logo' => 'nullable|file|max:512|mimes:png,jpg,jpeg|mimetypes:image/png,image/jpeg|dimensions:max_width=2000,max_height=2000',
+            ];
+        }
+
+        if ($this->routeIs('studio.brandedBook')) {
+            return $brand + ['book_from' => 'required|date_format:Y-m-d', 'book_to' => 'required|date_format:Y-m-d|after:book_from'];
+        }
+
+        return $brand + [
             'size' => 'sometimes|string|in:A4,A3',
             'appearance' => 'sometimes|string|in:color,monochrome',
             'download' => 'sometimes|boolean',

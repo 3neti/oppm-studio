@@ -12,7 +12,7 @@ final class BoardMeetingPdf
      * @param list<array<string,mixed>> $reviews */
     public function __construct(private string $date, private array $items, private array $reviews, private ?string $origin = null, private ?ExecutiveNarrative $narrative = null) {}
 
-    public function draw(SheetPdf $pdf, string $font, string $project, bool $book = false): void
+    public function draw(SheetPdf $pdf, string $font, string $project, bool $book = false, ?BoardBrand $brand = null): void
     {
         $groups = ['Decisions made' => [], 'Open from earlier meetings' => [], 'Closed at this meeting' => []];
         $next = null;
@@ -35,14 +35,14 @@ final class BoardMeetingPdf
             $groups[$group][] = $item;
         }
         $page = 0;
-        $start = function () use ($pdf, $font, $project, $next, $book, &$page): float {
+        $start = function () use ($pdf, $font, $project, $next, $book, $brand, &$page): float {
             $pdf->AddPage();
             $page++;
-            $pdf->SetFillColor(...self::INK);
+            $pdf->SetFillColor(...($brand?->ink ?? self::INK));
             $pdf->Rect(0, 0, 842, 108, 'F');
             $pdf->SetTextColor(255, 255, 255);
             $pdf->SetFont($font, 'B', 10);
-            $pdf->Text(34, 18, 'OPPM STUDIO     /     BOARD RECORD                                      '.$this->date);
+            $pdf->Text(34, 18, ($brand ? $brand->name.'     /     BOARD RECORD               ' : 'OPPM STUDIO     /     BOARD RECORD                                      ').$this->date);
             $pdf->SetFont($font, 'B', 25);
             $pdf->Text(34, 36, 'Board meeting summary');
             $pdf->SetFont($font, '', 12);
@@ -67,14 +67,14 @@ final class BoardMeetingPdf
         if ($this->narrative) {
             $pdf->SetFont($font, '', 12);
             $height = $pdf->getStringHeight(742, $this->narrative->text);
-            $pdf->SetFillColor(241, 247, 245);
+            $pdf->SetFillColor(...($brand?->tint ?? [241, 247, 245]));
             $pdf->Rect(34, $y, 774, $height + 39, 'F');
-            $pdf->SetFillColor(10, 115, 98);
+            $pdf->SetFillColor(...($brand?->accent ?? [10, 115, 98]));
             $pdf->Rect(34, $y, 3, $height + 39, 'F');
-            $pdf->SetTextColor(9, 102, 88);
+            $pdf->SetTextColor(...($brand?->ink ?? [9, 102, 88]));
             $pdf->SetFont($font, 'B', 10);
             $pdf->Text(48, $y + 7, 'EXECUTIVE UPDATE     /     '.$this->narrative->heading);
-            $pdf->SetTextColor(...self::INK);
+            $pdf->SetTextColor(...($brand?->ink ?? self::INK));
             $pdf->SetFont($font, '', 12);
             $pdf->MultiCell(742, 0, $this->narrative->text, 0, 'L', false, 1, 48, $y + 25);
             $y += $height + 51;
@@ -98,9 +98,9 @@ final class BoardMeetingPdf
                     $heading = true;
                 }
                 if ($heading) {
-                    $pdf->SetFillColor(224, 240, 235);
+                    $pdf->SetFillColor(...($brand?->tint ?? [224, 240, 235]));
                     $pdf->Rect(34, $y, 774, 26, 'F');
-                    $pdf->SetTextColor(...self::INK);
+                    $pdf->SetTextColor(...($brand?->ink ?? self::INK));
                     $pdf->SetFont($font, 'B', 11);
                     $pdf->Text(44, $y + 6, $title.'   /   '.count($rows));
                     if ($row) {
@@ -116,7 +116,7 @@ final class BoardMeetingPdf
                 $pdf->SetTextColor(...self::MUTED);
                 $pdf->SetFont($font, 'B', 9);
                 $pdf->Text(44, $y + 4, strtoupper($row['outcome']).'    /    '.$row['date']);
-                $pdf->SetTextColor(...self::INK);
+                $pdf->SetTextColor(...($brand?->ink ?? self::INK));
                 $pdf->SetFont($font, 'B', 12);
                 $pdf->MultiCell(385, 0, $row['decision'], 0, 'L', false, 1, 44, $y + 19);
                 $pdf->MultiCell(182, 0, $row['owner'], 0, 'L', false, 1, 448, $y + 19);

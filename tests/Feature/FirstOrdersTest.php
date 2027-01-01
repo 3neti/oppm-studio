@@ -5,6 +5,7 @@ use App\Services\BoardSnapshot;
 use App\Services\StudioPlanBuilder;
 use App\Services\StudioYaml;
 use App\Services\WorkPlanRenderer;
+use Illuminate\Http\UploadedFile;
 
 it('opens each store review in Studio and renders the one-page scorecard', function (int $day, int $complete, int $replies, int $orders, string $followUp): void {
     $draft = app(StudioYaml::class)->import(file_get_contents(resource_path("oppm/first_100_orders_day_{$day}.yaml")));
@@ -235,6 +236,19 @@ it('records board rulings and reviews open actions independently of weekly relia
     $book = ['book_from' => '2026-12-28', 'book_to' => '2027-01-04', 'revision' => $revision()];
     $file = $this->get(route('studio.pdf', $book))->assertOk()->assertDownload('board-book-2026-12-28-to-2027-01-04.pdf');
     expect(str_replace("\0", '', pdfPageCommands($file->getContent())))->toContain('Board reporting', 'January board', 'CONFIDENTIAL', 'PAGE 01 / 07')->not->toContain('Renamed after review');
+    $branding = ['organization' => 'Sample organization', 'reference' => 'TEST-BOOK-01', 'classification' => 'Restricted', 'color' => '#2251FF'] + $book;
+    $profile = array_diff_key($branding, ['book_from' => 1, 'book_to' => 1]);
+    foreach ([[], ['size' => 'A3', 'appearance' => 'monochrome'], ['meeting' => '2026-12-28', 'packet' => 1, 'historical' => 1], ['meeting' => '2026-12-28', 'packet' => 1]] as $options) {
+        $brandedSheet = $this->post(route('studio.brandedPdf'), $options + $profile)->assertOk();
+        expect(str_replace("\0", '', pdfPageCommands($brandedSheet->getContent())))->toContain('Sample organization', 'TEST-BOOK-01', 'RESTRICTED');
+    }
+    $this->post(route('studio.brandedPdf'), ['revision' => str_repeat('0', 64)] + $profile)->assertStatus(409);
+    $this->post(route('studio.brandedPdf'), ['color' => 'bad'] + $profile)->assertSessionHasErrors('color');
+    $custom = route('studio.brandedBook');
+    $branded = $this->post($custom, $branding)->assertOk();
+    expect(str_replace("\0", '', pdfPageCommands($branded->getContent())))->toContain('Sample organization', 'TEST-BOOK-01', 'RESTRICTED')->not->toContain('CONFIDENTIAL');
+    $this->post($custom, ['logo' => UploadedFile::fake()->create('invalid.svg', 1, 'image/svg+xml'), 'classification' => 'Invalid', 'color' => 'red'] + $branding)->assertSessionHasErrors(['logo', 'classification', 'color']);
+    $this->get(route('studio.pdf', $book))->assertOk();
     $this->get(route('studio.pdf', ['revision' => str_repeat('0', 64)] + $book))->assertStatus(409);
     $this->get(route('studio.pdf', ['book_from' => '2026-12-21'] + $book))->assertNotFound();
     $this->get(route('studio.pdf', ['book_to' => '2026-12-28'] + $book))->assertSessionHasErrors('book_to');

@@ -15,6 +15,7 @@ class GuestSecurity
         $request->attributes->set('scriptNonce', $nonce);
         $limit = match ($request->path()) {
             'studio/yaml', 'studio/draft/restore', 'studio/draft/pdf' => 2097152,
+            'studio/pdf/branded', 'studio/book/branded' => 540672,
             default => 262144,
         };
 
