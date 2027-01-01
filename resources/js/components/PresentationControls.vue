@@ -9,6 +9,7 @@ const props = defineProps<{
     total: number;
     label: string;
     headline: string;
+    movement?: string;
 }>();
 const emit = defineEmits<{ navigate: [number] }>();
 const audience = shallowRef<Window | null>(null);
@@ -241,6 +242,16 @@ onBeforeUnmount(() => {
                         >
                             {{ headline }}
                         </div>
+                        <p
+                            v-if="movement"
+                            style="
+                                margin: 6px 0 0;
+                                color: #a7e5cf;
+                                font-size: clamp(13px, 1.4vw, 21px);
+                            "
+                        >
+                            {{ movement }}
+                        </p>
                     </div>
                     <button
                         v-if="!audienceFull"

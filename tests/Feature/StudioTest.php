@@ -1,6 +1,9 @@
 <?php
 
+use App\Http\Middleware\RequireStudioPlan;
+use App\Services\BoardSnapshot;
 use App\Services\OppmYamlLoader;
+use App\Services\StudioPlanBuilder;
 use Illuminate\Support\Facades\Crypt;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -1372,4 +1375,32 @@ it('keeps session progress and undo history through malformed setup previews and
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('rows.11.completed_months', []));
     $this->post(route('studio.createPlan'), $input)->assertSessionHasNoErrors();
     $this->get(route('studio'))->assertInertia(fn (Assert $page) => $page->where('project', 'Tree Day')->where('undoLabel', null));
+});
+
+it('compares Task 7 delivery, funding and risk changes between saved sheets', function (): void {
+    $this->withoutVite();
+    $builder = app(StudioPlanBuilder::class);
+    $sheet = fn (array $changes) => $builder->renderDraft(app(OppmYamlLoader::class)->load(config('studio.test_fixture')), $changes);
+    $metrics = [['current' => 50000, 'target' => 50000], ['current' => 50000, 'target' => 200000], ['current' => 8, 'target' => 10], ['current' => 3, 'target' => 3]];
+    $first = $sheet(['dashboard' => $metrics]);
+    $metrics[1]['current'] = 125000;
+    $metrics[2]['current'] = 9;
+    $draft = ['dashboard' => $metrics, 'risks' => [3 => ['status' => 'resolved'], 5 => ['status' => 'pending']]];
+    foreach ([2, 3, 5, 6, 7, 10, 11] as $i) {
+        $task = $first->initiatives[$i];
+        $draft[$i] = ['days' => range($task->start_month, $task->end_month)];
+    }
+    $reviews = [];
+    foreach (['2026-12-21' => $first, '2026-12-28' => $sheet($draft)] as $date => $plan) {
+        $reviews[] = ['date' => $date, 'boardSnapshot' => BoardSnapshot::capture($plan, [], $date, true)];
+    }
+    $draft = ['weeklyReviews' => $reviews];
+    $this->withSession([RequireStudioPlan::DRAFT => $draft]);
+    $this->getJson(route('studio.compareMeetings', ['earlier' => '2026-12-21', 'later' => '2026-12-28', 'revision' => hash('sha256', StudioPlanBuilder::payload($draft))]))
+        ->assertOk()->assertJsonCount(9, 'details')->assertJsonCount(1, 'immediateRisks')->assertJsonPath('immediateRisks.0', $first->risks[2]->title)
+        ->assertJsonPath('metrics.Progress.1.delta', 7)
+        ->assertJsonPath('metrics.Dashboard.1.delta', 75000)
+        ->assertJsonPath('metrics.Dashboard.2.delta', 1)
+        ->assertJsonPath('metrics.Risks.0.delta', -1)
+        ->assertJsonPath('metrics.Risks.2.delta', 1);
 });

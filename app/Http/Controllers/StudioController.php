@@ -1569,6 +1569,8 @@ class StudioController extends Controller
         }
 
         return response()->json([
+            'resolvedRisks' => collect($end->risks->all())->filter(fn ($risk): bool => $risk->status === 'resolved' && collect($start->risks->all())->contains(fn ($prior): bool => $prior->id === $risk->id && $prior->title === $risk->title && $prior->status !== 'resolved'))->pluck('title')->values()->all(),
+            'immediateRisks' => collect($end->risks->all())->filter(fn ($risk): bool => $risk->status === 'immediate')->pluck('title')->values()->all(),
             'actions' => $comparison->boardActions($original, $current, $before, $results, $earlier, $later),
             'metrics' => $comparison->compare($start, $end, $this->dashboardRows($start), $this->dashboardRows($end), false),
             'sheetChanged' => $start->toArray() !== $end->toArray(),

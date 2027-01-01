@@ -59,6 +59,8 @@ import { boardFollowUp } from '@/composables/decisionRegister';
 import { executionGuide } from '@/composables/executionGuide';
 import type { ExecutionMapping } from '@/composables/executionGuide';
 import { presentationHistory } from '@/composables/executionTrends';
+import { executiveChange } from '@/composables/executiveChange';
+import { meetingReport } from '@/composables/meetingReport';
 import { planHealth } from '@/composables/planHealth';
 import type { HealthFinding } from '@/composables/planHealth';
 import { useGridInspection } from '@/composables/useGridInspection';
@@ -190,6 +192,45 @@ const boardNotes = computed(() =>
         boardFollowUp(props.boardDecisions, props.weeklyReviews),
     ),
 );
+const change = ref<ReturnType<typeof executiveChange> | null>(null);
+const comparisonFailed = ref(false);
+watch([mapOpen, () => props.revision], async ([open, revision], _, cleanup) => {
+    change.value = null;
+    comparisonFailed.value = false;
+    const [start, end] = props.weeklyReviews.slice(-2);
+
+    if (!open || !start?.snapshotOrigin || !end?.snapshotOrigin) {
+        return;
+    }
+
+    const controller = new AbortController();
+    cleanup(() => controller.abort());
+
+    try {
+        const data = await meetingReport(
+            start.date,
+            end.date,
+            revision,
+            controller.signal,
+        );
+
+        if (!controller.signal.aborted) {
+            change.value = executiveChange(
+                data,
+                start.date,
+                end.date,
+                [start, end].some(
+                    (review) => review.snapshotOrigin === 'Reconstructed',
+                ),
+                end.scoreboard,
+            );
+        }
+    } catch {
+        if (!controller.signal.aborted) {
+            comparisonFailed.value = true;
+        }
+    }
+});
 const boardHistory = computed(() =>
     presentationHistory(props.weeklyReviews, props.dashboard, props.execution),
 );
@@ -2500,6 +2541,8 @@ function onScroll() {
                 :guide="guide"
                 :history="boardHistory"
                 :notes="boardNotes"
+                :change="change"
+                :comparison-failed="comparisonFailed"
                 v-model:trends="showTrends"
                 v-model="discipline"
                 v-model:day="mapDay"

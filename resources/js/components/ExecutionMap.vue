@@ -7,6 +7,7 @@ import type { boardBriefing } from '@/composables/boardBriefing';
 import type { executionGuide } from '@/composables/executionGuide';
 import { trendHeadline } from '@/composables/executionTrends';
 import type { PresentationHistory } from '@/composables/executionTrends';
+import type { executiveChange } from '@/composables/executiveChange';
 
 export type ReviewDay = 1 | 14 | 21;
 export type ReviewData = {
@@ -17,6 +18,8 @@ export type ReviewData = {
 };
 const props = defineProps<{
     hasDecisions: boolean;
+    change: ReturnType<typeof executiveChange> | null;
+    comparisonFailed: boolean;
     notes: ReturnType<typeof boardBriefing>;
     history: PresentationHistory | null;
     guide: ReturnType<typeof executionGuide> | null;
@@ -321,6 +324,11 @@ const currentStop = computed(() => {
                 :total="briefing.length"
                 :label="currentStop.label"
                 :headline="currentStop.headline"
+                :movement="
+                    stop === 0 && change?.audience
+                        ? change.period + ' · ' + change.audience
+                        : undefined
+                "
                 @navigate="stop = $event"
                 ><slot
             /></PresentationControls>
@@ -362,6 +370,9 @@ const currentStop = computed(() => {
                 <span>{{ overview ? 'Back to script' : 'Board briefing' }}</span
                 ><span class="font-normal text-teal-100">Private</span>
             </button>
+            <p v-if="comparisonFailed" role="status" class="my-2 text-xs">
+                Saved meeting comparison unavailable.
+            </p>
             <p
                 v-if="notes?.stale"
                 class="mt-2 rounded-lg bg-amber-100 p-2 text-xs text-amber-950"
@@ -380,6 +391,9 @@ const currentStop = computed(() => {
                 <div>
                     <strong>Opening</strong>
                     <p>{{ notes.takeaway }}</p>
+                    <p v-if="change" class="mt-2 rounded-lg bg-teal-100 p-2">
+                        {{ change.script }}
+                    </p>
                 </div>
                 <div>
                     <strong>Delivery</strong>
@@ -433,6 +447,30 @@ const currentStop = computed(() => {
                 <p class="text-sm leading-relaxed">
                     “{{ currentStop.script }}”
                 </p>
+                <section
+                    v-if="
+                        change &&
+                        (stop === 0 ||
+                            (stop === 5 && change.accountability.length))
+                    "
+                    aria-label="Executive changes"
+                    class="my-3 rounded-lg bg-teal-100 p-3 text-sm"
+                >
+                    <strong>{{
+                        stop === 0 ? 'Since the last review' : 'Board follow-up'
+                    }}</strong>
+                    <p class="mb-2 text-xs">{{ change.period }}</p>
+                    <p v-if="stop === 0">{{ change.script }}</p>
+                    <template v-else
+                        ><p
+                            v-for="(line, i) in change.accountability"
+                            :key="i"
+                            class="mt-2"
+                        >
+                            {{ line }}
+                        </p></template
+                    >
+                </section>
                 <div
                     v-if="notes && stop === 5"
                     class="mt-3 text-sm text-teal-800"

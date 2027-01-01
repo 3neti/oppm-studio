@@ -1,30 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { WeeklyReview } from '@/components/ExecutionReview.vue';
-import { compareMeetings } from '@/routes/studio';
-
-type Metric = {
-    label: string;
-    unit: string;
-    baseline: number | null;
-    current: number | null;
-    delta: number | null;
-};
-type Comparison = {
-    actions: {
-        change: string;
-        before: string;
-        after: string;
-        decision: string;
-        outcome: string;
-        action: string;
-        owner: string;
-        due: string;
-    }[];
-    metrics: Record<string, Metric[]>;
-    sheetChanged: boolean;
-    details: { label: string; baseline: string; current: string }[];
-};
+import { meetingReport } from '@/composables/meetingReport';
+import type { Metric, Comparison } from '@/composables/meetingReport';
 const props = defineProps<{
     meetings: WeeklyReview[];
     selected: string;
@@ -41,11 +19,22 @@ const options = computed(() =>
 const earlier = ref(options.value.at(-1)!.date);
 const report = ref<Comparison>();
 const error = ref(false);
-const sheet = ref(false);
+const tab = ref('Board actions');
+function movement(row: Metric) {
+    if (row.delta === null) {
+        return row.current === null ? 'Removed' : 'Added';
+    }
+
+    return (
+        (row.delta > 0 ? '+' : '') +
+        value(row.delta, row.unit === 'percent' ? 'count' : row.unit) +
+        (row.unit === 'percent' ? ' pp' : '')
+    );
+}
 function value(n: number | null, unit: string) {
     if (n === null) {
-return '—';
-}
+        return '—';
+    }
 
     const amount = n.toLocaleString('en-US', { maximumFractionDigits: 1 });
 
@@ -71,30 +60,20 @@ watch(
         error.value = false;
 
         try {
-            const response = await fetch(
-                compareMeetings.url(
-                    { earlier: start, later: end },
-                    { query: { revision } },
-                ),
-                {
-                    signal: controller.signal,
-                    headers: { Accept: 'application/json' },
-                },
+            const data = await meetingReport(
+                start,
+                end,
+                revision,
+                controller.signal,
             );
 
-            if (!response.ok) {
-throw new Error();
-}
-
-            const data = await response.json();
-
             if (!controller.signal.aborted) {
-report.value = data;
-}
+                report.value = data;
+            }
         } catch {
             if (!controller.signal.aborted) {
-error.value = true;
-}
+                error.value = true;
+            }
         }
     },
     { immediate: true },
@@ -135,13 +114,17 @@ error.value = true;
         </p>
         <p v-else-if="!report" role="status">Comparing saved meetings…</p>
         <template v-else>
-            <div class="my-3 flex gap-2">
+            <div class="my-3 flex flex-wrap gap-2">
                 <button
-                    v-for="(label, i) in ['Board actions', 'OPPM sheet']"
+                    v-for="label in [
+                        'Board actions',
+                        'OPPM sheet',
+                        'Detail changes',
+                    ]"
                     :key="label"
-                    :aria-pressed="sheet === Boolean(i)"
+                    :aria-pressed="tab === label"
                     class="cursor-pointer rounded-lg border border-teal-800 px-3 py-2 font-semibold aria-pressed:bg-teal-800 aria-pressed:text-white"
-                    @click="sheet = Boolean(i)"
+                    @click="tab = label"
                 >
                     {{ label }}
                 </button>
@@ -151,7 +134,7 @@ error.value = true;
                 {{ report.actions.length === 1 ? 'action' : 'actions' }} changed
                 · {{ report.sheetChanged ? 'OPPM changed' : 'OPPM unchanged' }}
             </p>
-            <template v-if="!sheet">
+            <template v-if="tab === 'Board actions'">
                 <p v-if="!report.actions.length">
                     No new decisions or follow-up changes.
                 </p>
@@ -193,16 +176,24 @@ error.value = true;
                         <th>{{ later }}</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody v-if="tab === 'Detail changes'">
+                    <tr v-if="!report.details.length">
+                        <td colspan="3">
+                            No changes to the tracked project, task or risk
+                            details.
+                        </td>
+                    </tr>
                     <tr
-                        v-for="item in report.details"
-                        :key="item.label"
+                        v-for="(item, i) in report.details"
+                        :key="i"
                         class="bg-amber-100"
                     >
                         <th>{{ item.label }}</th>
                         <td>{{ item.baseline }}</td>
                         <td>{{ item.current }}</td>
                     </tr>
+                </tbody>
+                <tbody v-else>
                     <template
                         v-for="(rows, title) in report.metrics"
                         :key="title"
@@ -224,7 +215,7 @@ error.value = true;
                             <td>
                                 {{ value(row.current, row.unit)
                                 }}<span v-if="row.baseline !== row.current">
-                                    · Changed</span
+                                    · {{ movement(row) }}</span
                                 >
                             </td>
                         </tr>
