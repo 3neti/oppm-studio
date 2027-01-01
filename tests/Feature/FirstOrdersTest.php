@@ -156,7 +156,11 @@ it('records weekly snapshots and accounts for every prior commitment across reco
     $this->post($route, $one + ['scoreboard' => [['current' => 999]]])->assertSessionHasNoErrors();
     $first = $studio();
     $snapshot = $first->inertiaProps('weeklyReviews.0');
-    expect($snapshot['scoreboard'])->toEqual($first->inertiaProps('dashboard'));
+    expect($snapshot['scoreboard'])->toEqual($first->inertiaProps('dashboard'))
+        ->and($snapshot['meeting']['checks'][0]['period'])->toBe(10)
+        ->and($snapshot['meeting']['ends'])->toEqual(array_column($first->inertiaProps('rows'), 'end_month'))
+        ->and($snapshot['meeting']['complete'])->toBe($first->inertiaProps('currentStats.complete'))
+        ->and($snapshot['meeting']['ordersAt14'])->toBeNull();
     $this->post($route, $one)->assertSessionHasErrors('revision');
     $measures = $first->inertiaProps('dashboard');
     $measures[0]['current']++;
@@ -296,4 +300,21 @@ it('records board rulings and reviews open actions independently of weekly relia
     expect(str_replace("\0", '', pdfPageCommands($this->get(route('studio.pdf'))->getContent())))->toContain('Renamed after review');
     expect($plan()->inertiaProps('boardDecisions.1.closedOn'))->toBe('2027-01-04')
         ->and($plan()->inertiaProps('weeklyReviews.0.decisionResults')[$b])->toBe('Carry forward');
+});
+
+it('preserves store benchmarks and carryovers across consecutive meeting summaries', function (): void {
+    $this->withoutVite();
+    $this->post(route('studio.startExample', 'orders-14'))->assertRedirect(route('studio'));
+    $commitment = ['owner' => 'Ben', 'action' => 'Report replies'];
+    foreach ([['2027-01-02', '2027-01-09'], ['2027-01-09', '2027-01-16']] as $index => [$date, $next]) {
+        $this->post(route('studio.recordReview'), [
+            'date' => $date, 'next' => $next,
+            'revision' => $this->get(route('studio'))->inertiaProps('revision'),
+            'commitments' => $index === 0 ? [$commitment] : [],
+            'results' => $index === 0 ? [] : ['Carry forward'],
+        ])->assertSessionHasNoErrors();
+    }
+    $reviews = $this->get(route('studio'))->inertiaProps('weeklyReviews');
+    expect(array_column(array_column($reviews, 'meeting'), 'ordersAt14'))->toBe([24, 24])
+        ->and($reviews[1]['commitments'])->toEqual([$commitment]);
 });

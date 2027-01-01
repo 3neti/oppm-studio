@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import type { BoardDecision } from '@/components/BoardDecisions.vue';
 import BoardFollowUp from '@/components/BoardFollowUp.vue';
 import ExecutionExceptions from '@/components/ExecutionExceptions.vue';
 import ExecutionMeasures from '@/components/ExecutionMeasures.vue';
+import ExecutionMeeting from '@/components/ExecutionMeeting.vue';
 import ExecutionPace from '@/components/ExecutionPace.vue';
 import type { WeeklyReview } from '@/components/ExecutionReview.vue';
 import ExecutionScoreboard from '@/components/ExecutionScoreboard.vue';
@@ -11,8 +13,12 @@ import PresentationControls from '@/components/PresentationControls.vue';
 import type { boardBriefing } from '@/composables/boardBriefing';
 import { executionExceptions } from '@/composables/executionExceptions';
 import type { executionGuide } from '@/composables/executionGuide';
-import { pace } from '@/composables/executionPace';
-import { projectPaces, storePace } from '@/composables/executionPace';
+
+import {
+    includeForecasts,
+    projectPaces,
+    storePace,
+} from '@/composables/executionPace';
 import {
     planScoreboard,
     storeScoreboard,
@@ -29,6 +35,9 @@ export type ReviewData = {
     decision: string;
 };
 const props = defineProps<{
+    activeDay: number;
+    wig: string;
+    actions: BoardDecision[];
     weeklyReviews: WeeklyReview[];
     hasDecisions: boolean;
     hasReviews: boolean;
@@ -69,6 +78,7 @@ defineEmits<{
     close: [];
     edit: [];
     review: [];
+    draft: [value: { owner: string; action: string }];
     decide: [];
     summary: [];
     archive: [];
@@ -136,31 +146,7 @@ const exceptions = computed(() => {
               ],
           );
 
-    for (const input of paceRows.value) {
-        const { time, projected } = pace(input);
-
-        if (
-            time > 0 &&
-            projected !== null &&
-            projected < input.target &&
-            !items.some(
-                (i) => i.label === input.label && i.kind === 'Intervention',
-            )
-        ) {
-            items.push({
-                kind: 'Forecast risk',
-                label: input.label,
-                detail:
-                    'Projected ' +
-                    Number(projected.toFixed(1)) +
-                    ' of ' +
-                    input.target +
-                    ' at the observed pace. Review Pace & recovery.',
-            });
-        }
-    }
-
-    return items;
+    return includeForecasts(items, paceRows.value);
 });
 const scoreSource = computed(() => {
     if (props.guide) {
@@ -431,7 +417,7 @@ const currentStop = computed(() => {
                 v-for="mode in ['Learn', 'Present']"
                 :key="mode"
                 :aria-pressed="mode === 'Learn' ? stop === null : stop !== null"
-                class="min-h-10 flex-1 cursor-pointer rounded-md font-semibold aria-pressed:bg-teal-800 aria-pressed:text-white"
+                class="min-h-10 flex-1 cursor-pointer rounded-md font-semibold last:col-span-2 aria-pressed:bg-teal-800 aria-pressed:text-white"
                 @click="stop = mode === 'Learn' ? null : (stop ?? 0)"
             >
                 {{ mode }}
@@ -783,10 +769,11 @@ const currentStop = computed(() => {
                             'Measures',
                             'Exceptions',
                             'Pace & recovery',
+                            'Weekly meeting',
                         ]"
                         :key="item"
                         type="button"
-                        class="min-h-10 flex-1 cursor-pointer rounded-md font-semibold aria-pressed:bg-teal-800 aria-pressed:text-white"
+                        class="min-h-10 flex-1 cursor-pointer rounded-md font-semibold last:col-span-2 aria-pressed:bg-teal-800 aria-pressed:text-white"
                         :aria-pressed="scoreView === item"
                         @click="scoreView = item"
                     >
@@ -797,6 +784,37 @@ const currentStop = computed(() => {
                     v-if="scoring && scoreView === 'Pace & recovery'"
                     :key="guide?.cutoff ?? day"
                     :rows="paceRows"
+                />
+                <ExecutionMeeting
+                    v-else-if="scoring && scoreView === 'Weekly meeting'"
+                    :key="guide?.cutoff ?? day"
+                    :rows="scores"
+                    :source="scoreSource"
+                    :items="exceptions"
+                    :cutoff="guide?.cutoff ?? 'Day ' + day"
+                    :wig="
+                        guide
+                            ? wig
+                            : 'Reach ' +
+                              reviews![day].metrics[2].target +
+                              ' paid orders by Day ' +
+                              reviews![day].deadline +
+                              ' within $5,000.'
+                    "
+                    :last="
+                        guide || activeDay === day
+                            ? weeklyReviews.at(-1)
+                            : undefined
+                    "
+                    :actions="
+                        guide || activeDay === day
+                            ? actions.filter((a) => !a.closedOn)
+                            : []
+                    "
+                    :active="!!guide || activeDay === day"
+                    :store-day="guide ? undefined : day"
+                    :decision="reviews?.[day].decision"
+                    @draft="$emit('draft', $event)"
                 />
                 <ExecutionExceptions
                     v-else-if="scoring && scoreView === 'Exceptions'"

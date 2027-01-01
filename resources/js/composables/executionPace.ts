@@ -1,4 +1,5 @@
 import type { WeeklyReview } from '../components/ExecutionReview.vue';
+import type { ExceptionItem } from './executionExceptions';
 import type { executionGuide } from './executionGuide';
 
 type Plan = ReturnType<typeof executionGuide>['scoreboard'];
@@ -160,4 +161,32 @@ export function projectPaces(plan: Plan, reviews: History[]): PaceInput[] {
     }
 
     return rows;
+}
+
+export function includeForecasts(items: ExceptionItem[], inputs: PaceInput[]) {
+    for (const input of inputs) {
+        const { time, projected } = pace(input);
+
+        if (
+            time > 0 &&
+            projected !== null &&
+            projected < input.target &&
+            !items.some(
+                (i) => i.label === input.label && i.kind === 'Intervention',
+            )
+        ) {
+            items.push({
+                kind: 'Forecast risk',
+                label: input.label,
+                detail:
+                    'Projected ' +
+                    Number(projected.toFixed(1)) +
+                    ' of ' +
+                    input.target +
+                    ' at the observed pace. Review Pace & recovery.',
+            });
+        }
+    }
+
+    return items;
 }

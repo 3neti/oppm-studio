@@ -4,13 +4,16 @@ import { computed, ref } from 'vue';
 
 import type { BoardDecision } from '@/components/BoardDecisions.vue';
 import ExecutionTrends from '@/components/ExecutionTrends.vue';
+import WeeklyMeetingSummary from '@/components/WeeklyMeetingSummary.vue';
 import type { ExecutionMapping } from '@/composables/executionGuide';
 import type { GridData } from '@/composables/useGridInspection';
+import type { MeetingContext } from '@/composables/weeklyMeeting';
 import { recordReview } from '@/routes/studio';
 
 type Metric = GridData['dashboard'][number];
 type Commitment = { owner: string; action: string };
 export type WeeklyReview = {
+    meeting?: MeetingContext;
     date: string;
     next: string;
     cutoff: string;
@@ -33,8 +36,12 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ close: [] }>();
 const trends = ref(false);
+const summary = ref(false);
 const index = ref(props.history.length);
 const saved = computed(() => props.history[index.value]);
+const showReview = computed(
+    () => !trends.value && !(saved.value && summary.value),
+);
 const previous = computed(() => props.history[index.value - 1]);
 function plusWeek(date: string) {
     const day = new Date(date + 'T00:00:00Z');
@@ -129,7 +136,10 @@ function canClose() {
         (!form.isDirty || window.confirm('Discard unsaved review changes?'))
     );
 }
-defineExpose({ canClose, index, trends });
+function propose(value: Commitment) {
+    form.commitments = [{ ...value }];
+}
+defineExpose({ canClose, index, trends, propose });
 </script>
 <template>
     <aside
@@ -183,6 +193,7 @@ defineExpose({ canClose, index, trends });
             aria-label="Review history"
             class="mt-3"
             :disabled="form.processing"
+            @change="summary = false"
         >
             <option :value="history.length">New review</option>
             <option v-for="(r, i) in history" :key="r.date" :value="i">
@@ -196,11 +207,26 @@ defineExpose({ canClose, index, trends });
         >
             Snapshot saved · The sheet shows the live plan.
         </p>
-        <p v-if="!trends" class="mt-3 text-xs font-bold text-teal-800">
+        <button
+            v-if="saved && !trends"
+            type="button"
+            class="mt-3 w-full rounded-lg bg-teal-800 p-2 font-semibold text-white"
+            :aria-expanded="summary"
+            @click="summary = !summary"
+        >
+            {{ summary ? 'Back to review' : 'Weekly meeting summary' }}
+        </button>
+        <WeeklyMeetingSummary
+            v-if="saved && summary && !trends"
+            :key="saved.date"
+            :review="saved"
+            :earlier="history.slice(0, index)"
+        />
+        <p v-if="showReview" class="mt-3 text-xs font-bold text-teal-800">
             {{ saved?.cutoff ?? cutoff }} · WIG
         </p>
-        <p v-if="!trends" class="mt-1">{{ saved?.wig ?? wig }}</p>
-        <form v-if="!trends" @submit.prevent="save">
+        <p v-if="showReview" class="mt-1">{{ saved?.wig ?? wig }}</p>
+        <form v-if="showReview" @submit.prevent="save">
             <div v-if="!saved" class="mt-3 grid grid-cols-2 gap-2">
                 <label
                     >Review date<input

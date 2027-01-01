@@ -167,6 +167,11 @@ const mapButton = ref<HTMLButtonElement>();
 const decisions = ref<InstanceType<typeof BoardDecisions>>();
 const reviewing = ref(false);
 const reviewPanel = ref<InstanceType<typeof ExecutionReview>>();
+async function draftCommitment(value: { owner: string; action: string }) {
+    startReview();
+    await nextTick();
+    reviewPanel.value?.propose(value);
+}
 function startReview() {
     presentationStop.value = null;
     mapDay.value = props.executionMap ? (props.header.day as ReviewDay) : 1;
@@ -2532,6 +2537,10 @@ function onScroll() {
                 "
             />
             <ExecutionMap
+                :active-day="header.day"
+                :actions="boardDecisions"
+                :wig="execution?.wig || header.objective"
+                @draft="draftCommitment"
                 :weekly-reviews="weeklyReviews"
                 v-else-if="mapOpen"
                 @edit="editMap"

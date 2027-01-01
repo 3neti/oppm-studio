@@ -926,7 +926,7 @@ class StudioController extends Controller
         }
     }
 
-    public function recordReview(StudioReviewRequest $request, StudioYaml $yaml): RedirectResponse
+    public function recordReview(StudioReviewRequest $request, StudioYaml $yaml, PlanComparison $comparison, StudioExamples $examples): RedirectResponse
     {
         $input = $request->validated();
         if ($input['revision'] !== hash('sha256', $this->draftPayload())) {
@@ -960,7 +960,22 @@ class StudioController extends Controller
         $plan = $this->sample();
         $header = $this->builder->headerFields($plan);
         $mapping = $draft['execution'] ?? $draft['source']['execution'] ?? [];
+        $example = $examples->executionSnapshot(array_diff_key($draft, ['weeklyReviews' => true]));
+        $checks = $mapping['checkpoints'] ?? (isset($mapping['checkpoint']) ? [$mapping['checkpoint']] : []);
         $review = [
+            'meeting' => [
+                'project' => $plan->project(),
+                'day' => $header['day'],
+                'days' => $plan->timeline->horizon_months,
+                'periodDays' => $plan->timeline->period_days ?? 1,
+                'complete' => $comparison->progress($plan)['complete'],
+                'ends' => array_column($plan->initiatives(), 'end_month'),
+                'outcome' => $mapping['outcome'] ?? null,
+                'leads' => $mapping['leads'] ?? (isset($mapping['lead_metric']) ? [$mapping['lead_metric']] : []),
+                'checks' => $checks,
+                'ordersAt14' => $example === null ? null : $this->executionReviews($examples, $example, $draft)[14]['metrics'][2]['current'],
+                'actions' => array_values(array_map(fn (array $action): array => array_intersect_key($action, array_flip(['id', 'owner', 'due', 'action'])), $actions)),
+            ],
             'date' => $input['date'], 'next' => $input['next'],
             'cutoff' => ($plan->timeline->period_days > 1 ? 'Period ' : 'Day ').$header['day'],
             'wig' => $mapping['wig'] ?? $header['objective'],
