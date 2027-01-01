@@ -32,6 +32,7 @@ use App\Http\Requests\StudioTaskRequest;
 use App\Http\Requests\StudioTimelineRequest;
 use App\Http\Requests\StudioUpdateRequest;
 use App\Http\Requests\StudioYamlRequest;
+use App\Services\BoardMeetingPdf;
 use App\Services\LocalProjects;
 use App\Services\OppmYamlLoader;
 use App\Services\PlanComparison;
@@ -1548,7 +1549,20 @@ class StudioController extends Controller
         $filename = $request->validated('filename', $this->pdfName($plan).'-'.$size.'-'.$appearance);
         $disposition = $request->boolean('download') ? 'attachment' : 'inline';
 
-        return response($this->renderer->render($plan, $size === 'A3', $appearance === 'monochrome'), 200, [
+        $meeting = null;
+        $summaryOnly = false;
+        if ($date = $request->validated('meeting')) {
+            $draft = session(self::DRAFT, []);
+            $items = $this->decisions($draft);
+            $reviews = $draft['weeklyReviews'] ?? [];
+            abort_unless($items && in_array($date, array_column([...$items, ...$reviews], 'date'), true), 404);
+            abort_unless($size === 'A4' && $appearance === 'color', 422);
+            $meeting = new BoardMeetingPdf($date, $items, $reviews);
+            $summaryOnly = ! $request->boolean('packet');
+            $filename = ($summaryOnly ? 'board-summary-' : 'board-packet-').$date;
+        }
+
+        return response($this->renderer->render($plan, $size === 'A3', $appearance === 'monochrome', meeting: $meeting, summaryOnly: $summaryOnly), 200, [
             'Content-Type' => 'application/pdf',
             'Cache-Control' => 'private, no-store',
             'Content-Disposition' => $disposition.'; filename="'.$filename.'.pdf"',

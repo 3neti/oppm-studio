@@ -53,8 +53,8 @@ export function boardFollowUp(
     const rows = decisionRegister(items, reviews, date);
 
     if (!rows.length) {
-return null;
-}
+        return null;
+    }
 
     const counts = statuses
         .map(
@@ -73,4 +73,22 @@ return null;
               : 'All prior actions are closed.';
 
     return { date, counts, prompt, rows };
+}
+
+export function meetingSummary(
+    items: BoardDecision[],
+    reviews: WeeklyReview[],
+    date: string,
+) {
+    const rows = decisionRegister(items, reviews, date);
+    const review = reviews.filter((entry) => entry.date <= date).at(-1);
+
+    return {
+        next: review && review.next > date ? review.next : null,
+        decisions: rows.filter((row) => row.date === date),
+        open: rows.filter(
+            (row) => row.date < date && row.status !== 'Completed',
+        ),
+        closed: rows.filter((row) => row.date < date && row.closedOn === date),
+    };
 }

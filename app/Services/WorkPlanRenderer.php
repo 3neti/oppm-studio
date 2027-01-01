@@ -17,7 +17,7 @@ class WorkPlanRenderer
      * Fixture coordinates are PDF points from the Excel export, measured from the top left.
      * Label widths preserve Excel spacing across different font versions.
      */
-    public function render(?OppmData $data = null, bool $a3 = false, bool $monochrome = false, bool $blank = false): string
+    public function render(?OppmData $data = null, bool $a3 = false, bool $monochrome = false, bool $blank = false, ?BoardMeetingPdf $meeting = null, bool $summaryOnly = false): string
     {
         $pdf = new SheetPdf('L', 'pt', $a3 ? 'A3' : self::PAGE_SIZE);
         $pdf->setPrintHeader(false);
@@ -26,8 +26,17 @@ class WorkPlanRenderer
         $pdf->SetAutoPageBreak(false);
         $pdf->setCellPaddings(0, 0, 0, 0);
         $pdf->SetTitle(($blank ? 'Blank OPPM' : ($data?->project() ?? 'KwYC Check')).' — Work Plan');
-        $pdf->AddPage();
         $hasSheetFonts = $this->registerFonts($pdf);
+        if ($meeting) {
+            $pdf->SetTitle($data->project().' — Board meeting summary');
+            if ($summaryOnly) {
+
+                $meeting->draw($pdf, $hasSheetFonts ? 'arimo' : 'helvetica', $data->project());
+
+                return $pdf->Output('', 'S');
+            }
+        }
+        $pdf->AddPage();
         if ($a3) {
             $pdf->StartTransform();
             $pdf->Scale(100 * $pdf->getPageWidth() / self::PAGE_SIZE[0], 100 * $pdf->getPageHeight() / self::PAGE_SIZE[1], 0, 0);
@@ -41,6 +50,10 @@ class WorkPlanRenderer
         }
         if ($a3) {
             $pdf->StopTransform();
+        }
+
+        if ($meeting) {
+            $meeting->draw($pdf, $hasSheetFonts ? 'arimo' : 'helvetica', $data->project());
         }
 
         return $pdf->Output('', 'S');

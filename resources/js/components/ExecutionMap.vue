@@ -16,6 +16,7 @@ export type ReviewData = {
     decision: string;
 };
 const props = defineProps<{
+    hasDecisions: boolean;
     notes: ReturnType<typeof boardBriefing>;
     history: PresentationHistory | null;
     guide: ReturnType<typeof executionGuide> | null;
@@ -47,7 +48,7 @@ const comparisons = computed(
 );
 const step = defineModel<number>({ required: true });
 const day = defineModel<ReviewDay>('day', { required: true });
-defineEmits<{ close: []; edit: []; review: []; decide: [] }>();
+defineEmits<{ close: []; edit: []; review: []; decide: []; summary: [] }>();
 
 const disciplines = [
     ['WIG', 'Focus on the wildly important'],
@@ -304,6 +305,13 @@ const currentStop = computed(() => {
             @click="$emit('decide')"
         >
             Board decisions
+        </button>
+        <button
+            v-if="hasDecisions && (stop === null || stop === 6)"
+            class="mt-2 w-full cursor-pointer rounded-lg bg-teal-100 p-2 font-semibold text-teal-950"
+            @click="$emit('summary')"
+        >
+            Board meeting summary
         </button>
         <template v-if="stop !== null">
             <PresentationControls

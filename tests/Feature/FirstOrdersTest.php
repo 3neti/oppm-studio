@@ -193,6 +193,15 @@ it('records board rulings and reviews open actions independently of weekly relia
         $this->post($weekly, ['decisionResults' => $results] + $review)->assertSessionHasErrors(isset($results[$b]) ? 'decisionResults.'.$b : 'decisionResults');
     }
     $this->post($weekly, ['decisionResults' => [$a => 'Done', $b => 'Carry forward']] + $review)->assertSessionHasNoErrors();
+    $query = ['meeting' => '2026-12-28', 'revision' => $revision(), 'download' => 1];
+    foreach ([0 => 'summary', 1 => 'packet'] as $packet => $name) {
+        $result = $this->get(route('studio.pdf', ['packet' => $packet] + $query))->assertOk()->assertDownload('board-'.$name.'-2026-12-28.pdf');
+        expect($result->getContent())->toStartWith('%PDF-');
+    }
+    $this->get(route('studio.pdf', ['meeting' => '2026-12-29'] + $query))->assertNotFound();
+    $this->get(route('studio.pdf', ['revision' => str_repeat('0', 64)] + $query))->assertStatus(409);
+    $this->get(route('studio.pdf', ['meeting' => '2026-12-28']))->assertSessionHasErrors('revision');
+
     expect($plan()->inertiaProps('boardDecisions.0.closedOn'))->toBe('2026-12-28')
         ->and($plan()->inertiaProps('weeklyReviews.0.results'))->toBe([]);
     $this->post(route('studio.undo'))->assertSessionHasNoErrors();

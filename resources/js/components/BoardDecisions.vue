@@ -2,6 +2,7 @@
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref, nextTick } from 'vue';
 
+import BoardMeetingSummary from '@/components/BoardMeetingSummary.vue';
 import type { WeeklyReview } from '@/components/ExecutionReview.vue';
 import {
     decisionRegister,
@@ -21,6 +22,7 @@ export type BoardDecision = {
     closedOn: string | null;
 };
 const props = defineProps<{
+    project: string;
     items: BoardDecision[];
     reviews: WeeklyReview[];
     revision: string;
@@ -61,7 +63,9 @@ function clearFilters() {
     filter.value = 'All';
     asOf.value = today;
 }
-function open() {
+const summarizing = ref(false);
+function open(summary = false) {
+    summarizing.value = summary;
     clearFilters();
     form.reset();
     form.clearErrors();
@@ -130,7 +134,11 @@ defineExpose({ open, isOpen: () => !!dialog.value?.open });
                     Private · Execution Map
                 </p>
                 <h2 id="decision-title" class="mt-1 text-2xl font-semibold">
-                    Board decisions
+                    {{
+                        summarizing
+                            ? 'Board meeting summary'
+                            : 'Board decisions'
+                    }}
                 </h2>
             </div>
             <button
@@ -141,7 +149,18 @@ defineExpose({ open, isOpen: () => !!dialog.value?.open });
                 {{ editing && items.length ? 'Cancel' : 'Close' }}
             </button>
         </div>
-        <form v-if="editing" class="mt-4 grid gap-3" @submit.prevent="save">
+        <BoardMeetingSummary
+            v-if="summarizing"
+            :revision="revision"
+            :project="project"
+            :items="items"
+            :reviews="reviews"
+        />
+        <form
+            v-else-if="editing"
+            class="mt-4 grid gap-3"
+            @submit.prevent="save"
+        >
             <p v-if="question" class="rounded-lg bg-teal-100/70 p-3">
                 <strong>Discussion question</strong><br />{{ question }}
             </p>
