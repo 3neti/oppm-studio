@@ -1,4 +1,5 @@
 import type { WeeklyReview } from '@/components/ExecutionReview.vue';
+import type { boardFollowUp } from './decisionRegister';
 import type { executionGuide, ExecutionMapping } from './executionGuide';
 import type { GridData } from './useGridInspection';
 
@@ -42,7 +43,11 @@ function sentence(parts: string[]) {
     return parts.filter(Boolean).join(' ');
 }
 
-export function boardBriefing(plan: Plan, guide: Guide | null) {
+export function boardBriefing(
+    plan: Plan,
+    guide: Guide | null,
+    followUp: ReturnType<typeof boardFollowUp> = null,
+) {
     const { weeklyReviews, execution, dashboard, risks } = plan;
     const last = weeklyReviews.at(-1),
         prior = weeklyReviews.at(-2);
@@ -281,6 +286,7 @@ export function boardBriefing(plan: Plan, guide: Guide | null) {
     return {
         notes,
         recorded,
+        followUp,
         stale,
         missed,
         takeaway,

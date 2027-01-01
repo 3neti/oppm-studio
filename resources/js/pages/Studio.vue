@@ -55,6 +55,7 @@ import TaskInspector from '@/components/TaskInspector.vue';
 import TimelineInspector from '@/components/TimelineInspector.vue';
 import type { ReviewFinding } from '@/composables/aiReview';
 import { boardBriefing } from '@/composables/boardBriefing';
+import { boardFollowUp } from '@/composables/decisionRegister';
 import { executionGuide } from '@/composables/executionGuide';
 import type { ExecutionMapping } from '@/composables/executionGuide';
 import { presentationHistory } from '@/composables/executionTrends';
@@ -182,7 +183,13 @@ const guide = computed(() =>
 );
 const mapDay = ref<ReviewDay>(1);
 const presentationStop = ref<number | null>(null);
-const boardNotes = computed(() => boardBriefing(props, guide.value));
+const boardNotes = computed(() =>
+    boardBriefing(
+        props,
+        guide.value,
+        boardFollowUp(props.boardDecisions, props.weeklyReviews),
+    ),
+);
 const boardHistory = computed(() =>
     presentationHistory(props.weeklyReviews, props.dashboard, props.execution),
 );
@@ -2547,6 +2554,7 @@ function onScroll() {
                 v-if="mapOpen"
                 ref="decisions"
                 :items="boardDecisions"
+                :reviews="weeklyReviews"
                 :revision="revision"
                 :owners="[header.project_leader, ...roles.map((r) => r.name)]"
                 :next="weeklyReviews.at(-1)?.next"

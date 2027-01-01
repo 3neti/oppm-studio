@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
+import BoardFollowUp from '@/components/BoardFollowUp.vue';
 import PresentationControls from '@/components/PresentationControls.vue';
 import type { boardBriefing } from '@/composables/boardBriefing';
 import type { executionGuide } from '@/composables/executionGuide';
@@ -385,6 +386,11 @@ const currentStop = computed(() => {
                     <strong>Follow up</strong>
                     <p v-for="(line, i) in notes.missed" :key="i">{{ line }}</p>
                 </div>
+                <BoardFollowUp
+                    v-if="notes?.followUp"
+                    :summary="notes.followUp"
+                    expanded
+                />
                 <div class="rounded-lg bg-teal-100 p-3">
                     <strong>{{
                         notes.original === notes.decision
@@ -412,6 +418,10 @@ const currentStop = computed(() => {
                 <p class="mb-3 text-xs font-semibold text-teal-800">
                     {{ currentStop.evidence }}
                 </p>
+                <BoardFollowUp
+                    v-if="stop === 6 && notes?.followUp"
+                    :summary="notes.followUp"
+                />
                 <p class="text-sm leading-relaxed">
                     “{{ currentStop.script }}”
                 </p>

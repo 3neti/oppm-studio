@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3';
-import { ref, nextTick } from 'vue';
+import { computed, ref, nextTick } from 'vue';
 
+import type { WeeklyReview } from '@/components/ExecutionReview.vue';
+import {
+    decisionRegister,
+    localDay,
+    statuses,
+} from '@/composables/decisionRegister';
 import { recordDecision } from '@/routes/studio';
 
 export type BoardDecision = {
@@ -16,6 +22,7 @@ export type BoardDecision = {
 };
 const props = defineProps<{
     items: BoardDecision[];
+    reviews: WeeklyReview[];
     revision: string;
     owners: string[];
     question?: string;
@@ -25,10 +32,7 @@ const emit = defineEmits<{ review: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const editing = ref(false);
 const notice = ref('');
-const now = new Date();
-const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 10);
+const today = localDay();
 const form = useForm({
     date: today,
     due: props.next && props.next >= today ? props.next : '',
@@ -38,7 +42,27 @@ const form = useForm({
     action: '',
     revision: props.revision,
 });
+const asOf = ref(today);
+const owner = ref('');
+const filter = ref('All');
+const register = computed(() =>
+    decisionRegister(props.items, props.reviews, asOf.value || today),
+);
+const owned = computed(() =>
+    register.value.filter((item) => !owner.value || item.owner === owner.value),
+);
+const visible = computed(() =>
+    owned.value.filter(
+        (item) => filter.value === 'All' || item.status === filter.value,
+    ),
+);
+function clearFilters() {
+    owner.value = '';
+    filter.value = 'All';
+    asOf.value = today;
+}
 function open() {
+    clearFilters();
     form.reset();
     form.clearErrors();
     editing.value = !props.items.length;
@@ -67,6 +91,8 @@ function save() {
         {
             preserveScroll: true,
             onSuccess: () => {
+                clearFilters();
+                asOf.value = form.date > today ? form.date : today;
                 notice.value =
                     'Decision recorded. The follow-up will appear in the next eligible weekly review.';
                 form.defaults({
@@ -90,8 +116,9 @@ defineExpose({ open, isOpen: () => !!dialog.value?.open });
 <template>
     <dialog
         ref="dialog"
+        :class="editing ? 'w-[34rem]' : 'w-[44rem]'"
         aria-labelledby="decision-title"
-        class="m-auto max-h-[90dvh] w-[34rem] max-w-[95vw] rounded-2xl bg-[#f5faf7] p-5 text-sm text-[#123d35] shadow-xl backdrop:bg-slate-950/35 sm:p-6"
+        class="m-auto max-h-[90dvh] max-w-[95vw] rounded-2xl bg-[#f5faf7] p-5 text-sm text-[#123d35] shadow-xl backdrop:bg-slate-950/35 sm:p-6"
         @cancel.prevent="cancel"
         @keydown.stop
     >
@@ -213,32 +240,81 @@ defineExpose({ open, isOpen: () => !!dialog.value?.open });
                     Go to weekly review
                 </button>
             </div>
+            <div class="grid grid-cols-2 gap-3">
+                <label
+                    >Accountability history<select
+                        v-model="owner"
+                        aria-label="Filter by owner"
+                        @change="filter = 'All'"
+                    >
+                        <option value="">All owners</option>
+                        <option
+                            v-for="name in [
+                                ...new Set(items.map((item) => item.owner)),
+                            ].sort()"
+                            :key="name"
+                        >
+                            {{ name }}
+                        </option>
+                    </select></label
+                >
+                <label
+                    >As of<input
+                        v-model="asOf"
+                        type="date"
+                        @blur="asOf ||= today"
+                /></label>
+            </div>
+            <div class="my-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <button
+                    v-for="name in ['All', ...statuses]"
+                    :key="name"
+                    :aria-pressed="filter === name"
+                    class="cursor-pointer rounded-lg border border-teal-900/20 bg-white p-2 text-left text-xs font-semibold aria-pressed:bg-teal-900 aria-pressed:text-white"
+                    @click="filter = name"
+                >
+                    {{ name }}
+                    <span class="block text-xl">{{
+                        name === 'All'
+                            ? owned.length
+                            : owned.filter((row) => row.status === name).length
+                    }}</span>
+                </button>
+            </div>
+            <p v-if="!visible.length" role="status">
+                No actions match these filters.
+            </p>
             <article
-                v-for="item in [...items].reverse()"
+                v-for="item in visible"
                 :key="item.id"
                 class="mt-3 rounded-xl border border-teal-900/15 bg-white p-4"
             >
-                <div class="flex justify-between gap-2 text-xs">
-                    <strong
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <strong>{{ item.owner }}</strong>
+                    <span
+                        class="rounded-full px-2 py-1 text-xs font-bold"
                         :class="
-                            item.outcome === 'Approved'
-                                ? 'text-teal-800'
-                                : item.outcome === 'Deferred'
-                                  ? 'text-amber-800'
-                                  : 'text-red-800'
+                            item.status === 'Overdue'
+                                ? 'bg-red-100 text-red-900'
+                                : item.status === 'Completed'
+                                  ? 'bg-emerald-100 text-emerald-900'
+                                  : 'bg-amber-100 text-amber-900'
                         "
-                        >{{ item.outcome }} · {{ item.date }}</strong
-                    ><span>{{
-                        item.closedOn
-                            ? 'Done · ' + item.closedOn
-                            : 'Open action'
-                    }}</span>
+                        >{{ item.status }} · Due {{ item.due }}</span
+                    >
                 </div>
-                <h3 class="my-2 font-semibold">{{ item.decision }}</h3>
-                <p>{{ item.action }}</p>
-                <p class="mt-2 text-xs font-bold">
-                    {{ item.owner }} · Due {{ item.due }}
+                <h3 class="my-2 font-semibold">{{ item.action }}</h3>
+                <p class="text-xs text-slate-700">
+                    {{ item.outcome }} · {{ item.date }} · {{ item.decision }}
                 </p>
+                <ol
+                    v-if="item.history.length"
+                    class="mt-2 flex flex-wrap gap-2 border-t border-teal-900/10 pt-2 text-xs font-semibold"
+                >
+                    <li v-for="event in item.history" :key="event.date">
+                        {{ event.date }} · {{ event.result }}
+                    </li>
+                </ol>
             </article>
         </template>
     </dialog>
