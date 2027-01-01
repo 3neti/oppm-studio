@@ -33,6 +33,7 @@ use App\Http\Requests\StudioTimelineRequest;
 use App\Http\Requests\StudioUpdateRequest;
 use App\Http\Requests\StudioYamlRequest;
 use App\Services\BoardMeetingPdf;
+use App\Services\BoardSnapshot;
 use App\Services\LocalProjects;
 use App\Services\OppmYamlLoader;
 use App\Services\PlanComparison;
@@ -214,7 +215,14 @@ class StudioController extends Controller
             'localProjects' => LocalProjects::available(request()), 'localProject' => session(LocalProjects::ACTIVE),
             'execution' => $draft['execution'] ?? $draft['source']['execution'] ?? null,
             'boardDecisions' => $this->decisions($draft),
-            'weeklyReviews' => $draft['weeklyReviews'] ?? [],
+            'weeklyReviews' => array_map(function (array $review): array {
+                if (isset($review['boardSnapshot'])) {
+                    $review['snapshotOrigin'] = $review['boardSnapshot']['origin'];
+                    unset($review['boardSnapshot']);
+                }
+
+                return $review;
+            }, $draft['weeklyReviews'] ?? []),
             'taskKeys' => $this->taskOrder($plan),
             'executionMap' => fn () => $snapshot !== null ? $this->executionReviews($examples, $snapshot, $draft) : null,
             'autosaveFrom' => session('studio.autosaveFrom'),
@@ -961,6 +969,7 @@ class StudioController extends Controller
             $review['decisionResults'] = $results;
         }
         $index = count($reviews);
+        $review['boardSnapshot'] = BoardSnapshot::capture($plan, $draft['boardDecisions'] ?? [], $input['date']);
         $draft['weeklyReviews'][] = $review;
         $this->checkHistorySize($yaml, $plan, $draft);
         $this->remember(self::UNDO, 'weeklyReviews.'.$index, 'Record weekly review');
@@ -1538,6 +1547,35 @@ class StudioController extends Controller
         return Str::limit($project, 80, '')."-day-{$day}";
     }
 
+    public function compareMeetings(string $earlier, string $later, PlanComparison $comparison): JsonResponse
+    {
+        abort_unless(request()->query('revision') === hash('sha256', $this->draftPayload()), 409);
+        $reviews = collect(session(self::DRAFT.'.weeklyReviews', []))->keyBy('date');
+        abort_unless($earlier < $later && isset($reviews[$earlier]['boardSnapshot'],$reviews[$later]['boardSnapshot']), 404);
+        [$start,$original] = BoardSnapshot::restore($reviews[$earlier]['boardSnapshot']);
+        [$end,$current] = BoardSnapshot::restore($reviews[$later]['boardSnapshot']);
+        $results = [];
+        $before = [];
+        foreach ($reviews as $day => $review) {
+            if ($day > $later) {
+                break;
+            }
+            foreach ($review['decisionResults'] ?? [] as $id => $result) {
+                $results[$id] = ['result' => $result, 'date' => $day];
+            }
+            if ($day === $earlier) {
+                $before = $results;
+            }
+        }
+
+        return response()->json([
+            'actions' => $comparison->boardActions($original, $current, $before, $results, $earlier, $later),
+            'metrics' => $comparison->compare($start, $end, $this->dashboardRows($start), $this->dashboardRows($end), false),
+            'sheetChanged' => $start->toArray() !== $end->toArray(),
+            'details' => $comparison->sheetChanges($start, $end),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function pdf(StudioPdfRequest $request): Response
     {
         if ($request->has('revision') && $request->validated('revision') !== hash('sha256', $this->draftPayload())) {
@@ -1557,9 +1595,17 @@ class StudioController extends Controller
             $reviews = $draft['weeklyReviews'] ?? [];
             abort_unless($items && in_array($date, array_column([...$items, ...$reviews], 'date'), true), 404);
             abort_unless($size === 'A4' && $appearance === 'color', 422);
-            $meeting = new BoardMeetingPdf($date, $items, $reviews);
+            $origin = null;
+            if ($request->boolean('historical')) {
+                $snapshot = collect($reviews)->firstWhere('date', $date)['boardSnapshot'] ?? null;
+                abort_unless($snapshot, 404);
+                [$plan,$saved] = BoardSnapshot::restore($snapshot);
+                $items = $this->decisions(['boardDecisions' => $saved, 'weeklyReviews' => array_filter($reviews, fn (array $review): bool => $review['date'] <= $date)]);
+                $origin = $snapshot['origin'];
+            }
+            $meeting = new BoardMeetingPdf($date, $items, $reviews, $origin);
             $summaryOnly = ! $request->boolean('packet');
-            $filename = ($summaryOnly ? 'board-summary-' : 'board-packet-').$date;
+            $filename = ($origin ? 'historical-' : '').($summaryOnly ? 'board-summary-' : 'board-packet-').$date;
         }
 
         return response($this->renderer->render($plan, $size === 'A3', $appearance === 'monochrome', meeting: $meeting, summaryOnly: $summaryOnly), 200, [

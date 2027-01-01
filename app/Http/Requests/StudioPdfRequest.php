@@ -15,7 +15,8 @@ class StudioPdfRequest extends FormRequest
             'download' => 'sometimes|boolean',
             'filename' => 'sometimes|required|string|max:120|regex:/^[a-zA-Z0-9][a-zA-Z0-9 _-]*$/D',
             'revision' => 'required_with:meeting|string|size:64',
-            'meeting' => 'sometimes|required|date_format:Y-m-d',
+            'meeting' => 'required_with:historical|date_format:Y-m-d',
+            'historical' => 'sometimes|boolean',
             'packet' => 'sometimes|boolean',
         ];
     }

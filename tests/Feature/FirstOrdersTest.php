@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\RequireStudioPlan;
+use App\Services\BoardSnapshot;
 use App\Services\StudioPlanBuilder;
 use App\Services\StudioYaml;
 use App\Services\WorkPlanRenderer;
@@ -194,6 +196,14 @@ it('records board rulings and reviews open actions independently of weekly relia
     }
     $this->post($weekly, ['decisionResults' => [$a => 'Done', $b => 'Carry forward']] + $review)->assertSessionHasNoErrors();
     $query = ['meeting' => '2026-12-28', 'revision' => $revision(), 'download' => 1];
+    $archived = ['historical' => 1, 'packet' => 1] + $query;
+    $this->get(route('studio.pdf', $archived))->assertOk()->assertDownload('historical-board-packet-2026-12-28.pdf');
+    $this->get(route('studio.pdf', ['meeting' => '2026-12-21'] + $archived))->assertNotFound();
+    $snapshot = session(RequireStudioPlan::DRAFT.'.weeklyReviews.0.boardSnapshot');
+    [$frozen,$decisions] = BoardSnapshot::restore($snapshot);
+    expect($decisions)->toHaveCount(2)
+        ->and($plan()->inertiaProps('weeklyReviews.0'))->not->toHaveKey('boardSnapshot')
+        ->and($plan()->inertiaProps('weeklyReviews.0.snapshotOrigin'))->toBe('Captured');
     foreach ([0 => 'summary', 1 => 'packet'] as $packet => $name) {
         $result = $this->get(route('studio.pdf', ['packet' => $packet] + $query))->assertOk()->assertDownload('board-'.$name.'-2026-12-28.pdf');
         expect($result->getContent())->toStartWith('%PDF-');
@@ -207,9 +217,24 @@ it('records board rulings and reviews open actions independently of weekly relia
     $this->post(route('studio.undo'))->assertSessionHasNoErrors();
     expect($plan()->inertiaProps('boardDecisions.0.closedOn'))->toBeNull();
     $this->post(route('studio.redo'))->assertSessionHasNoErrors();
+    $this->patch(route('studio.updateHeader'), ['project' => 'January board'] + $plan()->inertiaProps('header'))->assertSessionHasNoErrors();
     $this->post($weekly, ['revision' => $revision(), 'date' => '2027-01-04', 'next' => '2027-01-11', 'decisionResults' => [$b => 'Done', $c => 'Done']] + $review)->assertSessionHasNoErrors();
     $yaml = $this->get(route('studio.exportYaml'))->getContent();
     $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasNoErrors();
+    expect(session(RequireStudioPlan::DRAFT.'.weeklyReviews.0.boardSnapshot'))->toBe($snapshot);
+    $this->patch(route('studio.updateHeader'), ['project' => 'Renamed after review'] + $plan()->inertiaProps('header'))->assertSessionHasNoErrors();
+    $compare = ['earlier' => '2026-12-28', 'later' => '2027-01-04', 'revision' => $revision()];
+    $this->getJson(route('studio.compareMeetings', $compare))->assertOk()
+        ->assertJsonPath('details.0.current', 'January board')->assertJsonPath('sheetChanged', true)->assertJsonCount(2, 'actions')
+        ->assertJsonPath('actions.0.change', 'Completed')->assertJsonPath('actions.0.owner', 'Alex')
+        ->assertJsonPath('actions.1.change', 'New decision')->assertJsonPath('actions.1.after', 'Completed')
+        ->assertJsonMissingPath('boardSnapshot');
+    $this->getJson(route('studio.compareMeetings', ['earlier' => '2026-12-21'] + $compare))->assertNotFound();
+    $this->getJson(route('studio.compareMeetings', ['later' => '2026-12-28'] + $compare))->assertNotFound();
+    $this->getJson(route('studio.compareMeetings', ['revision' => 'stale'] + $compare))->assertStatus(409);
+    $packet = $this->get(route('studio.pdf', ['revision' => $revision()] + $archived))->assertOk()->getContent();
+    expect(str_replace("\0", '', pdfPageCommands($packet)))->toContain($frozen->project())->not->toContain('Renamed after review');
+    expect(str_replace("\0", '', pdfPageCommands($this->get(route('studio.pdf'))->getContent())))->toContain('Renamed after review');
     expect($plan()->inertiaProps('boardDecisions.1.closedOn'))->toBe('2027-01-04')
         ->and($plan()->inertiaProps('weeklyReviews.0.decisionResults')[$b])->toBe('Carry forward');
 });

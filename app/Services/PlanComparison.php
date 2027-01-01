@@ -96,4 +96,70 @@ class PlanComparison
 
         return $result;
     }
+
+    /** @param list<array<string,mixed>> $original
+     * @param  list<array<string,mixed>>  $current
+     * @param  array<string,array{result:string,date:string}>  $before
+     * @param  array<string,array{result:string,date:string}>  $results
+     * @return list<array<string,string>>
+     */
+    public function boardActions(array $original, array $current, array $before, array $results, string $earlier, string $later): array
+    {
+        $existing = array_column($original, null, 'id');
+        $actions = [];
+        foreach ($current as $item) {
+            $id = $item['id'];
+            $new = ! isset($existing[$id]);
+            $done = ($results[$id]['result'] ?? null) === 'Done';
+            $reviewed = ($results[$id]['date'] ?? '') > $earlier;
+            $pastDue = $item['due'] < $later;
+            if (! $new && ! $reviewed && ($done || ! $pastDue || $item['due'] < $earlier)) {
+                continue;
+            }
+            $actions[] = [
+                'change' => $new ? 'New decision' : ($done ? 'Completed' : ($reviewed ? 'Carried forward' : 'Overdue')),
+                'before' => $new ? 'Not recorded' : (($before[$id]['result'] ?? null) === 'Done' ? 'Completed' : ($item['due'] < $earlier ? 'Overdue' : 'Open')),
+                'after' => $done ? 'Completed' : ($pastDue ? 'Overdue' : 'Open'),
+                'decision' => $item['decision'], 'outcome' => $item['outcome'], 'action' => $item['action'], 'owner' => $item['owner'], 'due' => $item['due'],
+            ];
+        }
+
+        return $actions;
+    }
+
+    /** @return list<array{label:string,baseline:string,current:string}> */
+    public function sheetChanges(OppmData $start, OppmData $end): array
+    {
+        $changes = [];
+        foreach (['project' => 'Project', 'project_leader' => 'Project leader', 'date' => 'Reporting date'] as $field => $label) {
+            if ($start->header->{$field} !== $end->header->{$field}) {
+                $changes[] = ['label' => $label, 'baseline' => $start->header->{$field}, 'current' => $end->header->{$field}];
+            }
+        }
+        if ($start->wig() !== $end->wig()) {
+            $changes[] = ['label' => 'Objective', 'baseline' => $start->wig(), 'current' => $end->wig()];
+        }
+        foreach (['initiatives', 'risks'] as $section) {
+            $describe = function (OppmData $plan) use ($section): array {
+                $rows = [];
+                foreach ($plan->{$section} as $item) {
+                    $text = $section === 'initiatives'
+                        ? 'Periods '.$item->start_month.'–'.$item->end_month.' · '.'Filled '.(implode(', ', $item->completed_months) ?: 'none').' · '.str_replace('_', ' ', $item->status())
+                        : implode(' · ', array_filter([$item->status, $item->owner, $item->review_day ? 'Review '.$item->review_day : null]));
+                    $rows[$item->title][] = $text ?: 'Recorded';
+                }
+
+                return $rows;
+            };
+            $a = $describe($start);
+            $b = $describe($end);
+            foreach ($a + $b as $title => $_) {
+                if (($a[$title] ?? null) !== ($b[$title] ?? null)) {
+                    $changes[] = ['label' => $title, 'baseline' => implode(', ', $a[$title] ?? ['—']), 'current' => implode(', ', $b[$title] ?? ['—'])];
+                }
+            }
+        }
+
+        return $changes;
+    }
 }

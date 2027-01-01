@@ -10,7 +10,7 @@ final class BoardMeetingPdf
 
     /** @param list<array<string,mixed>> $items
      * @param list<array<string,mixed>> $reviews */
-    public function __construct(private string $date, private array $items, private array $reviews) {}
+    public function __construct(private string $date, private array $items, private array $reviews, private ?string $origin = null) {}
 
     public function draw(SheetPdf $pdf, string $font, string $project): void
     {
@@ -54,6 +54,9 @@ final class BoardMeetingPdf
             $pdf->SetTextColor(...self::MUTED);
             $pdf->SetFont($font, '', 9);
             $pdf->Text(34, 566, 'Status at close of meeting    /    '.$this->date);
+            if ($this->origin) {
+                $pdf->Text(340, 566, $this->origin.' OPPM snapshot    /    '.$this->date);
+            }
             $pdf->Text(700, 566, 'SUMMARY     /     '.$page);
 
             return 126;
@@ -107,10 +110,10 @@ final class BoardMeetingPdf
                 $pdf->SetTextColor(...self::MUTED);
                 $pdf->SetFont($font, '', 11);
                 $pdf->MultiCell(385, 0, $row['action'], 0, 'L', false, 1, 44, $y + 22 + $decisionHeight);
-                $pdf->Text(650,$y + 38,'Due '.$row['due']);
+                $pdf->Text(650, $y + 38, 'Due '.$row['due']);
                 if (isset($results[$row['id']])) {
-                    $pdf->SetFont($font,'',9);
-                    $pdf->Text(448,$y + 23 + $ownerHeight,$results[$row['id']]);
+                    $pdf->SetFont($font, '', 9);
+                    $pdf->Text(448, $y + 23 + $ownerHeight, $results[$row['id']]);
                 }
                 $y += $height;
             }

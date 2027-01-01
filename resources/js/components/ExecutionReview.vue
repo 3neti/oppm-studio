@@ -17,6 +17,7 @@ export type WeeklyReview = {
     wig: string;
     scoreboard: Metric[];
     results: string[];
+    snapshotOrigin?: 'Captured' | 'Reconstructed';
     decisionResults?: Record<string, string>;
     commitments: Commitment[];
 };
