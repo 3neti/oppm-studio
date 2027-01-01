@@ -2,6 +2,7 @@
 import { useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
+import type { BoardDecision } from '@/components/BoardDecisions.vue';
 import ExecutionTrends from '@/components/ExecutionTrends.vue';
 import type { ExecutionMapping } from '@/composables/executionGuide';
 import type { GridData } from '@/composables/useGridInspection';
@@ -16,10 +17,12 @@ export type WeeklyReview = {
     wig: string;
     scoreboard: Metric[];
     results: string[];
+    decisionResults?: Record<string, string>;
     commitments: Commitment[];
 };
 const props = defineProps<{
     history: WeeklyReview[];
+    decisions: BoardDecision[];
     mapping: ExecutionMapping | null;
     revision: string;
     dashboard: Metric[];
@@ -53,6 +56,7 @@ const form = useForm({
     revision: props.revision,
     date,
     next: plusWeek(date),
+    decisionResults: {} as Record<string, string>,
     results: previous.value?.commitments.map(() => '') ?? [],
     commitments: previous.value ? [] : [blank()],
 });
@@ -84,8 +88,23 @@ function change(m: Metric) {
 
     return (delta > 0 ? '+' : '') + amount(m, delta);
 }
+const actions = computed(() =>
+    props.decisions.filter((item) =>
+        saved.value
+            ? saved.value.decisionResults?.[item.id]
+            : !item.closedOn && item.date <= form.date,
+    ),
+);
 function save() {
-    form.post(recordReview.url(), {
+    form.transform((data) => ({
+        ...data,
+        decisionResults: Object.fromEntries(
+            actions.value.map((item) => [
+                item.id,
+                data.decisionResults[item.id],
+            ]),
+        ),
+    })).post(recordReview.url(), {
         preserveScroll: true,
         onSuccess: () => {
             index.value = props.history.length - 1;
@@ -94,6 +113,7 @@ function save() {
                 revision: props.revision,
                 date: latest.next,
                 next: plusWeek(latest.next),
+                decisionResults: {},
                 results: latest.commitments.map(() => ''),
                 commitments: [],
             });
@@ -225,6 +245,50 @@ defineExpose({ canClose, index, trends });
                 <p v-if="previous" class="text-xs">
                     Change since {{ previous.date }} · — means no matching
                     measure.
+                </p>
+            </section>
+            <section v-if="actions.length">
+                <h3>Board follow-up</h3>
+                <article
+                    v-for="(item, i) in actions"
+                    :key="item.id"
+                    class="mb-3 border-t border-teal-900/10 pt-2 wrap-anywhere"
+                >
+                    <p class="text-xs font-bold">
+                        {{ item.outcome }} · {{ item.date }}
+                    </p>
+                    <p class="my-1 font-semibold">{{ item.decision }}</p>
+                    <p>{{ item.action }}</p>
+                    <p class="mt-1 text-xs font-semibold">
+                        {{ item.owner }} · Due {{ item.due
+                        }}<span
+                            v-if="!saved && item.due < form.date"
+                            class="text-red-800"
+                        >
+                            · Past due</span
+                        >
+                    </p>
+                    <strong v-if="saved">{{
+                        saved.decisionResults?.[item.id]
+                    }}</strong>
+                    <select
+                        v-else
+                        v-model="form.decisionResults[item.id]"
+                        required
+                        :aria-label="
+                            'Board action ' + (i + 1) + ' · ' + item.owner
+                        "
+                    >
+                        <option disabled :value="undefined">
+                            Choose action result
+                        </option>
+                        <option>Done</option>
+                        <option>Carry forward</option>
+                    </select>
+                </article>
+                <p class="text-xs">
+                    Board actions are tracked separately from weekly commitment
+                    reliability.
                 </p>
             </section>
             <section v-if="previous?.commitments.length">

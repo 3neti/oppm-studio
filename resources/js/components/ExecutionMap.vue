@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { X } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import PresentationControls from '@/components/PresentationControls.vue';
+import type { boardBriefing } from '@/composables/boardBriefing';
 import type { executionGuide } from '@/composables/executionGuide';
 import { trendHeadline } from '@/composables/executionTrends';
 import type { PresentationHistory } from '@/composables/executionTrends';
@@ -14,6 +15,7 @@ export type ReviewData = {
     decision: string;
 };
 const props = defineProps<{
+    notes: ReturnType<typeof boardBriefing>;
     history: PresentationHistory | null;
     guide: ReturnType<typeof executionGuide> | null;
     reviews: Record<ReviewDay, ReviewData> | null;
@@ -44,7 +46,7 @@ const comparisons = computed(
 );
 const step = defineModel<number>({ required: true });
 const day = defineModel<ReviewDay>('day', { required: true });
-defineEmits<{ close: []; edit: []; review: [] }>();
+defineEmits<{ close: []; edit: []; review: []; decide: [] }>();
 
 const disciplines = [
     ['WIG', 'Focus on the wildly important'],
@@ -150,7 +152,13 @@ const lesson = computed(() => {
     }
 });
 const stop = defineModel<number | null>('stop', { required: true });
+const overview = ref(false);
+watch(stop, () => (overview.value = false));
 const briefing = computed(() => {
+    if (props.notes) {
+        return props.notes.notes;
+    }
+
     if (props.guide) {
         return props.guide.stops;
     }
@@ -237,7 +245,7 @@ const currentStop = computed(() => {
         ...item,
         headline,
         cue:
-            index === 5
+            index === 5 && !props.notes
                 ? 'Which commitments need a new owner or deadline?'
                 : item.cue,
     };
@@ -247,7 +255,8 @@ const currentStop = computed(() => {
     <aside
         id="execution-map"
         aria-label="Execution Map"
-        class="shrink-0 overflow-y-auto border-teal-900/15 bg-[#f5faf7] p-3 text-[#123d35] max-lg:max-h-[40%] max-lg:border-t lg:w-80 lg:border-l lg:p-5"
+        class="shrink-0 overflow-y-auto border-teal-900/15 bg-[#f5faf7] p-3 text-[#123d35] max-lg:max-h-[40%] max-lg:border-t lg:border-l lg:p-5"
+        :class="overview ? 'lg:w-[28rem]' : 'lg:w-80'"
     >
         <div class="flex items-center justify-between">
             <h2 class="text-base font-bold">Execution Map</h2>
@@ -287,6 +296,13 @@ const currentStop = computed(() => {
             @click="$emit('review')"
         >
             Weekly review
+        </button>
+        <button
+            v-if="stop === null || stop === 6"
+            class="mt-2 w-full cursor-pointer rounded-lg border border-teal-700 p-2 font-semibold"
+            @click="$emit('decide')"
+        >
+            Board decisions
         </button>
         <template v-if="stop !== null">
             <PresentationControls
@@ -328,7 +344,61 @@ const currentStop = computed(() => {
             >
                 {{ trends ? 'Hide trends' : 'Show trends' }}
             </button>
-            <section aria-live="polite" aria-atomic="true" class="mt-4">
+            <button
+                v-if="notes"
+                class="mt-2 flex w-full cursor-pointer justify-between rounded-lg bg-teal-900 p-2 text-sm font-semibold text-white"
+                :aria-expanded="overview"
+                @click="overview = !overview"
+            >
+                <span>{{ overview ? 'Back to script' : 'Board briefing' }}</span
+                ><span class="font-normal text-teal-100">Private</span>
+            </button>
+            <p
+                v-if="notes?.stale"
+                class="mt-2 rounded-lg bg-amber-100 p-2 text-xs text-amber-950"
+            >
+                Live plan differs from the latest snapshot. Charts show saved
+                reviews.
+            </p>
+            <section
+                v-if="overview && notes"
+                aria-label="Private board briefing"
+                class="mt-3 space-y-2 text-sm leading-normal"
+            >
+                <p class="text-xs font-bold text-teal-700">
+                    Reviews · {{ notes.recorded }}
+                </p>
+                <div>
+                    <strong>Opening</strong>
+                    <p>{{ notes.takeaway }}</p>
+                </div>
+                <div>
+                    <strong>Delivery</strong>
+                    <p>{{ notes.notes[3].script }}</p>
+                </div>
+                <div>
+                    <strong>Risk review</strong>
+                    <p>{{ notes.notes[4].script }}</p>
+                    <p>{{ notes.owners }}</p>
+                </div>
+                <div v-if="notes.missed.length">
+                    <strong>Follow up</strong>
+                    <p v-for="(line, i) in notes.missed" :key="i">{{ line }}</p>
+                </div>
+                <div class="rounded-lg bg-teal-100 p-3">
+                    <strong>{{
+                        notes.original === notes.decision
+                            ? 'Board question'
+                            : 'Suggested board question'
+                    }}</strong>
+                    <p>{{ notes.decision }}</p>
+                </div>
+                <div v-if="notes.original && notes.original !== notes.decision">
+                    <strong>Original question</strong>
+                    <p>{{ notes.original }}</p>
+                </div>
+            </section>
+            <section v-else aria-live="polite" aria-atomic="true" class="mt-4">
                 <div
                     class="flex justify-between text-xs font-semibold tracking-wide text-teal-800"
                 >
@@ -346,7 +416,20 @@ const currentStop = computed(() => {
                     “{{ currentStop.script }}”
                 </p>
                 <div
-                    v-if="comparisons.length"
+                    v-if="notes && stop === 5"
+                    class="mt-3 text-sm text-teal-800"
+                >
+                    <p
+                        v-for="(line, i) in notes.missed"
+                        :key="i"
+                        class="mb-2 font-semibold"
+                    >
+                        {{ line }}
+                    </p>
+                    <p>{{ notes.owners }}</p>
+                </div>
+                <div
+                    v-else-if="comparisons.length"
                     class="mt-3 text-sm text-teal-800"
                 >
                     <strong>Last two reviews</strong>

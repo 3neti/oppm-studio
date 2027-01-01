@@ -26,6 +26,8 @@ import {
     ref,
     watch,
 } from 'vue';
+import BoardDecisions from '@/components/BoardDecisions.vue';
+import type { BoardDecision } from '@/components/BoardDecisions.vue';
 import DashboardInspector from '@/components/DashboardInspector.vue';
 import ExecutionEvidence from '@/components/ExecutionEvidence.vue';
 import ExecutionInspector from '@/components/ExecutionInspector.vue';
@@ -52,6 +54,7 @@ import SummaryInspector from '@/components/SummaryInspector.vue';
 import TaskInspector from '@/components/TaskInspector.vue';
 import TimelineInspector from '@/components/TimelineInspector.vue';
 import type { ReviewFinding } from '@/composables/aiReview';
+import { boardBriefing } from '@/composables/boardBriefing';
 import { executionGuide } from '@/composables/executionGuide';
 import type { ExecutionMapping } from '@/composables/executionGuide';
 import { presentationHistory } from '@/composables/executionTrends';
@@ -89,6 +92,7 @@ const props = defineProps<
             version: string;
             savedAt: string | null;
         } | null;
+        boardDecisions: BoardDecision[];
         weeklyReviews: WeeklyReview[];
         execution: ExecutionMapping | null;
         taskKeys: number[];
@@ -157,9 +161,11 @@ const workMode = ref<WorkMode>(
     props.personalized ? 'Edit Plan' : 'Update Progress',
 );
 const mapButton = ref<HTMLButtonElement>();
+const decisions = ref<InstanceType<typeof BoardDecisions>>();
 const reviewing = ref(false);
 const reviewPanel = ref<InstanceType<typeof ExecutionReview>>();
 function startReview() {
+    presentationStop.value = null;
     mapDay.value = props.executionMap ? (props.header.day as ReviewDay) : 1;
     reviewing.value = true;
 }
@@ -176,6 +182,7 @@ const guide = computed(() =>
 );
 const mapDay = ref<ReviewDay>(1);
 const presentationStop = ref<number | null>(null);
+const boardNotes = computed(() => boardBriefing(props, guide.value));
 const boardHistory = computed(() =>
     presentationHistory(props.weeklyReviews, props.dashboard, props.execution),
 );
@@ -464,7 +471,11 @@ const aiFindings = ref<ReviewFinding[] | null>(null);
 watch(
     () => props.revision,
     () => {
-        if (!configuring.value && !reviewing.value) {
+        if (
+            !configuring.value &&
+            !reviewing.value &&
+            !decisions.value?.isOpen()
+        ) {
             mapOpen.value = false;
         }
 
@@ -2446,6 +2457,7 @@ function onScroll() {
                 v-if="mapOpen && reviewing"
                 ref="reviewPanel"
                 :history="weeklyReviews"
+                :decisions="boardDecisions"
                 :mapping="execution"
                 :revision="revision"
                 :dashboard="dashboard"
@@ -2475,8 +2487,10 @@ function onScroll() {
                 v-else-if="mapOpen"
                 @edit="editMap"
                 @review="startReview"
+                @decide="decisions?.open()"
                 :guide="guide"
                 :history="boardHistory"
+                :notes="boardNotes"
                 v-model:trends="showTrends"
                 v-model="discipline"
                 v-model:day="mapDay"
@@ -2529,6 +2543,16 @@ function onScroll() {
                     />
                 </div>
             </ExecutionMap>
+            <BoardDecisions
+                v-if="mapOpen"
+                ref="decisions"
+                :items="boardDecisions"
+                :revision="revision"
+                :owners="[header.project_leader, ...roles.map((r) => r.name)]"
+                :next="weeklyReviews.at(-1)?.next"
+                :question="boardNotes?.decision ?? execution?.decision"
+                @review="startReview"
+            />
         </div>
         <footer
             v-if="!preview"

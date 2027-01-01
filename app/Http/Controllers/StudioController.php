@@ -8,6 +8,7 @@ use App\Data\TimelineData;
 use App\Http\Middleware\RequireStudioPlan;
 use App\Http\Requests\StudioCreateRequest;
 use App\Http\Requests\StudioDashboardRequest;
+use App\Http\Requests\StudioDecisionRequest;
 use App\Http\Requests\StudioDraftRequest;
 use App\Http\Requests\StudioExampleRequest;
 use App\Http\Requests\StudioExecutionRequest;
@@ -211,6 +212,7 @@ class StudioController extends Controller
         return Inertia::render('Studio', [
             'localProjects' => LocalProjects::available(request()), 'localProject' => session(LocalProjects::ACTIVE),
             'execution' => $draft['execution'] ?? $draft['source']['execution'] ?? null,
+            'boardDecisions' => $this->decisions($draft),
             'weeklyReviews' => $draft['weeklyReviews'] ?? [],
             'taskKeys' => $this->taskOrder($plan),
             'executionMap' => fn () => $snapshot !== null ? $this->executionReviews($examples, $snapshot, $draft) : null,
@@ -870,6 +872,49 @@ class StudioController extends Controller
         return to_route('studio');
     }
 
+    /** @param array<string,mixed> $draft
+     * @return list<array<string,mixed>>
+     */
+    private function decisions(array $draft): array
+    {
+        $closed = [];
+        foreach ($draft['weeklyReviews'] ?? [] as $review) {
+            foreach ($review['decisionResults'] ?? [] as $id => $result) {
+                if ($result === 'Done') {
+                    $closed[$id] = $review['date'];
+                }
+            }
+        }
+
+        return array_map(fn (array $decision): array => $decision + ['closedOn' => $closed[$decision['id']] ?? null], $draft['boardDecisions'] ?? []);
+    }
+
+    public function recordDecision(StudioDecisionRequest $request, StudioYaml $yaml): RedirectResponse
+    {
+        if ($request->validated('revision') !== hash('sha256', $this->draftPayload())) {
+            throw ValidationException::withMessages(['revision' => 'The plan changed. Reload before recording a decision.']);
+        }
+        $decision = ['id' => (string) Str::uuid()] + $request->safe()->except('revision');
+        $draft = session(self::DRAFT, []);
+        $draft['boardDecisions'][] = $decision;
+        $this->checkHistorySize($yaml, $this->sample(), $draft);
+        $path = 'boardDecisions.'.array_key_last($draft['boardDecisions']);
+        $this->remember(self::UNDO, $path, 'Record board decision');
+        session()->forget(self::REDO);
+        session()->put(self::DRAFT.'.'.$path, $decision);
+
+        return to_route('studio');
+    }
+
+    /** @param array<string,mixed> $draft */
+    private function checkHistorySize(StudioYaml $yaml, OppmData $plan, array $draft): void
+    {
+        $export = $yaml->export($plan, $draft);
+        if (strlen($export) > 1048576 || substr_count($export, "\n") >= 12000) {
+            throw ValidationException::withMessages(['date' => 'The history would exceed the YAML import limit. Export this plan before starting a new series.']);
+        }
+    }
+
     public function recordReview(StudioReviewRequest $request, StudioYaml $yaml): RedirectResponse
     {
         $input = $request->validated();
@@ -882,6 +927,11 @@ class StudioController extends Controller
         if ($previous && $input['date'] <= $previous['date']) {
             throw ValidationException::withMessages(['date' => 'Choose a date after the last review.']);
         }
+        $actions = array_filter($this->decisions($draft), fn (array $d): bool => ! $d['closedOn'] && $d['date'] <= $input['date']);
+        $results = $input['decisionResults'] ?? [];
+        if (count($actions) !== count($results) || array_diff(array_column($actions, 'id'), array_keys($results))) {
+            throw ValidationException::withMessages(['decisionResults' => 'Review each open board action for this meeting.']);
+        }
         $prior = $previous['commitments'] ?? [];
         if (count($input['results']) !== count($prior)) {
             throw ValidationException::withMessages(['results' => 'Review every previous commitment.']);
@@ -893,7 +943,7 @@ class StudioController extends Controller
             }
         }
         array_push($commitments, ...$input['commitments']);
-        if (count($commitments) > 6 || (! $previous && ! $commitments)) {
+        if (count($commitments) > 6 || (! $previous && ! $commitments && ! $actions)) {
             throw ValidationException::withMessages(['commitments' => 'Start with at least one commitment. Include up to six per review, counting carryovers.']);
         }
         $plan = $this->sample();
@@ -906,12 +956,12 @@ class StudioController extends Controller
             'scoreboard' => $this->dashboardRows($plan),
             'results' => $input['results'], 'commitments' => $commitments,
         ];
+        if ($results) {
+            $review['decisionResults'] = $results;
+        }
         $index = count($reviews);
         $draft['weeklyReviews'][] = $review;
-        $export = $yaml->export($plan, $draft);
-        if (strlen($export) > 1048576 || substr_count($export, "\n") >= 12000) {
-            throw ValidationException::withMessages(['date' => 'The review history would exceed the YAML import limit. Export this plan before starting a new series.']);
-        }
+        $this->checkHistorySize($yaml, $plan, $draft);
         $this->remember(self::UNDO, 'weeklyReviews.'.$index, 'Record weekly review');
         session()->forget(self::REDO);
         session()->put(self::DRAFT.'.weeklyReviews.'.$index, $review);

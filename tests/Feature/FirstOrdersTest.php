@@ -171,3 +171,36 @@ it('records weekly snapshots and accounts for every prior commitment across reco
     $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasNoErrors();
     expect($studio()->inertiaProps('weeklyReviews'))->toEqual($history);
 });
+
+it('records board rulings and reviews open actions independently of weekly reliability', function (): void {
+    $this->withoutVite();
+    $this->post(route('studio.importYaml'), ['yaml' => mappedOrdersYaml()])->assertSessionHasNoErrors();
+    $plan = fn () => $this->get(route('studio'))->assertOk();
+    $revision = fn () => $plan()->inertiaProps('revision');
+    $route = route('studio.recordDecision');
+    $decision = ['decision' => 'Extend support', 'outcome' => 'Approved', 'date' => '2026-12-21', 'owner' => 'Sam', 'action' => 'Confirm coverage', 'due' => '2026-12-28', 'revision' => $revision()];
+    foreach (['owner' => '', 'outcome' => 'Maybe', 'due' => '2026-12-20', 'action' => ''] as $key => $value) {
+        $this->post($route, [$key => $value] + $decision)->assertSessionHasErrors($key);
+    }
+    $this->post($route, $decision)->assertSessionHasNoErrors();
+    $this->post($route, $decision)->assertSessionHasErrors('revision');
+    $this->post($route, ['outcome' => 'Deferred', 'revision' => $revision(), 'owner' => 'Alex'] + $decision)->assertSessionHasNoErrors();
+    $this->post($route, ['outcome' => 'Rejected', 'revision' => $revision(), 'date' => '2026-12-30', 'due' => '2027-01-01'] + $decision)->assertSessionHasNoErrors();
+    [$a,$b,$c] = array_column($plan()->inertiaProps('boardDecisions'), 'id');
+    $weekly = route('studio.recordReview');
+    $review = ['revision' => $revision(), 'date' => '2026-12-28', 'next' => '2027-01-04', 'commitments' => [], 'results' => []];
+    foreach ([[], [$a => 'Done'], [$a => 'Done', $c => 'Done'], [$a => 'Done', $b => 'Invalid']] as $results) {
+        $this->post($weekly, ['decisionResults' => $results] + $review)->assertSessionHasErrors(isset($results[$b]) ? 'decisionResults.'.$b : 'decisionResults');
+    }
+    $this->post($weekly, ['decisionResults' => [$a => 'Done', $b => 'Carry forward']] + $review)->assertSessionHasNoErrors();
+    expect($plan()->inertiaProps('boardDecisions.0.closedOn'))->toBe('2026-12-28')
+        ->and($plan()->inertiaProps('weeklyReviews.0.results'))->toBe([]);
+    $this->post(route('studio.undo'))->assertSessionHasNoErrors();
+    expect($plan()->inertiaProps('boardDecisions.0.closedOn'))->toBeNull();
+    $this->post(route('studio.redo'))->assertSessionHasNoErrors();
+    $this->post($weekly, ['revision' => $revision(), 'date' => '2027-01-04', 'next' => '2027-01-11', 'decisionResults' => [$b => 'Done', $c => 'Done']] + $review)->assertSessionHasNoErrors();
+    $yaml = $this->get(route('studio.exportYaml'))->getContent();
+    $this->post(route('studio.importYaml'), compact('yaml'))->assertSessionHasNoErrors();
+    expect($plan()->inertiaProps('boardDecisions.1.closedOn'))->toBe('2027-01-04')
+        ->and($plan()->inertiaProps('weeklyReviews.0.decisionResults')[$b])->toBe('Carry forward');
+});
