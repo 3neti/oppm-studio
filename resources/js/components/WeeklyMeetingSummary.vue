@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { WeeklyReview } from '@/components/ExecutionReview.vue';
+import ProfilePicker from '@/components/ProfilePicker.vue';
+import { documentReference } from '@/composables/documentReference';
 import { executionExceptions } from '@/composables/executionExceptions';
 import {
     projectPaces,
@@ -11,9 +13,19 @@ import {
     planScoreboard,
     storeScoreboard,
 } from '@/composables/executionScoreboard';
+import {
+    activeProfile,
+    exporting,
+    exportProfile,
+} from '@/composables/organizationProfiles';
 import { meetingAccountability } from '@/composables/weeklyMeeting';
+import { brandedPdf } from '@/routes/studio';
 
-const props = defineProps<{ review: WeeklyReview; earlier: WeeklyReview[] }>();
+const props = defineProps<{
+    revision: string;
+    review: WeeklyReview;
+    earlier: WeeklyReview[];
+}>();
 const summary = computed(() => {
     const r = props.review,
         c = r.meeting;
@@ -113,6 +125,47 @@ const dates = computed(
         ' · Next review ' +
         props.review.next,
 );
+const packet = ref(false);
+const pdfQuery = computed(() => ({
+    weekly: props.review.date,
+    weekly_packet: packet.value ? '1' : '0',
+}));
+const profile = computed(() => {
+    const org = activeProfile.value ?? {
+        organization: 'OPPM Studio',
+        classification: 'Internal',
+        color: '#08776A',
+        reference: '',
+        logo: '',
+    };
+
+    return {
+        ...org,
+        reference:
+            org.reference ||
+            documentReference(
+                org.organization,
+                title.value,
+                new URLSearchParams(pdfQuery.value),
+            ),
+    };
+});
+function pdf(preview: boolean) {
+    const url = brandedPdf.url({
+        query: { ...pdfQuery.value, revision: props.revision },
+    });
+
+    return exportProfile(
+        url,
+        profile.value,
+        preview,
+        1,
+        false,
+        undefined,
+        undefined,
+        summary.value,
+    );
+}
 function download() {
     const text = [
         title.value,
@@ -160,6 +213,58 @@ function download() {
             >
                 {{ line }}
             </p>
+        </div>
+        <div class="p-3">
+            <fieldset
+                class="space-y-2 rounded-lg bg-teal-50 p-3"
+                :disabled="exporting"
+            >
+                <legend class="font-bold text-teal-900">PDF contents</legend>
+                <label class="flex items-center gap-2"
+                    ><input
+                        v-model="packet"
+                        type="radio"
+                        :value="false"
+                    />Weekly meeting summary</label
+                >
+                <label class="flex items-center gap-2 font-semibold"
+                    ><input
+                        v-model="packet"
+                        type="radio"
+                        :value="true"
+                        :disabled="!review.snapshotOrigin"
+                    />Weekly execution review packet</label
+                >
+                <p v-if="!review.snapshotOrigin">
+                    This review has no saved OPPM.
+                </p>
+                <p v-else-if="packet">
+                    {{ review.snapshotOrigin }} OPPM for
+                    {{ review.date }} followed by the meeting summary.
+                </p>
+            </fieldset>
+            <ProfilePicker />
+            <p class="mb-2 font-mono">
+                {{ profile.reference }} · {{ profile.classification }}
+            </p>
+            <div class="grid grid-cols-2 gap-2">
+                <button
+                    type="button"
+                    class="rounded-lg border border-teal-800 p-2 font-semibold"
+                    :disabled="exporting"
+                    @click="pdf(true)"
+                >
+                    Preview PDF
+                </button>
+                <button
+                    type="button"
+                    class="rounded-lg bg-teal-800 p-2 font-semibold text-white"
+                    :disabled="exporting"
+                    @click="pdf(false)"
+                >
+                    Download PDF
+                </button>
+            </div>
         </div>
         <button
             type="button"

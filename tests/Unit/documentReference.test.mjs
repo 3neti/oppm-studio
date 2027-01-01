@@ -35,3 +35,16 @@ test('projects without reviews use the UTC export date and safe codes', () => {
         id.endsWith(new Date().toISOString().slice(0, 10).replaceAll('-', '')),
     );
 });
+test('weekly reviews have a dated reference distinct from board summaries', () => {
+    assert.equal(ref('weekly=2027-01-04'), '3NETI-FAST-T7-WKS-20270104');
+});
+test('weekly packet references distinguish packets from summaries', () => {
+    assert.equal(
+        ref('weekly=2027-01-04&weekly_packet=1'),
+        '3NETI-FAST-T7-WRP-20270104',
+    );
+    assert.equal(
+        ref('weekly=2027-01-04&weekly_packet=0'),
+        ref('weekly=2027-01-04'),
+    );
+});

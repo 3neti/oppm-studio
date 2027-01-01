@@ -40,6 +40,16 @@ export function documentReference(
         ].join('-');
     }
 
+    const weekly = params.get('weekly');
+
+    if (weekly) {
+        return [
+            prefix,
+            params.get('weekly_packet') === '1' ? 'WRP' : 'WKS',
+            compact(weekly),
+        ].join('-');
+    }
+
     const meeting = params.get('meeting');
 
     if (meeting) {

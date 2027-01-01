@@ -318,3 +318,47 @@ it('preserves store benchmarks and carryovers across consecutive meeting summari
     expect(array_column(array_column($reviews, 'meeting'), 'ordersAt14'))->toBe([24, 24])
         ->and($reviews[1]['commitments'])->toEqual([$commitment]);
 });
+
+it('renders a branded weekly summary only for a saved review and paginates long reports', function (): void {
+    $this->withoutVite();
+    $this->post(route('studio.startExample', 'orders-14'))->assertRedirect(route('studio'));
+    $this->post(route('studio.recordReview'), [
+        'date' => '2027-01-02', 'next' => '2027-01-09',
+        'revision' => $this->get(route('studio'))->inertiaProps('revision'),
+        'commitments' => [['owner' => 'Ben', 'action' => 'Review replies']], 'results' => [],
+    ])->assertSessionHasNoErrors();
+    $data = [
+        'revision' => $this->get(route('studio'))->inertiaProps('revision'),
+        'weekly' => '2027-01-02', 'organization' => 'Example Team', 'reference' => 'TEAM-WKS-20270102',
+        'classification' => 'Internal', 'color' => '#123456',
+        'sections' => array_fill(0, 6, ['title' => 'Commitments', 'lines' => ['Ben will review replies']]),
+    ];
+    $url = route('studio.brandedPdf');
+    $pdf = $this->post($url, $data)->assertOk()->assertHeader('content-type', 'application/pdf')->getContent();
+    expect(preg_match_all('~/Type\s*/Page\b~', $pdf))->toBe(1)
+        ->and(str_replace("\0", '', pdfPageCommands($pdf)))->toContain('TEAM-WKS-20270102', 'Ben will review replies', '2027-01-09');
+    $this->post($url, ['weekly' => '2027-01-03'] + $data)->assertNotFound();
+    $this->post($url, ['sections' => []] + $data)->assertSessionHasErrors('sections');
+    $packet = ['weekly_packet' => '1', 'reference' => 'TEAM-WRP-20270102'] + $data;
+    $combined = $this->post($url, $packet)->assertOk()->getContent();
+    expect(preg_match_all('~/Type\s*/Page\b~', $combined))->toBe(2)
+        ->and(str_replace("\0", '', pdfPageCommands($combined)))->toContain('Day 14 of 30', 'TEAM-WRP-20270102')->not->toContain('Ben will review replies')
+        ->and(str_replace("\0", '', pdfPageCommands($combined, 2)))->toContain('Captured OPPM on page 1', 'Ben will review replies', 'TEAM-WRP-20270102');
+    $measures = $this->get(route('studio'))->inertiaProps('dashboard');
+    $measures[2]['current'] = 35;
+    $this->patch(route('studio.updateDashboard'), compact('measures'))->assertSessionHasNoErrors();
+    $this->post($url, $packet)->assertStatus(409);
+    $packet['revision'] = $this->get(route('studio'))->inertiaProps('revision');
+    $updated = $this->post($url, $packet)->assertOk()->getContent();
+    expect(pdfPageCommands($updated))->toBe(pdfPageCommands($combined));
+    $data = $packet;
+    $data['sections'][2]['lines'] = array_fill(0, 45, str_repeat('Long action ', 15));
+    $data['sections'][2]['lines'][] = 'Final action';
+    $long = $this->post($url, $data)->assertOk()->getContent();
+    $pages = preg_match_all('~/Type\s*/Page\b~', $long);
+    expect($pages)->toBeGreaterThan(2)
+        ->and(str_replace("\0", '', pdfPageCommands($long, $pages)))->toContain('Final action', 'TEAM-WRP-20270102');
+    session()->forget(RequireStudioPlan::DRAFT.'.weeklyReviews.0.boardSnapshot');
+    $packet['revision'] = $this->get(route('studio'))->inertiaProps('revision');
+    $this->post($url, $packet)->assertNotFound();
+});

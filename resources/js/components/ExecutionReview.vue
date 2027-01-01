@@ -220,6 +220,7 @@ defineExpose({ canClose, index, trends, propose });
             v-if="saved && summary && !trends"
             :key="saved.date"
             :review="saved"
+            :revision="revision"
             :earlier="history.slice(0, index)"
         />
         <p v-if="showReview" class="mt-3 text-xs font-bold text-teal-800">

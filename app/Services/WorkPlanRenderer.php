@@ -52,6 +52,18 @@ class WorkPlanRenderer
         return $pdf->Output('', 'S');
     }
 
+    public function weeklySummary(BoardBrand $brand, array $review, array $sections, ?OppmData $sheet = null): string
+    {
+        $pdf = $this->document(false);
+        $font = $this->registerFonts($pdf) ? 'arimo' : 'helvetica';
+        if ($sheet) {
+            $this->sheet($pdf, $sheet, $font === 'arimo', false, false, false);
+        }
+        (new WeeklySummaryPdf($pdf, $font, $brand))->draw($review, $sections);
+
+        return $pdf->Output('', 'S');
+    }
+
     private function document(bool $a3): SheetPdf
     {
         $pdf = new SheetPdf('L', 'pt', $a3 ? 'A3' : self::PAGE_SIZE);

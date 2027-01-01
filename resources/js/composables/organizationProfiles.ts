@@ -177,6 +177,7 @@ export async function exportProfile(
     capture = false,
     comparison?: Record<string, unknown>,
     originals?: Blob[],
+    sections?: { title: string; lines: string[] }[],
 ) {
     if (exporting.value) {
         return;
@@ -220,6 +221,13 @@ export async function exportProfile(
         } else {
             params.forEach((value, name) => body.set(name, value));
         }
+
+        sections?.forEach((section, i) => {
+            body.set('sections[' + i + '][title]', section.title);
+            section.lines.forEach((line) =>
+                body.append('sections[' + i + '][lines][]', line),
+            );
+        });
 
         if (capture) {
             body.set('archive_facts', '1');

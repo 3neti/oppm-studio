@@ -61,6 +61,18 @@ class StudioPdfRequest extends FormRequest
             ];
         }
 
+        if ($this->routeIs('studio.brandedPdf') && $this->has('weekly')) {
+            return $brand + [
+                'weekly' => 'required|date_format:Y-m-d',
+                'weekly_packet' => 'sometimes|boolean',
+                'sections' => 'required|list|size:6',
+                'sections.*' => 'required|array:title,lines',
+                'sections.*.title' => 'required|string|max:50|not_regex:/[[:cntrl:]]/',
+                'sections.*.lines' => 'required|list|max:60',
+                'sections.*.lines.*' => 'required|string|max:500|not_regex:/[[:cntrl:]]/',
+            ];
+        }
+
         if ($this->routeIs('studio.brandedBook')) {
             return $brand + ['book_from' => 'required|date_format:Y-m-d', 'book_to' => 'required|date_format:Y-m-d|after:book_from'];
         }
