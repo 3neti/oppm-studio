@@ -4,6 +4,7 @@ import { ShieldCheck, Trash2, X } from '@lucide/vue';
 import { nextTick, onMounted, ref } from 'vue';
 import { clearProfiles } from '@/composables/organizationProfiles';
 import { draftState } from '@/lib/guestDraft';
+import { revisionArchive } from '@/lib/revisionArchive';
 import { home } from '@/routes';
 import { clearGuestData } from '@/routes/studio';
 
@@ -123,6 +124,13 @@ async function clear() {
     }
 
     try {
+        await revisionArchive({ action: 'clear' });
+    } catch {
+        message +=
+            ' PDF archive deletion failed. Clear site data in browser settings.';
+    }
+
+    try {
         clearProfiles();
         localStorage.setItem('studio.clearTime', String(Date.now()));
     } catch {
@@ -223,8 +231,9 @@ async function clear() {
                     <p>
                         This ends your guest session, including undo and redo
                         history, deletes the saved plan and organization
-                        profiles in this browser and turns off autosave. The
-                        saved plan may differ from the one open now.
+                        profiles, archived PDFs and revision notes in this
+                        browser and turns off autosave. The saved plan may
+                        differ from the one open now.
                     </p>
                     <p class="rounded-lg bg-amber-50 p-3 text-amber-950">
                         This cannot be undone. Cancel and export YAML first if
@@ -374,10 +383,16 @@ async function clear() {
                             Organization profiles, logos, document references
                             and revision selections are stored separately in
                             this browser until deleted. Selected branding is
-                            sent to generate PDFs. One encrypted draft stays
-                            until replaced, deleted or removed by your browser.
-                            Anyone using this profile can see its title,
-                            progress and save time and restore it.
+                            sent to generate PDFs. Saving a revision stores a
+                            readable PDF, comparison data (tasks, dashboard,
+                            risks and board actions), author, timestamp and
+                            notes on this browser until deleted. Anyone using
+                            this browser profile can access them. Deleting a
+                            branding profile does not erase archived PDFs. One
+                            encrypted draft stays until replaced, deleted or
+                            removed by your browser. Anyone using this profile
+                            can see its title, progress and save time and
+                            restore it.
                         </p>
                     </div>
                     <section>

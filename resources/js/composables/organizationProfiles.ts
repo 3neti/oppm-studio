@@ -174,6 +174,7 @@ export async function exportProfile(
     profile: OrganizationProfile,
     preview = false,
     documentRevision = 1,
+    capture = false,
 ) {
     if (exporting.value) {
         return;
@@ -198,6 +199,11 @@ export async function exportProfile(
         const body = new FormData();
         const params = new URL(url, location.href).searchParams;
         params.forEach((value, name) => body.set(name, value));
+
+        if (capture) {
+            body.set('archive_facts', '1');
+        }
+
         body.set('document_revision', String(documentRevision));
         const { logo, ...fields } = profile;
 
@@ -236,7 +242,9 @@ export async function exportProfile(
 
         if (
             !response.ok ||
-            !response.headers.get('Content-Type')?.includes('application/pdf')
+            !response.headers
+                .get('Content-Type')
+                ?.includes(capture ? 'application/json' : 'application/pdf')
         ) {
             profileError.value =
                 response.status === 422
@@ -247,6 +255,17 @@ export async function exportProfile(
             tab?.close();
 
             return;
+        }
+
+        if (capture) {
+            const { pdf, filename, facts } = await response.json();
+            const bytes = Uint8Array.from(atob(pdf), (c) => c.charCodeAt(0));
+
+            return {
+                blob: new Blob([bytes], { type: 'application/pdf' }),
+                filename,
+                facts,
+            };
         }
 
         const blob = await response.blob();
@@ -260,6 +279,7 @@ export async function exportProfile(
                 response.headers
                     .get('Content-Disposition')
                     ?.match(/filename="([^"]+)"/)?.[1] ?? 'report.pdf';
+
             downloadBlob(blob, filename);
         }
     } catch {

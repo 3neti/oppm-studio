@@ -1605,12 +1605,45 @@ class StudioController extends Controller
         return response()->json(['project' => $plan->project(), 'items' => $items, 'narrative' => $narrative])->header('Cache-Control', 'private, no-store');
     }
 
-    public function pdf(StudioPdfRequest $request): Response
+    /**
+     * @param  list<array<string,mixed>>  $items
+     * @return array<string,mixed>
+     */
+    private function revisionFacts(OppmData $plan, ?string $date, array $items = [], bool $summaryOnly = false): array
+    {
+        $actions = [];
+        foreach ($items as $item) {
+            if ($item['date'] > $date || ($item['closedOn'] && $item['closedOn'] < $date)) {
+                continue;
+            }
+            $actions[] = [
+                'id' => $item['id'], 'decision' => $item['decision'], 'outcome' => $item['outcome'],
+                'action' => $item['action'], 'owner' => $item['owner'], 'due' => $item['due'],
+                'status' => $item['closedOn'] === $date ? 'Completed' : ($item['due'] < $date ? 'Overdue' : 'Outstanding'),
+            ];
+        }
+
+        return [
+            'date' => $date, 'actions' => $actions,
+            'tasks' => $summaryOnly ? [] : collect($plan->initiatives->all())->map(fn ($task): array => ['title' => $task->title, 'status' => $task->status()])->values()->all(),
+            'metrics' => $summaryOnly ? [] : $this->dashboardRows($plan),
+            'risks' => $summaryOnly ? [] : collect($plan->risks->all())->map(fn ($risk): array => ['title' => $risk->title, 'status' => $risk->status, 'owner' => $risk->owner])->values()->all(),
+        ];
+    }
+
+    /** @param list<array<string,mixed>> $facts */
+    private function archiveResponse(string $pdf, string $filename, array $facts): JsonResponse
+    {
+        return response()->json(['pdf' => base64_encode($pdf), 'filename' => $filename, 'facts' => $facts], 200, ['Cache-Control' => 'private, no-store']);
+    }
+
+    public function pdf(StudioPdfRequest $request): Response|JsonResponse
     {
         if ($request->has('revision') && $request->validated('revision') !== hash('sha256', $this->draftPayload())) {
             abort(409, 'The session changed. Refresh Studio before exporting.');
         }
         $brand = $request->routeIs('studio.brandedBook', 'studio.brandedPdf') ? new BoardBrand($request->validated('organization'), $request->validated('reference'), $request->validated('classification'), $request->validated('color'), $request->file('logo'), $request->integer('document_revision', 1)) : null;
+        $archive = $brand && $request->boolean('archive_facts');
         if ($from = $request->validated('book_from')) {
             $to = $request->validated('book_to');
             $reviews = session(self::DRAFT.'.weeklyReviews', []);
@@ -1623,7 +1656,12 @@ class StudioController extends Controller
                 $packets[] = ['date' => $date, 'plan' => $plan, 'items' => $items, 'origin' => $origin, 'metrics' => $this->dashboardRows($plan), 'meeting' => new BoardMeetingPdf($date, $items, $reviews, $origin, $narrative)];
             }
 
-            return response($this->renderer->boardBook($packets, $brand), 200, [
+            $pdf = $this->renderer->boardBook($packets, $brand);
+            if ($archive) {
+                return $this->archiveResponse($pdf, 'board-book-'.$from.'-to-'.$to.$brand->filenameSuffix().'.pdf', array_map(fn (array $packet): array => $this->revisionFacts($packet['plan'], $packet['date'], $packet['items']), $packets));
+            }
+
+            return response($pdf, 200, [
                 'Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store',
                 'Content-Disposition' => 'attachment; filename="board-book-'.$from.'-to-'.$to.$brand?->filenameSuffix().'.pdf"',
             ]);
@@ -1656,7 +1694,12 @@ class StudioController extends Controller
             $filename = ($origin ? 'historical-' : '').($summaryOnly ? 'board-summary-' : 'board-packet-').$date;
         }
 
-        return response($this->renderer->render($plan, $size === 'A3', $appearance === 'monochrome', meeting: $meeting, summaryOnly: $summaryOnly, brand: $brand), 200, [
+        $pdf = $this->renderer->render($plan, $size === 'A3', $appearance === 'monochrome', meeting: $meeting, summaryOnly: $summaryOnly, brand: $brand);
+        if ($archive) {
+            return $this->archiveResponse($pdf, $filename.$brand->filenameSuffix().'.pdf', [$this->revisionFacts($plan, $date, $items ?? [], $summaryOnly)]);
+        }
+
+        return response($pdf, 200, [
             'Content-Type' => 'application/pdf',
             'Cache-Control' => 'private, no-store',
             'Content-Disposition' => $disposition.'; filename="'.$filename.$brand?->filenameSuffix().'.pdf"',

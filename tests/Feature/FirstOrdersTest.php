@@ -244,8 +244,13 @@ it('records board rulings and reviews open actions independently of weekly relia
     }
     $this->post(route('studio.brandedPdf'), ['revision' => str_repeat('0', 64)] + $profile)->assertStatus(409);
     $this->post(route('studio.brandedPdf'), ['color' => 'bad'] + $profile)->assertSessionHasErrors('color');
+    $this->travel(2)->minutes();
     $custom = route('studio.brandedBook');
     foreach ([$custom => $branding, route('studio.brandedPdf') => $profile, route('studio.brandedPdf').'?packet=1' => ['meeting' => '2026-12-28', 'packet' => 1, 'historical' => 1] + $profile] as $url => $data) {
+        $archive = $this->post($url, ['archive_facts' => 1] + $data)->assertOk()->assertJsonStructure(['facts' => [['tasks', 'metrics', 'risks', 'actions', 'date']], 'pdf', 'filename']);
+        expect(base64_decode($archive->json('pdf')))->toStartWith('%PDF');
+        expect($archive->json('facts'))->toHaveCount(isset($data['book_from']) ? 2 : 1);
+        expect($archive->json('facts.0.tasks'))->not->toBeEmpty();
         $second = $this->post($url, ['document_revision' => 2] + $data)->assertOk();
         expect(str_replace("\0", '', pdfPageCommands($second->getContent())))->toContain('TEST-BOOK-01', 'Rev. 02')->not->toContain('Rev. 01');
         expect($second->headers->get('Content-Disposition'))->toContain('-rev-02.pdf');

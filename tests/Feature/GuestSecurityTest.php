@@ -8,6 +8,8 @@ it('protects normal responses and errors and rotates the inline script nonce', f
     $this->withoutVite();
     $page = $this->get('https://localhost/')->assertOk()->assertHeader('Strict-Transport-Security', 'max-age=31536000');
     $policy = $page->headers->get('Content-Security-Policy');
+    expect($policy)->not->toContain('frame-src blob:');
+    expect($this->get('/studio')->headers->get('Content-Security-Policy'))->toContain("object-src 'none'; frame-src blob:; frame-ancestors 'none'");
     preg_match("/'nonce-([^']+)'/", $policy, $matches);
     $page->assertSee('nonce="'.$matches[1].'"', false);
     $error = $this->get('/unknown')->assertNotFound();

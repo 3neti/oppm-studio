@@ -14,6 +14,7 @@ class StudioPdfRequest extends FormRequest
             $brand = [
                 'revision' => 'required|string|size:64',
 
+                'archive_facts' => 'sometimes|boolean',
                 'document_revision' => 'sometimes|integer|min:1|max:99',
                 'organization' => 'required|string|max:48|not_regex:/[[:cntrl:]]/',
                 'reference' => 'required|string|max:32|regex:/^[a-zA-Z0-9._ -]+$/D',

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import RevisionHistory from '@/components/RevisionHistory.vue';
 import { documentReference } from '@/composables/documentReference';
 import {
     activeProfile,
@@ -93,5 +94,18 @@ const revision = computed({
                 >{{ reference }}</small
             ></component
         >
+        <RevisionHistory
+            v-if="activeProfile && href && !preview"
+            :key="
+                JSON.stringify([project, activeProfile.organization, identity])
+            "
+            :profile="{ ...activeProfile, reference }"
+            :series="
+                JSON.stringify([project, activeProfile.organization, identity])
+            "
+            :href="href"
+            :revision="revision"
+            @choose="revision = $event"
+        />
     </span>
 </template>
