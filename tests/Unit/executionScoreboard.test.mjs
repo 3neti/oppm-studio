@@ -65,3 +65,21 @@ test('uses only a matching dated checkpoint, with tasks due to date and live edi
     assert.equal(planScoreboard({ ...plan, day: 11 })[1].expected, '—');
     assert.equal(planScoreboard({ ...plan, complete: 4 })[3].gap, 0);
 });
+test('same-day and missed replies reverse variance while preserving assessment', () => {
+    const lead = day(14, 8, 30, 24)[1];
+    assert.equal(lead.inverse.actual, '40%');
+    assert.equal(lead.inverse.variance, '+30 pp');
+    assert.equal(lead.inverse.verdict, 'Behind');
+    assert.equal(lead.verdict, lead.inverse.verdict);
+    assert.equal(day(1, 0, 0, 0)[1].inverse.actual, '—');
+    assert.equal(day(21, 8, 46, 49)[1].inverse.verdict, 'Ahead');
+    assert.equal(day(21, 8, 45, 49)[1].inverse.verdict, 'On target');
+});
+test('remaining counts and funding respect dated expectations and zero floor', () => {
+    const rows = planScoreboard(plan);
+    assert.equal(rows[1].inverse.actual, '1');
+    assert.equal(rows[1].inverse.direction, 'lower');
+    assert.equal(rows[2].inverse.actual, '$75,000');
+    assert.equal(planScoreboard({ ...plan, day: 11 })[1].inverse.gap, null);
+    assert.equal(day(21, 8, 45, 101)[0].inverse.actual, '0');
+});

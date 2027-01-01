@@ -2,12 +2,16 @@
 import { X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import BoardFollowUp from '@/components/BoardFollowUp.vue';
+import ExecutionExceptions from '@/components/ExecutionExceptions.vue';
+import ExecutionMeasures from '@/components/ExecutionMeasures.vue';
 import ExecutionPace from '@/components/ExecutionPace.vue';
 import type { WeeklyReview } from '@/components/ExecutionReview.vue';
 import ExecutionScoreboard from '@/components/ExecutionScoreboard.vue';
 import PresentationControls from '@/components/PresentationControls.vue';
 import type { boardBriefing } from '@/composables/boardBriefing';
+import { executionExceptions } from '@/composables/executionExceptions';
 import type { executionGuide } from '@/composables/executionGuide';
+import { pace } from '@/composables/executionPace';
 import { projectPaces, storePace } from '@/composables/executionPace';
 import {
     planScoreboard,
@@ -81,7 +85,7 @@ const disciplines = [
 const checkpoint = 40;
 const inquiries = 50;
 const rate = (count: number) => Math.round((100 * count) / inquiries) + '%';
-const paceOpen = ref(false);
+const scoreView = ref('Scoreboard');
 const paceRows = computed(() =>
     props.guide
         ? projectPaces(props.guide.scoreboard, props.weeklyReviews)
@@ -104,6 +108,60 @@ const scores = computed(() =>
               inquiries,
           ),
 );
+const exceptions = computed(() => {
+    const plan = props.guide?.scoreboard;
+    const items = plan
+        ? executionExceptions(
+              scores.value,
+              plan.day,
+              plan.checks,
+              props.weeklyReviews,
+              plan.periodDays,
+          )
+        : executionExceptions(
+              scores.value,
+              day.value,
+              [{ metric: 'Paid orders', period: 14, target: checkpoint }],
+              [
+                  {
+                      cutoff: 'Day 14',
+                      scoreboard: [
+                          {
+                              ...props.reviews![14].metrics[2],
+                              label: 'Paid orders',
+                              currency: false,
+                          },
+                      ],
+                  },
+              ],
+          );
+
+    for (const input of paceRows.value) {
+        const { time, projected } = pace(input);
+
+        if (
+            time > 0 &&
+            projected !== null &&
+            projected < input.target &&
+            !items.some(
+                (i) => i.label === input.label && i.kind === 'Intervention',
+            )
+        ) {
+            items.push({
+                kind: 'Forecast risk',
+                label: input.label,
+                detail:
+                    'Projected ' +
+                    Number(projected.toFixed(1)) +
+                    ' of ' +
+                    input.target +
+                    ' at the observed pace. Review Pace & recovery.',
+            });
+        }
+    }
+
+    return items;
+});
 const scoreSource = computed(() => {
     if (props.guide) {
         const final =
@@ -367,7 +425,7 @@ const currentStop = computed(() => {
         <div
             role="group"
             aria-label="Execution Map mode"
-            class="my-2 flex gap-1 rounded-lg bg-teal-900/10 p-1"
+            class="my-2 grid grid-cols-2 gap-1 rounded-lg bg-teal-900/10 p-1"
         >
             <button
                 v-for="mode in ['Learn', 'Present']"
@@ -717,25 +775,39 @@ const currentStop = computed(() => {
                     v-if="scoring"
                     role="group"
                     aria-label="Scoreboard view"
-                    class="my-2 flex gap-1 rounded-lg bg-teal-900/10 p-1 text-sm"
+                    class="my-2 grid grid-cols-2 gap-1 rounded-lg bg-teal-900/10 p-1 text-sm"
                 >
                     <button
-                        v-for="item in ['Scoreboard', 'Pace & recovery']"
+                        v-for="item in [
+                            'Scoreboard',
+                            'Measures',
+                            'Exceptions',
+                            'Pace & recovery',
+                        ]"
                         :key="item"
                         type="button"
                         class="min-h-10 flex-1 cursor-pointer rounded-md font-semibold aria-pressed:bg-teal-800 aria-pressed:text-white"
-                        :aria-pressed="
-                            paceOpen === (item === 'Pace & recovery')
-                        "
-                        @click="paceOpen = item === 'Pace & recovery'"
+                        :aria-pressed="scoreView === item"
+                        @click="scoreView = item"
                     >
                         {{ item }}
                     </button>
                 </div>
                 <ExecutionPace
-                    v-if="scoring && paceOpen"
+                    v-if="scoring && scoreView === 'Pace & recovery'"
                     :key="guide?.cutoff ?? day"
                     :rows="paceRows"
+                />
+                <ExecutionExceptions
+                    v-else-if="scoring && scoreView === 'Exceptions'"
+                    :items="exceptions"
+                    :cutoff="guide?.cutoff ?? 'Day ' + day"
+                />
+                <ExecutionMeasures
+                    v-else-if="scoring && scoreView === 'Measures'"
+                    :rows="scores"
+                    :source="scoreSource"
+                    :cutoff="guide?.cutoff ?? 'Day ' + day"
                 />
                 <template v-else>
                     <p
