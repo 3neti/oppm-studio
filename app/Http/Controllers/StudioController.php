@@ -1643,6 +1643,18 @@ class StudioController extends Controller
             abort(409, 'The session changed. Refresh Studio before exporting.');
         }
         $brand = $request->routeIs('studio.brandedBook', 'studio.brandedPdf') ? new BoardBrand($request->validated('organization'), $request->validated('reference'), $request->validated('classification'), $request->validated('color'), $request->file('logo'), $request->integer('document_revision', 1)) : null;
+        if ($brand && ($report = $request->validated('comparison'))) {
+            $levels = ['Public', 'Internal', 'Confidential', 'Restricted'];
+            $level = max(array_map(fn (string $label): int => array_search($label, $levels, true), [$brand->classification, ...array_column($report['sources'], 'classification')]));
+            $reportBrand = new BoardBrand($brand->name, $brand->reference, $levels[$level], $request->validated('color'), $brand->logo);
+            $filename = sprintf('%s-comparison-rev-%02d-to-%02d.pdf', Str::slug($brand->reference) ?: 'oppm', $report['from'], $report['to']);
+
+            return response($this->renderer->revisionReport($reportBrand, $report), 200, [
+                'Content-Type' => 'application/pdf',
+                'Cache-Control' => 'private, no-store',
+                'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            ]);
+        }
         $archive = $brand && $request->boolean('archive_facts');
         if ($from = $request->validated('book_from')) {
             $to = $request->validated('book_to');

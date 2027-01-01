@@ -42,7 +42,7 @@ final readonly class BoardBrand
         return sprintf('-rev-%02d', $this->revision);
     }
 
-    public function markPages(SheetPdf $pdf, string $font, bool $monochrome): void
+    public function markPages(SheetPdf $pdf, string $font, bool $monochrome, ?string $range = null): void
     {
         $pdf->SetAuthor($this->name);
         $pdf->SetSubject($this->classification.' / '.$this->reference.' / '.$this->revisionLabel());
@@ -67,13 +67,17 @@ final readonly class BoardBrand
             }
             $pdf->Text(520 * $scale, 579 * $scale, $this->reference);
             $pdf->SetFont($font, 'B', 8 * $scale);
-            $pdf->Text(704 * $scale, 579 * $scale, $this->revisionLabel());
+            if ($range) {
+                $pdf->Text(332 * $scale, 579 * $scale, $range);
+            } else {
+                $pdf->Text(704 * $scale, 579 * $scale, $this->revisionLabel());
+            }
             $pdf->Text(758 * $scale, 579 * $scale, sprintf('%02d / %02d', $page, $total));
         }
         $pdf->lastPage();
     }
 
-    public function cover(SheetPdf $pdf, string $font): void
+    public function cover(SheetPdf $pdf, string $font, ?string $range = null): void
     {
         $x = 46;
         if ($this->logo) {
@@ -86,7 +90,7 @@ final readonly class BoardBrand
         $pdf->SetFont($font, 'B', 19);
         $pdf->MultiCell(780 - $x, 0, $this->name, 0, 'L', false, 1, $x, 62);
         $pdf->SetFont($font, 'B', 11);
-        $pdf->Text(47, 405, 'DOCUMENT REF.     /     '.$this->reference.'     /     '.$this->revisionLabel());
+        $pdf->Text(47, 405, 'DOCUMENT REF.     /     '.$this->reference.'     /     '.($range ?? $this->revisionLabel()));
         $pdf->SetFillColor(...$this->accent);
         $pdf->Rect(0, 0, 842, 7, 'F');
     }

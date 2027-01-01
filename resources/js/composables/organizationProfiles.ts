@@ -175,6 +175,8 @@ export async function exportProfile(
     preview = false,
     documentRevision = 1,
     capture = false,
+    comparison?: Record<string, unknown>,
+    originals?: Blob[],
 ) {
     if (exporting.value) {
         return;
@@ -198,7 +200,26 @@ export async function exportProfile(
     try {
         const body = new FormData();
         const params = new URL(url, location.href).searchParams;
-        params.forEach((value, name) => body.set(name, value));
+
+        const dossier = originals
+            ? await (
+                  await import('@/lib/revisionDossier')
+              ).prepareDossier(originals)
+            : null;
+
+        if (comparison) {
+            body.set('revision', params.get('revision') ?? '');
+            body.set(
+                'comparison',
+                JSON.stringify(
+                    dossier
+                        ? { ...comparison, pages: dossier.pages }
+                        : comparison,
+                ),
+            );
+        } else {
+            params.forEach((value, name) => body.set(name, value));
+        }
 
         if (capture) {
             body.set('archive_facts', '1');
@@ -229,7 +250,9 @@ export async function exportProfile(
             .find((c) => c.startsWith('XSRF-TOKEN='))
             ?.slice(11);
         const response = await fetch(
-            params.has('book_from') ? brandedBook.url() : brandedPdf.url(),
+            !comparison && params.has('book_from')
+                ? brandedBook.url()
+                : brandedPdf.url(),
             {
                 method: 'POST',
                 body,
@@ -280,11 +303,25 @@ export async function exportProfile(
                     .get('Content-Disposition')
                     ?.match(/filename="([^"]+)"/)?.[1] ?? 'report.pdf';
 
-            downloadBlob(blob, filename);
+            if (dossier && comparison) {
+                const assembled = await dossier.combine(
+                    blob,
+                    Number(comparison.from),
+                    Number(comparison.to),
+                );
+                downloadBlob(
+                    assembled,
+                    filename.replace('-comparison-rev-', '-dossier-rev-'),
+                );
+            } else {
+                downloadBlob(blob, filename);
+            }
         }
     } catch {
         tab?.close();
-        profileError.value = 'Unable to export with this organization profile.';
+        profileError.value = originals
+            ? 'Could not assemble the dossier. Check the saved PDFs and try again.'
+            : 'Unable to export with this organization profile.';
     } finally {
         exporting.value = false;
     }

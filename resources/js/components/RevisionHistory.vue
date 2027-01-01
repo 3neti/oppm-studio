@@ -12,6 +12,7 @@ import type { ArchivedPdf } from '@/lib/revisionArchive';
 import { compareRevisions } from '@/lib/revisionComparison';
 
 const props = defineProps<{
+    project: string;
     profile: OrganizationProfile;
     series: string;
     href: string;
@@ -41,6 +42,42 @@ const report = computed(() =>
         : null,
 );
 const urls = ref<Record<number, string>>({});
+async function downloadComparison(dossier = false) {
+    if (!report.value || exporting.value) {
+        return;
+    }
+
+    const params = new URLSearchParams(props.href.split('?')[1]);
+    const kind = params.has('book_from')
+        ? 'Board book'
+        : params.has('meeting')
+          ? params.get('packet') === '1'
+              ? 'Board packet'
+              : 'Meeting summary'
+          : 'Standalone OPPM';
+    const originals = [...selected.value].sort(
+        (a, b) => a.revision - b.revision,
+    );
+    const sources = originals.map(
+        ({ author, saved, note, classification }) => ({
+            author,
+            saved: new Date(saved).toISOString().slice(0, 16).replace('T', ' '),
+            note,
+            classification,
+        }),
+    );
+    error.value = '';
+    await exportProfile(
+        props.href,
+        props.profile,
+        false,
+        report.value.to,
+        false,
+        { ...report.value, project: props.project, kind, sources },
+        dossier ? originals.map((row) => row.blob) : undefined,
+    );
+    error.value = profileError.value;
+}
 function label(n: number) {
     return 'Rev. ' + String(n).padStart(2, '0');
 }
@@ -241,6 +278,32 @@ async function remove(revision: number) {
                     {{ label(report.to) }}</strong
                 >
                 <p>{{ report.narrative }}</p>
+                <div class="controls">
+                    <button
+                        type="button"
+                        :disabled="exporting"
+                        @click="downloadComparison(true)"
+                    >
+                        {{
+                            exporting
+                                ? 'Preparing PDF…'
+                                : 'Download revision dossier'
+                        }}
+                    </button>
+                    <button
+                        type="button"
+                        :disabled="exporting"
+                        @click="downloadComparison()"
+                    >
+                        Download comparison PDF
+                    </button>
+                    <small
+                        >The dossier includes the comparison and both archived
+                        revisions. Sends the comparison, revision notes and
+                        branding to Studio for rendering. The original PDFs stay
+                        in this browser.</small
+                    >
+                </div>
                 <details v-if="report.changes.length">
                     <summary>
                         Review {{ report.changes.length }} changes

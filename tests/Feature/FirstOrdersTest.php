@@ -245,6 +245,25 @@ it('records board rulings and reviews open actions independently of weekly relia
     $this->post(route('studio.brandedPdf'), ['revision' => str_repeat('0', 64)] + $profile)->assertStatus(409);
     $this->post(route('studio.brandedPdf'), ['color' => 'bad'] + $profile)->assertSessionHasErrors('color');
     $this->travel(2)->minutes();
+    $source = ['author' => 'Board clerk', 'saved' => '2026-12-28 01:00', 'classification' => 'Confidential', 'note' => 'Initial issue'];
+    $report = ['project' => 'Library', 'kind' => 'Board book', 'from' => 1, 'to' => 2, 'narrative' => 'Two tasks completed.',
+        'sources' => [$source, ['note' => 'Final issue'] + $source],
+        'changes' => [['label' => 'Progress', 'before' => 'One', 'after' => 'Three']]];
+    $reportUrl = route('studio.brandedPdf');
+    $comparison = $this->post($reportUrl, ['comparison' => json_encode($report), 'classification' => 'Public'] + $profile)->assertOk()->assertDownload('test-book-01-comparison-rev-01-to-02.pdf');
+    expect(str_replace("\0", '', pdfPageCommands($comparison->getContent())))->toContain('Revision comparison', 'CONFIDENTIAL', 'Rev. 01', 'Rev. 02', 'Initial issue', 'Final issue', 'Two tasks completed.', 'Progress', 'Three');
+    $this->post($reportUrl, ['comparison' => json_encode(['to' => 1] + $report)] + $profile)->assertSessionHasErrors('comparison.to');
+    $this->post($reportUrl, ['comparison' => 'invalid'] + $profile)->assertSessionHasErrors('comparison');
+    $dossier = $this->post($reportUrl, ['comparison' => json_encode(['pages' => [7, 7]] + $report)] + $profile)->assertOk();
+    expect(str_replace("\0", '', pdfPageCommands($dossier->getContent())))->toContain('Revision dossier', '17 pages', 'Rev. 01 to Rev. 02');
+    expect(str_replace("\0", '', pdfPageCommands($dossier->getContent(), 2)))->toContain('Table of contents', 'Pages 04 - 10', 'Pages 11 - 17');
+    expect(str_replace("\0", '', pdfPageCommands($dossier->getContent(), 3)))->toContain('Executive update', 'Two tasks completed.');
+    $this->post($reportUrl, ['comparison' => json_encode(['pages' => [0, 251]] + $report)] + $profile)->assertSessionHasErrors(['comparison.pages.0', 'comparison.pages.1']);
+    $long = array_fill(0, 45, $report['changes'][0]);
+    $long[44]['label'] = 'Last change';
+    $many = $this->post($reportUrl, ['comparison' => json_encode(['changes' => $long] + $report)] + $profile)->assertOk();
+    expect(str_replace("\0", '', pdfPageCommands($many->getContent(), 3)))->toContain('Last change', '03 / 03', 'TRACKED FIELD');
+    $this->travel(2)->minutes();
     $custom = route('studio.brandedBook');
     foreach ([$custom => $branding, route('studio.brandedPdf') => $profile, route('studio.brandedPdf').'?packet=1' => ['meeting' => '2026-12-28', 'packet' => 1, 'historical' => 1] + $profile] as $url => $data) {
         $archive = $this->post($url, ['archive_facts' => 1] + $data)->assertOk()->assertJsonStructure(['facts' => [['tasks', 'metrics', 'risks', 'actions', 'date']], 'pdf', 'filename']);

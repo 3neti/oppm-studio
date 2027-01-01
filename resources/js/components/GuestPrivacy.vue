@@ -382,17 +382,18 @@ async function clear() {
                         <p>
                             Organization profiles, logos, document references
                             and revision selections are stored separately in
-                            this browser until deleted. Selected branding is
-                            sent to generate PDFs. Saving a revision stores a
-                            readable PDF, comparison data (tasks, dashboard,
-                            risks and board actions), author, timestamp and
-                            notes on this browser until deleted. Anyone using
-                            this browser profile can access them. Deleting a
-                            branding profile does not erase archived PDFs. One
-                            encrypted draft stays until replaced, deleted or
-                            removed by your browser. Anyone using this profile
-                            can see its title, progress and save time and
-                            restore it.
+                            this browser until deleted. Comparison exports send
+                            the selected metadata, notes and changes for PDF
+                            rendering. Selected branding is sent to generate
+                            PDFs. Saving a revision stores a readable PDF,
+                            comparison data (tasks, dashboard, risks and board
+                            actions), author, timestamp and notes on this
+                            browser until deleted. Anyone using this browser
+                            profile can access them. Deleting a branding profile
+                            does not erase archived PDFs. One encrypted draft
+                            stays until replaced, deleted or removed by your
+                            browser. Anyone using this profile can see its
+                            title, progress and save time and restore it.
                         </p>
                     </div>
                     <section>

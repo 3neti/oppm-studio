@@ -95,6 +95,7 @@ const revision = computed({
             ></component
         >
         <RevisionHistory
+            :project="project"
             v-if="activeProfile && href && !preview"
             :key="
                 JSON.stringify([project, activeProfile.organization, identity])

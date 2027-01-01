@@ -6,6 +6,18 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StudioPdfRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        if ($this->routeIs('studio.brandedPdf') && $this->has('comparison')) {
+            $raw = $this->input('comparison');
+            $report = is_string($raw) && strlen($raw) <= 160000 ? json_decode($raw, true, 8) : null;
+            if (! is_array($report) || ! is_array($report['changes'] ?? null) || count($report['changes']) > 150 || ! is_array($report['sources'] ?? null) || count($report['sources']) !== 2) {
+                $report = null;
+            }
+            $this->merge(['comparison' => $report]);
+        }
+    }
+
     /** @return array<string,string> */
     public function rules(): array
     {
@@ -21,6 +33,31 @@ class StudioPdfRequest extends FormRequest
                 'classification' => 'required|in:Confidential,Internal,Restricted,Public',
                 'color' => 'required|string|regex:/^#[a-fA-F0-9]{6}$/D',
                 'logo' => 'nullable|file|max:512|mimes:png,jpg,jpeg|mimetypes:image/png,image/jpeg|dimensions:max_width=2000,max_height=2000',
+            ];
+        }
+
+        if ($this->routeIs('studio.brandedPdf') && $this->has('comparison')) {
+            return $brand + [
+                'comparison' => 'required|array:project,kind,from,to,narrative,sources,changes,pages',
+                'comparison.pages' => 'sometimes|array|list|size:2',
+                'comparison.pages.*' => 'required|integer|between:1,250',
+                'comparison.project' => 'required|string|max:180',
+                'comparison.kind' => 'required|in:Board book,Board packet,Meeting summary,Standalone OPPM',
+                'comparison.from' => 'required|integer|between:1,98',
+                'comparison.to' => 'required|integer|between:2,99|gt:comparison.from',
+                'comparison.narrative' => 'required|string|max:8000',
+                'comparison.sources' => 'required|array|list|size:2',
+                'comparison.sources.*' => 'array:author,saved,classification,note',
+                'comparison.sources.*.author' => 'required|string|max:80',
+                'comparison.sources.*.saved' => 'required|date_format:Y-m-d H:i',
+                'comparison.sources.*.classification' => 'required|in:Confidential,Internal,Restricted,Public',
+                'comparison.sources.*.note' => 'required|string|max:400',
+                'comparison.changes' => 'present|array|list|max:150',
+                'comparison.changes.*' => 'array:label,date,before,after',
+                'comparison.changes.*.date' => 'nullable|date_format:Y-m-d',
+                'comparison.changes.*.label' => 'required|string|max:400',
+                'comparison.changes.*.before' => 'required|string|max:900',
+                'comparison.changes.*.after' => 'required|string|max:900',
             ];
         }
 

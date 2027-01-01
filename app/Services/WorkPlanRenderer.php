@@ -39,6 +39,19 @@ class WorkPlanRenderer
         return $pdf->Output('', 'S');
     }
 
+    /** @param array<string,mixed> $report */
+    public function revisionReport(BoardBrand $brand, array $report): string
+    {
+        $pdf = $this->document(false);
+        $font = $this->registerFonts($pdf) ? 'arimo' : 'helvetica';
+        (new RevisionComparisonPdf($pdf, $font, $brand))->draw($report);
+        if (isset($report['pages'])) {
+            (new RevisionDossierPdf($pdf, $font, $brand))->prepend($report);
+        }
+
+        return $pdf->Output('', 'S');
+    }
+
     private function document(bool $a3): SheetPdf
     {
         $pdf = new SheetPdf('L', 'pt', $a3 ? 'A3' : self::PAGE_SIZE);

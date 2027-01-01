@@ -50,9 +50,15 @@ function something()
 }
 
 /** Decode TCPDF's embedded glyph IDs using each font's ToUnicode map. */
-function pdfPageCommands(string $pdf): string
+function pdfPageCommands(string $pdf, int $pageNumber = 1): string
 {
-    $page = gzuncompress(explode('endstream', explode("stream\n", $pdf, 2)[1], 2)[0]);
+    $source = $pdf;
+    if ($pageNumber > 1) {
+        preg_match_all('~/Contents (\d+) 0 R~', $pdf, $streams);
+        $object = $streams[1][$pageNumber - 1];
+        $source = explode("\n$object 0 obj", $pdf, 2)[1];
+    }
+    $page = gzuncompress(explode('endstream', explode("stream\n", $source, 2)[1], 2)[0]);
     preg_match_all('~/Name /(F\d+) /Encoding /Identity-H /ToUnicode (\d+) 0 R~', $pdf, $fonts, PREG_SET_ORDER);
     $maps = [];
     foreach ($fonts as [, $font, $object]) {
