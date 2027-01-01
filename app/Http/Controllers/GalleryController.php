@@ -92,7 +92,7 @@ class GalleryController extends Controller
         return Inertia::render('Publications');
     }
 
-    public function publication(string $document): BinaryFileResponse
+    public function publication(Request $request, string $document): BinaryFileResponse
     {
         $filename = match ($document) {
             'white-paper' => 'The-One-Page-Execution-System.pdf',
@@ -103,7 +103,7 @@ class GalleryController extends Controller
         return response()->download(resource_path('publications/'.$filename), $filename, [
             'Content-Type' => 'application/pdf',
             'Cache-Control' => 'private, no-store',
-        ])->setPrivate();
+        ], $request->boolean('inline') ? 'inline' : 'attachment')->setPrivate();
     }
 
     public function videoActivity(): Response

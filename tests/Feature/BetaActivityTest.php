@@ -68,6 +68,10 @@ it('counts each film event once per UTC session day and respects privacy prefere
 
 it('serves public PDFs and separates anonymous download totals from plan exports', function (string $slug, string $file, string $counter): void {
     $url = $this->origin.'/publications/'.$slug.'.pdf';
+    $reader = $this->get($url.'?inline=1')->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    expect($reader->headers->get('Content-Disposition'))->toStartWith('inline;')->toContain($file)
+        ->and($reader->getFile()->getRealPath())->toBe(resource_path('publications/'.$file));
+    $this->get($url.'?inline=1', ['Range' => 'bytes=0-4'])->assertStatus(206);
     foreach (['DNT', 'Sec-GPC', 'X-Studio-Probe'] as $header) {
         $this->get($url, [$header => '1'])->assertOk();
     }

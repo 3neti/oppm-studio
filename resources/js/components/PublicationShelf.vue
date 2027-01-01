@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { publication } from '@/routes';
+import PublicationActions from '@/components/PublicationActions.vue';
 
 defineProps<{ heading: 'h2' | 'h3' }>();
 const papers = [
@@ -9,7 +9,7 @@ const papers = [
         cover: '/Execution-System.png',
         description:
             'Follow Ana’s store launch from Day 1 to Day 21 and see how her team responds when sales fall behind.',
-        url: publication.url('white-paper'),
+        slug: 'white-paper',
         details: '8 A4 pages · 1.6 MB',
     },
     {
@@ -18,7 +18,7 @@ const papers = [
         cover: '/Execution-Map.png',
         description:
             'Present the Day 14 results to the board with an annotated OPPM and a five-minute script guided by 4DX.',
-        url: publication.url('execution-map'),
+        slug: 'execution-map',
         details: '20 A4 pages · 359 KB',
     },
 ];
@@ -28,7 +28,7 @@ const papers = [
         <div class="grid gap-5 md:grid-cols-2">
             <article
                 v-for="paper in papers"
-                :key="paper.url"
+                :key="paper.slug"
                 class="flex flex-col rounded-2xl border border-teal-900/15 bg-white p-4 sm:p-6"
             >
                 <div class="flex items-center gap-4">
@@ -57,12 +57,7 @@ const papers = [
                 <p class="my-5 grow leading-relaxed">
                     {{ paper.description }}
                 </p>
-                <a
-                    :href="paper.url"
-                    :aria-label="'Download PDF — ' + paper.title"
-                    class="self-start rounded-full bg-teal-800 px-5 py-3 text-sm font-semibold text-white hover:bg-teal-900"
-                    >Download PDF ↓</a
-                >
+                <PublicationActions :slug="paper.slug" :title="paper.title" />
                 <p class="mt-2 text-sm text-teal-900">
                     {{ paper.details }}
                 </p>
@@ -81,11 +76,10 @@ const papers = [
                 </p>
             </div>
             <div class="shrink-0">
-                <a
-                    :href="publication.url('worksheet')"
-                    class="inline-block rounded-full border border-teal-800 px-5 py-3 text-sm font-semibold text-teal-900 hover:bg-white"
-                    >Download worksheet ↓</a
-                >
+                <PublicationActions
+                    slug="worksheet"
+                    title="Review agenda and worksheet"
+                />
                 <p class="mt-2 text-sm text-teal-900">
                     PDF · 2 A4 pages · 240 KB
                 </p>
