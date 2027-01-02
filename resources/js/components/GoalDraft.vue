@@ -221,6 +221,7 @@ function download() {
             v-if="!result && reviewing && seed.discovery?.tasks"
             v-model="decisions"
             :tasks="seed.discovery.tasks"
+            :leader="leader.trim().slice(0, 24)"
             :elements="sheet"
             :sources="seed.discovery.sources"
             :months="months"

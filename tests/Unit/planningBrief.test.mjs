@@ -10,6 +10,7 @@ import {
     reviewedResearch,
     liveResearchRows,
     researchRange,
+    researchRoster,
     researchPrompt,
     followUpPrompt,
     matchesResearchContext,
@@ -247,6 +248,7 @@ test('live research grid reflects edits, cancellation, rejection and reset witho
     const task = {
         ...tasks[2],
         title: 'Updated review',
+        owners: { R: 'Marco Reyes', A: 'Lina Cruz', C: 'Ana Lim', I: 'Sam Lee' },
         objective: 'outcome',
         start_month: 4,
         end_month: 10,
@@ -273,6 +275,12 @@ test('live research grid reflects edits, cancellation, rejection and reset witho
         36,
     );
     assert.equal(saved[2].status, 'modified');
+    assert.deepEqual(rows[2].owners, task.owners);
+    assert.deepEqual(saved[2].owners, task.owners);
+    assert.deepEqual(
+        reviewedResearch(tasks, { ...decisions, 2: { status: 'modified', task } }, 36).kept[1].owners,
+        task.owners,
+    );
     assert.deepEqual(saved[2].periods, rows[2].periods);
     assert.deepEqual(tasks, source);
 });
@@ -296,4 +304,12 @@ test('sheet dragging resizes, moves and redraws bounded inclusive schedules', ()
             end_month: end,
         });
     }
+});
+
+test('project team keeps leader first and reuses names across roles without mixing projects', () => {
+    assert.deepEqual(researchRoster('Lina Cruz', [
+        { owners: { R: ' Marco Reyes ', A: 'lina cruz', I: '' } },
+        { owners: { C: 'marco reyes', R: 'Ana Lim' } },
+    ]), ['Lina Cruz', 'Marco Reyes', 'Ana Lim']);
+    assert.deepEqual(researchRoster('Sam Lee', []), ['Sam Lee']);
 });

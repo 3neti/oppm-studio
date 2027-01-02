@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { researchRange } from '@/composables/planningBrief';
+import { computed, ref, watch, nextTick } from 'vue';
+import { researchRange, researchRoles } from '@/composables/planningBrief';
 import type {
     liveResearchRows,
     ResearchTask,
@@ -8,6 +8,8 @@ import type {
 import { top, height } from '@/composables/sheetGeometry';
 import ExampleSheet from './ExampleSheet.vue';
 const props = defineProps<{
+    roster: string[];
+    leader: string;
     elements: InstanceType<typeof ExampleSheet>['$props']['elements'];
     rows: ReturnType<typeof liveResearchRows>;
     months: number;
@@ -15,6 +17,50 @@ const props = defineProps<{
     count: number;
     notice: string;
 }>();
+const people = ref(false);
+type Role = keyof typeof researchRoles;
+const menu = ref<Role>();
+const opensAbove = ref(false);
+function toggleRoster(role: Role, event: MouseEvent) {
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    opensAbove.value = box.bottom > window.innerHeight * 0.68;
+    menu.value = menu.value === role ? undefined : role;
+}
+function closeRoster(role: Role) {
+    menu.value = undefined;
+    document.getElementById('team-' + role)?.focus({ preventScroll: true });
+}
+function chooseMember(index: number, role: Role, name: string) {
+    emit('select', index, {
+        owners: { ...props.rows[index].owners, [role]: name },
+    });
+    closeRoster(role);
+}
+watch([people, () => props.active], () => {
+    menu.value = undefined;
+});
+const roles = Object.keys(researchRoles) as Role[];
+function openOwners(index: number, role: Role) {
+    emit('select', index);
+    nextTick(() => {
+        if (props.active !== index) {
+            return;
+        }
+
+        people.value = true;
+        nextTick(() =>
+            document
+                .getElementById('research-' + role)
+                ?.focus({ preventScroll: true }),
+        );
+    });
+}
+function person(row: (typeof props.rows)[number], role: Role) {
+    return (
+        row.owners?.[role]?.trim() ||
+        (role === 'A' || role === 'R' ? props.leader : '')
+    );
+}
 const pitch = computed(() => height / props.rows.length);
 const compact = ref(false);
 watch(
@@ -161,7 +207,11 @@ const frame = computed(() =>
             if (tag === 'text') {
                 const row = props.rows[Math.floor((y - top) / pitch.value)];
 
-                if (Number(attrs.x) < 260 || row.status === 'rejected') {
+                if (
+                    Number(attrs.x) >= 621 ||
+                    Number(attrs.x) < 260 ||
+                    row.status === 'rejected'
+                ) {
                     return [];
                 }
 
@@ -241,6 +291,17 @@ function lines(title: string) {
             :viewBox="compact ? '31 83 690 236' : '31 41 690 531'"
             class="max-h-[29dvh] rounded border border-slate-200 lg:max-h-[73dvh]"
         >
+            <rect x="621" y="83" width="93" height="13" fill="#e0f2ef" />
+            <text
+                v-for="(role, j) in roles"
+                :key="role"
+                :x="633 + j * 23"
+                y="92"
+                text-anchor="middle"
+                font-size="7"
+                fill="#105754"
+                >{{ role }}</text
+            >
             <g
                 v-for="(row, i) in painted"
                 :key="i"
@@ -362,6 +423,48 @@ function lines(title: string) {
                         @keydown.enter.prevent="assign(i, objective)"
                         @keydown.space.prevent="assign(i, objective)"
                     />
+                    <g
+                        v-for="(role, j) in roles"
+                        :key="role"
+                        :transform="'translate(' + (633 + j * 23) + ' 0)'"
+                        role="button"
+                        tabindex="0"
+                        class="cursor-pointer"
+                        :aria-label="
+                            'Task ' +
+                            (i + 1) +
+                            ' ' +
+                            researchRoles[role] +
+                            ' ' +
+                            person(row, role)
+                        "
+                        @click="openOwners(i, role)"
+                        @keydown.enter.prevent="openOwners(i, role)"
+                        @keydown.space.prevent="openOwners(i, role)"
+                    >
+                        <rect
+                            x="-11.5"
+                            :y="-pitch / 2 + 0.5"
+                            width="23"
+                            :height="pitch - 1"
+                            fill="#eff9f7"
+                            class="hover:fill-teal-200"
+                        />
+                        <text
+                            y="2"
+                            text-anchor="middle"
+                            font-weight="bold"
+                            font-size="6"
+                            >{{
+                                person(row, role)
+                                    .split(/\s+/)
+                                    .map((word) => word[0])
+                                    .join('')
+                                    .slice(0, 3)
+                                    .toUpperCase() || '+'
+                            }}</text
+                        >
+                    </g>
                     <rect
                         data-timeline
                         x="351"
@@ -415,7 +518,13 @@ function lines(title: string) {
             class="mt-1 rounded-lg border border-teal-800/20 bg-teal-50 p-2"
         >
             <div class="flex flex-wrap items-center justify-between gap-1">
-                <b class="text-xs">Task {{ active + 1 }}</b>
+                <button
+                    type="button"
+                    class="rounded border border-teal-700 px-2 py-1 text-xs font-semibold"
+                    @click="people = !people"
+                >
+                    {{ people ? 'Timeline' : 'Owners · RACI' }}
+                </button>
                 <div class="flex gap-1">
                     <button
                         v-for="objective in objectives"
@@ -429,31 +538,125 @@ function lines(title: string) {
                     </button>
                 </div>
             </div>
-            <div
-                data-months
-                class="mt-1 grid cursor-ew-resize touch-none grid-cols-12 select-none"
-                @pointerdown="start($event, active, true)"
-                @pointermove="move"
-                @pointerup="finish"
-                @pointercancel="cancel"
-                @lostpointercapture="cancel"
-            >
-                <span
-                    v-for="month in months"
-                    :key="month"
-                    class="border border-teal-50 py-1 text-center text-xs tabular-nums"
-                    :class="
-                        painted[active].periods.includes(month)
-                            ? 'bg-teal-800 font-bold text-white'
-                            : 'bg-white text-teal-950'
+            <div v-if="people" class="mt-2 grid grid-cols-2 gap-2">
+                <div
+                    v-for="role in roles"
+                    :key="role"
+                    class="relative min-w-0 text-xs font-semibold text-teal-950"
+                    @keydown.esc.stop="closeRoster(role)"
+                    @focusout="
+                        !($event.currentTarget as HTMLElement).contains(
+                            $event.relatedTarget as Node | null,
+                        ) && (menu = undefined)
                     "
-                    >{{ month }}</span
                 >
+                    <label :for="'research-' + role"
+                        >{{ role }} · {{ researchRoles[role] }}</label
+                    >
+                    <div
+                        class="flex rounded border border-teal-700/30 bg-white"
+                    >
+                        <input
+                            :id="'research-' + role"
+                            maxlength="24"
+                            :value="rows[active].owners?.[role] ?? ''"
+                            :placeholder="
+                                role === 'R' || role === 'A'
+                                    ? leader
+                                    : 'Optional'
+                            "
+                            class="min-w-0 flex-1 rounded-l px-2 text-base font-normal placeholder:text-slate-600"
+                            @focus="menu = undefined"
+                            @input="
+                                emit('select', active, {
+                                    owners: {
+                                        ...rows[active].owners,
+                                        [role]: (
+                                            $event.target as HTMLInputElement
+                                        ).value,
+                                    },
+                                })
+                            "
+                        />
+                        <button
+                            type="button"
+                            :id="'team-' + role"
+                            :aria-label="
+                                'Choose ' + researchRoles[role] + ' from team'
+                            "
+                            :aria-expanded="menu === role"
+                            class="size-10 rounded-r border-l border-teal-100 text-lg text-teal-800 hover:bg-teal-100 aria-expanded:bg-teal-800 aria-expanded:text-white"
+                            @click="toggleRoster(role, $event)"
+                        >
+                            ⌄
+                        </button>
+                    </div>
+                    <div
+                        v-if="menu === role"
+                        class="absolute z-30 max-h-[30dvh] w-52 max-w-[75vw] overflow-auto rounded-lg border border-teal-200 bg-white p-1 shadow-xl"
+                        :class="[
+                            role === 'A' || role === 'I' ? 'right-0' : 'left-0',
+                            opensAbove ? 'bottom-full mb-1' : 'top-full mt-1',
+                        ]"
+                    >
+                        <p class="px-2 py-1 text-xs text-teal-700">
+                            Project team · {{ roster.length }} / 8
+                        </p>
+                        <button
+                            v-for="name in roster"
+                            :key="name"
+                            type="button"
+                            class="block min-h-10 w-full rounded px-2 text-left text-sm wrap-anywhere hover:bg-teal-50 focus:bg-teal-50 aria-pressed:bg-teal-100"
+                            :aria-pressed="person(rows[active], role) === name"
+                            @click="chooseMember(active, role, name)"
+                        >
+                            {{ name }}
+                        </button>
+                        <button
+                            type="button"
+                            class="min-h-10 w-full border-t border-teal-100 px-2 text-left text-teal-700"
+                            @click="chooseMember(active, role, '')"
+                        >
+                            {{
+                                role === 'A' || role === 'R'
+                                    ? 'Use project leader'
+                                    : 'Clear assignment'
+                            }}
+                        </button>
+                    </div>
+                </div>
+                <p class="col-span-2 text-xs">
+                    Choose from the team or type a new name and save. Blank R
+                    and A default to {{ leader }}.
+                </p>
             </div>
-            <p class="mt-1 text-xs text-slate-700">
-                Drag an end to resize, the middle to move, or start outside to
-                redraw.
-            </p>
+            <template v-else>
+                <div
+                    data-months
+                    class="mt-1 grid cursor-ew-resize touch-none grid-cols-12 select-none"
+                    @pointerdown="start($event, active, true)"
+                    @pointermove="move"
+                    @pointerup="finish"
+                    @pointercancel="cancel"
+                    @lostpointercapture="cancel"
+                >
+                    <span
+                        v-for="month in months"
+                        :key="month"
+                        class="border border-teal-50 py-1 text-center text-xs tabular-nums"
+                        :class="
+                            painted[active].periods.includes(month)
+                                ? 'bg-teal-800 font-bold text-white'
+                                : 'bg-white text-teal-950'
+                        "
+                        >{{ month }}</span
+                    >
+                </div>
+                <p class="mt-1 text-xs text-slate-700">
+                    Drag an end to resize, the middle to move, or start outside
+                    to redraw.
+                </p>
+            </template>
         </div>
     </aside>
 </template>

@@ -101,3 +101,17 @@ it('renders only retained research tasks with revised dates and source reference
     $plan = app(StudioPlanBuilder::class)->guestPlan(app(StudioYaml::class)->import($yaml));
     expect(preg_match_all('~/Type\s*/Page\b~', app(WorkPlanRenderer::class)->render($plan)))->toBe(1);
 });
+
+it('retains individual research owners and rejects conflicting assignments', function (): void {
+    $brief = Yaml::parseFile(public_path('agents/examples/v1/briefs/flying-bicycle-investors.yaml'))['brief'];
+    $brief['start_date'] = '2027-01-01';
+    $brief['outcome'] += ['measure' => 'Demos', 'baseline' => 0, 'target' => 1];
+    $brief['project_leader'] = 'Lina Cruz';
+    $brief['discovery']['tasks'][2]['owners'] = ['R' => 'Marco Reyes', 'A' => 'Lina Cruz', 'C' => 'Ana Lim', 'I' => 'Sam Lee'];
+    $plan = Yaml::parse(previewGoal($brief)->assertOk()->json('yaml'))['oppm'];
+    expect(array_column($plan['stakeholders'], 'name'))->toBe(['Lina Cruz', 'Marco Reyes', 'Ana Lim', 'Sam Lee'])
+        ->and($plan['initiatives'][2]['raci'])->toBe(['PL' => 'A', 'P1' => 'R', 'P2' => 'C', 'P3' => 'I'])
+        ->and($plan['initiatives'][0]['raci'])->toBe(['PL' => 'A/R']);
+    $brief['discovery']['tasks'][2]['owners']['I'] = 'ana lim';
+    previewGoal($brief)->assertStatus(422);
+});

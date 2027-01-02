@@ -61,6 +61,7 @@
                 "title":{"type":"string","minLength":1,"maxLength":100},
                 "start_month":{"type":"integer","minimum":1,"maximum":36},
                 "end_month":{"type":"integer","minimum":1,"maximum":36},
+                "owners":{"type":"object","additionalProperties":false,"patternProperties":{"^[RACI]$":{"type":"string","minLength":1,"maxLength":24}}},
                 "objective":{"enum":["readiness","outcome"]},
                 "source":{"type":"integer","minimum":1,"maximum":4},
                 "rationale":{"$ref":"#/definitions/answer"}

@@ -66,15 +66,37 @@ final class GoalPlan
         foreach ($tasks as $i => $title) {
             $initiatives[] = ['title' => $title, 'start' => $starts[$i], 'end' => $ends[$i], 'key_results' => [$i < 2 ? 'G1' : 'G2'], 'raci' => ['PL' => 'A/R']];
         }
+        $stakeholders = [['code' => 'PL', 'name' => Str::limit($leader, 24, '')]];
+        $codes = [Str::lower($stakeholders[0]['name']) => 'PL'];
         if ($research) {
             $tasks = array_column($research, 'title');
             $initiatives = [];
             foreach ($research as $task) {
+                $raci = [];
+                foreach (['A', 'R', 'C', 'I'] as $role) {
+                    $name = trim($task['owners'][$role] ?? '');
+                    if ($name === '' && in_array($role, ['C', 'I'], true)) {
+                        continue;
+                    }
+                    $key = Str::lower($name === '' ? $stakeholders[0]['name'] : $name);
+                    if (! isset($codes[$key])) {
+                        if (count($stakeholders) >= OppmYamlLoader::MAX_ROLES) {
+                            throw ValidationException::withMessages(['owners' => 'Use up to eight people including the project leader.']);
+                        }
+                        $codes[$key] = 'P'.count($stakeholders);
+                        $stakeholders[] = ['code' => $codes[$key], 'name' => $name];
+                    }
+                    $code = $codes[$key];
+                    if (isset($raci[$code]) && $role !== 'R') {
+                        throw ValidationException::withMessages(['owners' => 'Only Responsible and Accountable can share a name on a task.']);
+                    }
+                    $raci[$code] = isset($raci[$code]) ? 'A/R' : $role;
+                }
                 $source = $brief['discovery']['sources'][$task['source'] - 1];
                 $initiatives[] = [
                     'title' => $task['title'], 'start' => $task['start_month'], 'end' => $task['end_month'],
                     'key_results' => [$task['objective'] === 'readiness' ? 'G1' : 'G2'],
-                    'raci' => ['PL' => 'A/R'],
+                    'raci' => $raci,
                     'tor_references' => [Str::limit('S'.$task['source'].' · '.$source['title'], 80, '')],
                 ];
             }
@@ -91,7 +113,7 @@ final class GoalPlan
                 }],
                 ['id' => 'G2', 'short_label' => 'Verify outcomes', 'target' => Str::limit($outcome['completion'], 48, '')],
             ],
-            'stakeholders' => [['code' => 'PL', 'name' => Str::limit($leader, 24, '')]],
+            'stakeholders' => $stakeholders,
             'initiatives' => $initiatives,
             'risks' => [[
                 'id' => 'A', 'title' => $housing ? 'Approvals or available capacity may delay completion' : 'Unverified assumptions may change the plan',

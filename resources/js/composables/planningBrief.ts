@@ -4,7 +4,14 @@ export type BriefDuration = {
     value: number;
     unit: 'day' | 'week' | 'month' | 'year';
 };
+export const researchRoles = {
+    R: 'Responsible',
+    A: 'Accountable',
+    C: 'Consulted',
+    I: 'Informed',
+} as const;
 export type ResearchTask = {
+    owners?: Partial<Record<keyof typeof researchRoles, string>>;
     title: string;
     start_month: number;
     end_month: number;
@@ -12,6 +19,22 @@ export type ResearchTask = {
     source: number;
     rationale: string;
 };
+export function researchRoster(leader: string, tasks: ResearchTask[]) {
+    const names = new Map<string, string>();
+
+    for (const name of [
+        leader,
+        ...tasks.flatMap((task) => Object.values(task.owners ?? {})),
+    ]) {
+        const key = name.trim().toLowerCase();
+
+        if (key && !names.has(key)) {
+            names.set(key, name.trim());
+        }
+    }
+
+    return [...names.values()];
+}
 export type DiscoveryReport = {
     tasks?: ResearchTask[];
     focus?: 'completion' | 'evidence' | 'research' | 'checkpoint';
@@ -407,6 +430,13 @@ export function reviewedResearch(
         if (choice.status === 'modified') {
             modified++;
             const { title, start_month, end_month, objective } = choice.task;
+
+            if (choice.task.owners) {
+                task.owners = choice.task.owners;
+            } else {
+                delete task.owners;
+            }
+
             Object.assign(task, {
                 title: title.trim(),
                 start_month,
@@ -482,6 +512,7 @@ export function liveResearchRows(
         return {
             status,
             title: draft.title.trim() || saved.title,
+            owners: draft.owners,
             objective: draft.objective,
             valid,
             from,

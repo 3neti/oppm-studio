@@ -2,6 +2,7 @@
 import { computed, ref, nextTick } from 'vue';
 import {
     reviewedResearch,
+    researchRoster,
     liveResearchRows,
 } from '@/composables/planningBrief';
 import type {
@@ -12,6 +13,7 @@ import type {
 import type ExampleSheet from './ExampleSheet.vue';
 import LiveResearchSheet from './LiveResearchSheet.vue';
 const props = defineProps<{
+    leader: string;
     tasks: ResearchTask[];
     elements: InstanceType<typeof ExampleSheet>['$props']['elements'];
     sources: DiscoveryReport['sources'];
@@ -52,6 +54,10 @@ function selectRow(i: number, patch?: Partial<ResearchTask>) {
         };
     }
 
+    if (patch && 'owners' in patch) {
+        return;
+    }
+
     nextTick(() => {
         const card = cards.value.find((el) => el.dataset.task === String(i));
 
@@ -88,6 +94,14 @@ function decide(i: number, value?: ResearchDecision) {
     decisions.value = next;
     editing.value = undefined;
 }
+function retainedTasks(edit?: { index: number; task: ResearchTask }) {
+    return props.tasks
+        .map((_, index) =>
+            edit?.index === index ? edit.task : displayed(index),
+        )
+        .filter((_, index) => decisions.value[index]?.status !== 'rejected');
+}
+const roster = computed(() => researchRoster(props.leader, retainedTasks()));
 function save() {
     if (!editing.value) {
         return;
@@ -95,13 +109,55 @@ function save() {
 
     const { index, task } = editing.value;
 
+    const owners = Object.fromEntries(
+        Object.entries(task.owners ?? {})
+            .filter(([, name]) => name.trim())
+            .map(([role, name]) => [
+                role,
+                roster.value.find(
+                    (member) =>
+                        member.toLowerCase() === name.trim().toLowerCase(),
+                ) ?? name.trim(),
+            ]),
+    );
+    const names = [owners.R || props.leader, owners.A || props.leader].map(
+        (name) => name.toLowerCase(),
+    );
+
+    for (const name of [owners.C, owners.I]) {
+        if (!name) {
+            continue;
+        }
+
+        if (names.includes(name.toLowerCase())) {
+            notice.value = 'Only Responsible and Accountable can share a name.';
+
+            return;
+        }
+
+        names.push(name.toLowerCase());
+    }
+
+    const revised = retainedTasks(editing.value);
+
+    if (researchRoster(props.leader, revised).length > 8) {
+        notice.value =
+            'Use up to eight people including the project leader. Choose a name from the team roster.';
+
+        return;
+    }
+
     if (!task.title.trim()) {
         return;
     }
 
     decide(index, {
         status: 'modified',
-        task: { ...task, title: task.title.trim() },
+        task: {
+            ...task,
+            owners: Object.keys(owners).length ? owners : undefined,
+            title: task.title.trim(),
+        },
     });
 }
 </script>
@@ -111,6 +167,8 @@ function save() {
         :inert="busy"
     >
         <LiveResearchSheet
+            :roster="roster"
+            :leader="leader"
             :elements="elements"
             :notice="notice"
             @select="selectRow"
@@ -181,6 +239,18 @@ function save() {
                         >
                             {{ rows[i].title }}
                         </h4>
+                        <p
+                            v-if="rows[i].status !== 'rejected'"
+                            class="mt-1 text-xs text-teal-800"
+                        >
+                            R · {{ rows[i].owners?.R || leader }} · A ·
+                            {{ rows[i].owners?.A || leader }}
+                            <span v-if="rows[i].owners?.C">
+                                · C · {{ rows[i].owners?.C }}</span
+                            ><span v-if="rows[i].owners?.I">
+                                · I · {{ rows[i].owners?.I }}</span
+                            >
+                        </p>
                         <details class="mt-1 text-sm">
                             <summary class="cursor-pointer text-teal-800">
                                 Evidence · S{{ original.source }} ·
