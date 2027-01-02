@@ -1,3 +1,4 @@
+import { forecastReviewText } from '@/composables/dayZeroForecast';
 import { assignmentWarnings } from '@/composables/raci';
 import type { GridData } from '@/composables/useGridInspection';
 
@@ -90,7 +91,10 @@ export function planHealth(plan: GridData) {
             return;
         }
 
-        const reason = [...entry.note_warnings, dateWarning(entry.note)]
+        const reason = [
+            ...entry.note_warnings,
+            dateWarning(forecastReviewText(entry.note)),
+        ]
             .filter(Boolean)
             .join(' ');
 

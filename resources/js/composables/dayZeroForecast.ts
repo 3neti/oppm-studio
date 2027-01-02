@@ -1,5 +1,14 @@
 import type { SetupTask } from './leadTasks';
 
+const openingLabel = 'Day 0 · ';
+
+// This prefix identifies the opening snapshot, not a review deadline.
+export function forecastReviewText(note: string) {
+    return note.startsWith(openingLabel)
+        ? note.slice(openingLabel.length)
+        : note;
+}
+
 export function openingForecast(
     measure: string,
     start: number,
@@ -38,7 +47,7 @@ export function openingForecast(
     ].slice(0, 2);
     const action = steps.join(' and ') || 'review blockers and reassign work';
     const intro =
-        'Day 0 · ' +
+        openingLabel +
         measure.trim() +
         ' ' +
         start +
@@ -69,7 +78,7 @@ export function openingForecast(
         draft:
             draft.length <= 160
                 ? draft
-                : 'Day 0 · ' +
+                : openingLabel +
                   start +
                   '/' +
                   target +

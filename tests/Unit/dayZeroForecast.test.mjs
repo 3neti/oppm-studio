@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { openingForecast } from '../../resources/js/composables/dayZeroForecast.ts';
+import {
+    forecastReviewText,
+    openingForecast,
+} from '../../resources/js/composables/dayZeroForecast.ts';
 const plan = (total) =>
     openingForecast(
         'Shirts sold',
@@ -29,4 +32,13 @@ test('short plans have time to recover and respect print limits', () => {
     const result = openingForecast('x'.repeat(130), 0, 3, 5, []);
     assert.equal(result.day, 3);
     assert.ok(result.draft.length <= 160);
+});
+
+test('Plan Health skips only the opening snapshot label and preserves deadlines', () => {
+    const draft = plan(45).draft;
+    assert.ok(draft.startsWith('Day 0 · '));
+    assert.equal(forecastReviewText(draft), draft.slice('Day 0 · '.length));
+    assert.equal(forecastReviewText('Day 0 · Review Day 31'), 'Review Day 31');
+    assert.equal(forecastReviewText('Review Day 0'), 'Review Day 0');
+    assert.equal(forecastReviewText('Day 0 · Review Day 0'), 'Review Day 0');
 });
