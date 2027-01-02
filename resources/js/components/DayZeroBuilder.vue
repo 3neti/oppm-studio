@@ -3,8 +3,12 @@ import { router, useHttp } from '@inertiajs/vue3';
 import type { Ref } from 'vue';
 import { nextTick, toRef, computed, ref, shallowRef, watch } from 'vue';
 import DayZeroLeads from '@/components/DayZeroLeads.vue';
+import DayZeroRiskSuggestion from '@/components/DayZeroRiskSuggestion.vue';
 import DayZeroTasks from '@/components/DayZeroTasks.vue';
 import { openingSheet, revealStep } from '@/composables/dayZero';
+import { openingForecast } from '@/composables/dayZeroForecast';
+import { leadRisk } from '@/composables/leadRisks';
+import type { SetupRisk } from '@/composables/leadRisks';
 import { activityTitle } from '@/composables/leadTasks';
 import type { SetupTask } from '@/composables/leadTasks';
 import { wigSuggestion } from '@/composables/wigSuggestion';
@@ -34,15 +38,25 @@ const objectives = ref<{ label: string; target: string }[]>([]);
 const task = () => ({ title: '', start: 1, end: 1, result: 0, owner: 0 });
 const tasks = ref<SetupTask[]>([task()]);
 const people = ref<string[]>([]);
-const risks = ref<
-    {
-        title: string;
-        response: string;
-        day: number;
-        owner: number;
-        result: number;
-    }[]
->([]);
+const risks = ref<SetupRisk[]>([]);
+const proposedRisks = computed(() =>
+    tasks.value.flatMap((task) => {
+        const risk = leadRisk(task, days.value);
+
+        return risk
+            ? [
+                  {
+                      prompt:
+                          'What could stop ' +
+                          (names.value[task.owner] || 'the team') +
+                          '?',
+                      hint: task.title,
+                      risk,
+                  },
+              ]
+            : [];
+    }),
+);
 const names = computed(() => [leader.value || 'Project lead', ...people.value]);
 const results = computed(() =>
     objectives.value.length
@@ -89,6 +103,17 @@ watch(
         }
     },
 );
+const scenario = ref<number>();
+const outlook = computed(() =>
+    openingForecast(
+        measure.value,
+        baseline.value,
+        target.value ?? 0,
+        days.value,
+        tasks.value,
+        scenario.value,
+    ),
+);
 const leadQuestion = { prompt: 'What can you do each day?', activities: true };
 const suggestion = computed(() => wigSuggestion(goal.value));
 const acceptedGoal = ref('');
@@ -117,6 +142,7 @@ type Question = {
     add?: () => void;
     activities?: boolean;
     suggestions?: boolean;
+    risk?: SetupRisk;
     optional?: boolean;
 };
 function textQuestion(
@@ -336,42 +362,50 @@ const questions = computed<Question[]>(() => {
             ];
         case 7:
             return [
-                ...risks.value.flatMap((r): Question[] => [
-                    textQuestion(
-                        'What could get in the way?',
-                        toRef(r, 'title'),
-                        65,
-                    ),
-                    textQuestion(
-                        'How will you respond?',
-                        toRef(r, 'response'),
-                        110,
-                        r.title,
-                    ),
-                    countQuestion(
-                        'On which day will you check?',
-                        toRef(r, 'day'),
-                        1,
-                        days.value,
-                        r.title,
-                    ),
-                    {
-                        prompt: 'Who will check this risk?',
-                        field: toRef(r, 'owner'),
-                        options: names.value,
-                        hint: r.title,
-                    },
-                    ...(results.value.length > 1
-                        ? [
-                              {
-                                  prompt: 'Which objective is at risk?',
-                                  field: toRef(r, 'result'),
-                                  options: results.value,
-                                  hint: r.title,
-                              },
-                          ]
-                        : []),
-                ]),
+                ...proposedRisks.value,
+                ...risks.value
+                    .filter(
+                        (r) =>
+                            !proposedRisks.value.some(
+                                (q) => q.risk.source === r.source,
+                            ),
+                    )
+                    .flatMap((r): Question[] => [
+                        textQuestion(
+                            'What could get in the way?',
+                            toRef(r, 'title'),
+                            65,
+                        ),
+                        textQuestion(
+                            'How will you respond?',
+                            toRef(r, 'response'),
+                            110,
+                            r.title,
+                        ),
+                        countQuestion(
+                            'On which day will you check?',
+                            toRef(r, 'day'),
+                            1,
+                            days.value,
+                            r.title,
+                        ),
+                        {
+                            prompt: 'Who will check this risk?',
+                            field: toRef(r, 'owner'),
+                            options: names.value,
+                            hint: r.title,
+                        },
+                        ...(results.value.length > 1
+                            ? [
+                                  {
+                                      prompt: 'Which objective is at risk?',
+                                      field: toRef(r, 'result'),
+                                      options: results.value,
+                                      hint: r.title,
+                                  },
+                              ]
+                            : []),
+                    ]),
                 {
                     prompt: risks.value.length
                         ? 'Any other risks?'
@@ -394,12 +428,22 @@ const questions = computed<Question[]>(() => {
             return [
                 {
                     ...textQuestion(
-                        'What will you check at the first review?',
+                        outlook.value
+                            ? 'What if we fall behind on Day ' +
+                                  outlook.value.day +
+                                  '?'
+                            : 'What will you check at the first review?',
                         forecast,
                         160,
-                        'Optional. Write a short forecast for ' +
-                            (project.value || 'your project') +
-                            '.',
+                        outlook.value
+                            ? 'At a steady pace, aim for ' +
+                                  outlook.value.checkpoint +
+                                  ' by Day ' +
+                                  outlook.value.day +
+                                  '. Try a different result without changing the plan.'
+                            : 'Optional. Write a short forecast for ' +
+                                  (project.value || 'your project') +
+                                  '.',
                     ),
                     optional: true,
                 },
@@ -788,6 +832,14 @@ const view = computed(() =>
                     </p>
                     <h2 id="prompt" aria-live="polite">{{ current.prompt }}</h2>
                     <p v-if="current.hint" id="hint">{{ current.hint }}</p>
+                    <DayZeroRiskSuggestion
+                        v-if="current.risk"
+                        v-model="risks"
+                        :suggestion="current.risk"
+                        :names="names"
+                        :results="results"
+                        :days="days"
+                    />
                     <DayZeroTasks
                         v-if="current.suggestions"
                         v-model:tasks="tasks"
@@ -805,7 +857,51 @@ const view = computed(() =>
                         :target="target"
                         :days="days"
                     />
-                    <template v-if="current.field">
+                    <section
+                        v-if="step === 8 && outlook"
+                        class="grid gap-2 rounded-lg bg-emerald-50 p-3 text-sm"
+                    >
+                        <label
+                            >Day {{ outlook.day }} total (what if?)<input
+                                type="number"
+                                v-model.number="scenario"
+                                :placeholder="String(outlook.checkpoint)"
+                        /></label>
+                        <p
+                            v-if="scenario != null && String(scenario) !== ''"
+                            aria-live="polite"
+                        >
+                            <template v-if="!outlook.valid"
+                                >Enter a whole number at least
+                                {{ baseline }}.</template
+                            >
+                            <template v-else-if="outlook.gap > 0"
+                                >{{ outlook.gap }} behind ·
+                                {{ outlook.remaining }} in
+                                {{ outlook.left }} days left. Aim for
+                                {{ outlook.pace }} per day on average.</template
+                            >
+                            <template v-else>On or ahead of pace.</template>
+                        </p>
+                        <strong>Suggested forecast</strong>
+                        <p>{{ outlook.draft }}</p>
+                        <button type="button" @click="forecast = outlook.draft">
+                            {{
+                                forecast
+                                    ? 'Replace forecast'
+                                    : 'Use this forecast'
+                            }}
+                        </button>
+                    </section>
+                    <label v-if="step === 8 && outlook"
+                        >Opening forecast<textarea
+                            v-model="forecast"
+                            maxlength="160"
+                            rows="4"
+                            placeholder="Use the suggestion or write your own."
+                        />
+                    </label>
+                    <template v-else-if="current.field">
                         <select
                             v-if="current.options"
                             aria-labelledby="prompt"
@@ -914,13 +1010,18 @@ const view = computed(() =>
                         "
                     >
                         {{
-                            proposing
-                                ? 'Use these details'
-                                : step === 8
-                                  ? 'Review my plan'
-                                  : current.add
-                                    ? 'Continue'
-                                    : 'Next →'
+                            current.risk &&
+                            !risks.some(
+                                (r) => r.source === current?.risk?.source,
+                            )
+                                ? 'Skip suggestion'
+                                : proposing
+                                  ? 'Use these details'
+                                  : step === 8
+                                    ? 'Review my plan'
+                                    : current.add
+                                      ? 'Continue'
+                                      : 'Next →'
                         }}
                     </button>
                 </form>
