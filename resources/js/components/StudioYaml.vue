@@ -1,11 +1,23 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
 import { FileDown, FileUp } from '@lucide/vue';
-import { ref } from 'vue';
+import { nextTick, ref } from 'vue';
 import StudioAiPrompt from '@/components/StudioAiPrompt.vue';
+import { downloadBlob } from '@/composables/organizationProfiles';
+import { packResources, unpackResources } from '@/composables/resourcePlan';
+import type {
+    ResourceHistory,
+    ResourceBundle,
+} from '@/composables/resourcePlan';
 import { exportYaml, importYaml } from '@/routes/studio';
 
-const props = defineProps<{ disabled: boolean; starter: string }>();
+const props = defineProps<{
+    disabled: boolean;
+    starter: string;
+    project: string;
+    resources: ResourceHistory | null;
+    restoreResources: (bundle: ResourceBundle) => void;
+}>();
 const emit = defineEmits<{ imported: [] }>();
 const opened = ref(false);
 const modal = ref<HTMLDialogElement>();
@@ -71,6 +83,42 @@ function loadStarter() {
     yaml.value = props.starter;
     error.value = '';
 }
+const includeResources = ref(true);
+async function download() {
+    const history = props.resources;
+
+    if (!history || busy.value) {
+        return;
+    }
+
+    error.value = '';
+    busy.value = true;
+
+    try {
+        const response = await fetch(exportYaml.url(), { cache: 'no-store' });
+
+        if (
+            !response.ok ||
+            !response.headers.get('content-type')?.includes('application/yaml')
+        ) {
+            throw new Error('Could not download the current Studio plan.');
+        }
+
+        const text = packResources(await response.text(), {
+            project: props.project,
+            history,
+        });
+        downloadBlob(
+            new Blob([text], { type: 'application/yaml' }),
+            'studio-resources.yaml',
+        );
+    } catch (e) {
+        error.value =
+            e instanceof Error ? e.message : 'Resource export failed.';
+    } finally {
+        busy.value = false;
+    }
+}
 function submit() {
     if (new Blob([yaml.value]).size > limit) {
         error.value = 'Choose YAML up to 1 MB.';
@@ -78,9 +126,27 @@ function submit() {
         return;
     }
 
+    let parsed;
+
+    try {
+        parsed = unpackResources(yaml.value);
+    } catch (e) {
+        error.value =
+            e instanceof Error ? e.message : 'Check the resource document.';
+
+        return;
+    }
+
+    const { bundle } = parsed;
+
     if (
         !window.confirm(
-            'Replace the current session and clear undo and redo? Your saved browser draft will remain available.',
+            (bundle
+                ? 'Restore the included resource plan and ' +
+                  bundle.history.reports.length +
+                  ' reports in this browser? '
+                : '') +
+                'Replace the current session and clear undo and redo? Your saved browser draft will remain available.',
         )
     ) {
         return;
@@ -90,11 +156,26 @@ function submit() {
     busy.value = true;
     router.post(
         importYaml.url(),
-        { yaml: yaml.value },
+        { yaml: parsed.yaml },
         {
             preserveScroll: true,
-            onSuccess: () => {
+            onSuccess: async () => {
+                await nextTick();
                 emit('imported');
+
+                if (bundle) {
+                    try {
+                        props.restoreResources(bundle);
+                    } catch (e) {
+                        error.value =
+                            e instanceof Error
+                                ? e.message
+                                : 'Resource restore failed.';
+
+                        return;
+                    }
+                }
+
                 modal.value?.close();
                 yaml.value = '';
             },
@@ -153,7 +234,28 @@ function submit() {
                     notes and metrics. Keep the file private and unchanged for
                     reimport.
                 </p>
+                <label
+                    v-if="resources"
+                    class="mt-3 block rounded-lg bg-amber-50 p-3 text-amber-950"
+                >
+                    <input type="checkbox" v-model="includeResources" /> Include
+                    resource plan and {{ resources.reports.length }} reports
+                    <span class="mt-1 block text-xs"
+                        >Includes actuals, owners and any private recovery
+                        verification note. The browser adds a separate unsigned
+                        YAML document. Share only with trusted recipients.</span
+                    >
+                </label>
+                <button
+                    v-if="resources && includeResources"
+                    class="mt-4 inline-flex items-center gap-2 rounded-md bg-teal-800 px-3 py-2 text-xs font-semibold text-white"
+                    :disabled="busy"
+                    @click="download"
+                >
+                    <FileDown :size="15" />Export YAML
+                </button>
                 <a
+                    v-else
                     class="mt-4 inline-flex items-center gap-2 rounded-md bg-teal-800 px-3 py-2 text-xs font-semibold text-white"
                     :href="exportYaml.url()"
                     download
@@ -168,7 +270,7 @@ function submit() {
                 <p class="mt-1 text-xs text-slate-600">
                     Paste YAML or choose a file. You can also open an unchanged
                     Studio export. Import sends up to 1 MB to the server for
-                    validation.
+                    validation. The resource document stays in your browser.
                 </p>
                 <button
                     class="mt-3 text-xs font-semibold text-teal-800"

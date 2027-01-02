@@ -643,9 +643,7 @@ const currentStop = computed(() => {
             >
                 <template v-if="notes">
                     <p class="text-xs font-bold text-teal-700">
-                        {{
-                            recoveryAudience ? 'Engineering reports' : 'Reviews'
-                        }}
+                        {{ recoveryAudience ? 'Resource reports' : 'Reviews' }}
                         · {{ notes.recorded }}
                     </p>
                     <div>

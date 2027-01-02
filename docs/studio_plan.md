@@ -208,3 +208,19 @@ Review Tasks 7 and 8 for approved versus actual monthly effort, Task 14 for the 
 ### PS4.14 · Recovery-aware Executive Briefing and Execution Map
 
 Open Execution Map after approving the recovery. Compare the M14 baseline and M16 forecast, then present all seven steps in Paper and Focus. The audience sees the saved report, highlighted tasks, owners and decision. The presenter can open Board briefing and review the private verification cue at step four.
+
+### PS4.15 · Shared resource planning and recovery
+
+Open Resources in Paper or Focus. Select tasks, confirm the accountable roles, enter effort allowances and capacity per period, then save cumulative actuals and fresh estimates. Approve a feasible recovery against the latest report and enter the next report to compare actual and approved effort. The following simulations use the existing public YAML examples.
+
+| Plan | Allowances and capacity | First report (actual / left) | Recovery | Follow-up (actual / left) |
+| --- | --- | --- | --- | --- |
+| Housing, 18 months | T3 96, T4 40, 12 crew-days per month | M12 60/40 and 12/24 | Avoid 4 crew-days of duplicate staging on T3 | M13 72/24 and 12/24 |
+| Shirts, 30 days | T1 46, T2 14, 2 sales hours per day | D14 21/27 and 5/7 | Batch preparation to save 2 hours on T1 | D15 23/23 and 5/7 |
+| Web app, 6 months | T3 6, T4 8, 4 developer-weeks per month | M3 4/2 and 4/4 | Reuse a tested component to save 2 developer-weeks on T4 | M4 6/0 and 6/0 |
+
+Keep task completion and business results independent of reporting. The flying bicycle retains its earlier engineering workflow. Cross-device portability of resource history is outstanding.
+
+### PS4.16 · YAML resource history
+
+Export the PS4.15 simulations from Paper and Focus. Import into a clean browser on the same Studio installation, reload and re-export. Compare the OPPM, selected tasks, capacity, task allowances, owners, chronological actuals, remaining estimates, approval baseline, savings and verification note. Recompute allocations, forecast and variance from the saved inputs. Turn off resource inclusion to export only the signed plan. Earlier flying bicycle engineering records still use separate local storage.

@@ -158,3 +158,11 @@ Use only approved recovery and saved reports on the live sheet. Keep original re
 ### PS4.14 · Recovery-aware board presentation
 
 Build recovery talking points from saved engineering reports even without two weekly reviews. Keep verification notes private. Distinguish forecast changes, reported completion and actual permission to demonstrate. Keep open risks and the board decision visible.
+
+### PS4.15 · Project-agnostic capacity
+
+Use the project's own tasks, periods and roles with one shared pool of divisible effort. Allocate remaining capacity to the earliest deadline first, never before a task starts. Show the effect of carrying a missed handoff through to the project deadline as a scenario. Confirm dependencies, costs and output separately. Keep saved reports and private verification details in the browser.
+
+### PS4.16 · Portable resource history
+
+Keep the original signed Studio document intact. Append the optional studio-resources-v1 document in JSON-compatible YAML flow syntax. Treat that second document as unsigned user data. Validate and replay reports and approval in order, verify the project, tasks and owners, and confirm replacement of conflicting local history. Do not send the resource document with the plan import. Only export trusted copies if they include private verification notes.

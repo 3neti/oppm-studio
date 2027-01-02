@@ -51,6 +51,7 @@ import PresentationTrends from '@/components/PresentationTrends.vue';
 import RecoveryMarks from '@/components/RecoveryMarks.vue';
 import type { Recovery } from '@/components/RecoveryPlan.vue';
 import RecoveryPlan from '@/components/RecoveryPlan.vue';
+import ResourcePlanner from '@/components/ResourcePlanner.vue';
 import RiskInspector from '@/components/RiskInspector.vue';
 import RolesInspector from '@/components/RolesInspector.vue';
 import StudioAiReview from '@/components/StudioAiReview.vue';
@@ -79,6 +80,15 @@ import { planHealth } from '@/composables/planHealth';
 import type { HealthFinding } from '@/composables/planHealth';
 import { recoveryBriefing } from '@/composables/recoveryBriefing';
 import { recoverySheet } from '@/composables/recoverySheet';
+import {
+    resourceBriefing,
+    resourceMarks,
+} from '@/composables/resourceBriefing';
+import type {
+    ResourceBundle,
+    ResourceHistory,
+} from '@/composables/resourcePlan';
+import { resourceStatus, validateHistory } from '@/composables/resourcePlan';
 import { grid, regions, orderEvidence } from '@/composables/sheetGeometry';
 import { useGridInspection } from '@/composables/useGridInspection';
 import type { GridData } from '@/composables/useGridInspection';
@@ -216,12 +226,131 @@ const recoveryTracking = computed(() => {
         return null;
     }
 });
+const resourceOpen = ref(false);
+const resourceError = ref('');
+const resourceKey = computed(
+    () =>
+        'studio.engineering.v1.pool.' +
+        JSON.stringify([
+            engineeringIdentity.value,
+            props.days,
+            props.dates,
+            props.rows.map((t) => [t.title, t.start_month, t.end_month]),
+            props.roles,
+        ]),
+);
+const resourceHistory = ref<ResourceHistory | null>(null);
+function readPool() {
+    try {
+        const value = JSON.parse(
+            localStorage.getItem(resourceKey.value) ?? 'null',
+        );
+
+        if (value) {
+            validateHistory(value);
+        }
+
+        resourceHistory.value = value;
+        resourceError.value = '';
+    } catch {
+        resourceHistory.value = null;
+        resourceError.value =
+            'Resource history unavailable. Check browser storage.';
+    }
+}
+watch([resourceKey, engineeringVersion], () => {
+    if (engineeringVersion.value) {
+        readPool();
+    }
+});
+function savePool(value: ResourceHistory | null) {
+    try {
+        if (
+            JSON.stringify(resourceHistory.value) !==
+            (localStorage.getItem(resourceKey.value) ?? 'null')
+        ) {
+            throw new Error();
+        }
+
+        if (value) {
+            localStorage.setItem(resourceKey.value, JSON.stringify(value));
+        } else {
+            localStorage.removeItem(resourceKey.value);
+        }
+
+        readPool();
+    } catch {
+        resourceError.value =
+            'Unable to save. Check browser storage and refresh before retrying.';
+    }
+}
+function restoreResources(bundle: ResourceBundle) {
+    const { plan } = bundle.history;
+
+    if (
+        bundle.project !== props.project ||
+        plan.deadline !== props.days ||
+        plan.tasks.some((t) => {
+            const row = props.rows[t.index];
+
+            return (
+                !row ||
+                row.title !== t.title ||
+                row.start_month !== t.start ||
+                row.end_month !== t.end ||
+                !props.roles.some((r) => r.code === t.owner)
+            );
+        })
+    ) {
+        throw new Error(
+            'Plan opened, but the resource project, tasks or owners did not match. No reports were replaced.',
+        );
+    }
+
+    readPool();
+
+    if (resourceError.value) {
+        throw new Error(
+            'Plan opened, but browser storage is unavailable. Keep your export.',
+        );
+    }
+
+    if (
+        resourceHistory.value &&
+        JSON.stringify(resourceHistory.value) !==
+            JSON.stringify(bundle.history) &&
+        !window.confirm(
+            'Replace the existing resource plan, reports and recovery for this project with the imported history?',
+        )
+    ) {
+        throw new Error('Plan opened. Existing browser reports were retained.');
+    }
+
+    savePool(bundle.history);
+
+    if (resourceError.value) {
+        throw new Error(
+            'Plan opened but resource history could not be saved. Keep the export and retry.',
+        );
+    }
+
+    resourceOpen.value = true;
+}
+const poolStatus = computed(() =>
+    resourceHistory.value ? resourceStatus(resourceHistory.value) : null,
+);
 const recoveryMarks = computed(() =>
-    recoverySheet(
-        recoveryTracking.value,
-        props.rows.length,
-        props.summary.length,
-    ),
+    poolStatus.value && resourceHistory.value
+        ? resourceMarks(
+              resourceHistory.value,
+              poolStatus.value,
+              props.summary.length,
+          )
+        : recoverySheet(
+              recoveryTracking.value,
+              props.rows.length,
+              props.summary.length,
+          ),
 );
 const startDialog = ref<InstanceType<typeof StudioStart>>();
 const yamlDialog = ref<InstanceType<typeof StudioYaml>>();
@@ -276,14 +405,21 @@ const weeklyNotes = computed(() =>
     ),
 );
 const recoveryBrief = computed(() =>
-    baseGuide.value && recoveryTracking.value
-        ? recoveryBriefing(
+    baseGuide.value && resourceHistory.value && poolStatus.value
+        ? resourceBriefing(
               baseGuide.value,
-              recoveryTracking.value,
-              props.risks,
+              resourceHistory.value,
+              poolStatus.value,
               weeklyNotes.value,
           )
-        : null,
+        : baseGuide.value && recoveryTracking.value
+          ? recoveryBriefing(
+                baseGuide.value,
+                recoveryTracking.value,
+                props.risks,
+                weeklyNotes.value,
+            )
+          : null,
 );
 const guide = computed(() => recoveryBrief.value?.guide ?? baseGuide.value);
 const boardNotes = computed(
@@ -365,6 +501,8 @@ function openScoreboard() {
     }
 }
 function toggleMap() {
+    resourceOpen.value = false;
+
     if (reviewPanel.value && !reviewPanel.value.canClose()) {
         return;
     }
@@ -1206,12 +1344,20 @@ const highlights = computed(() => {
                   ? task(index + 1)
                   : { risk, metric, summary }[kind](index),
         );
-        if (recoveryBrief.value) {
+
+        if (recoveryTracking.value && recoveryBrief.value) {
             const step =
                 presentationStop.value ?? [0, 2, 1, 5][discipline.value];
-            if (step === 1) boxes.push([265, 462, 83, 16]);
-            if (step === 6 && props.summary.length < 4) boxes.push(summary(3));
+
+            if (step === 1) {
+                boxes.push([265, 462, 83, 16]);
+            }
+
+            if (step === 6 && props.summary.length < 4) {
+                boxes.push(summary(3));
+            }
         }
+
         return boxes;
     }
 
@@ -1657,6 +1803,16 @@ function onScroll() {
                     />{{ mode.name }}
                 </button>
             </div>
+            <button
+                v-if="!preview && !engineeringPlan(rows)"
+                type="button"
+                :disabled="inspecting || saving"
+                :aria-pressed="resourceOpen"
+                class="shrink-0 rounded border border-teal-700 px-3 py-2 text-xs font-semibold text-teal-900"
+                @click="resourceOpen = !resourceOpen"
+            >
+                Resources
+            </button>
             <EngineeringMonitor
                 v-if="!preview"
                 :key="engineeringIdentity"
@@ -3015,6 +3171,18 @@ function onScroll() {
                     />
                 </div>
             </ExecutionMap>
+            <ResourcePlanner
+                v-if="resourceOpen && !preview && !inspecting"
+                :key="resourceKey"
+                :rows="rows"
+                :roles="roles"
+                :days="days"
+                :dates="dates"
+                :history="resourceHistory"
+                :problem="resourceError"
+                @save="savePool"
+                @close="resourceOpen = false"
+            />
             <BoardDecisions
                 v-if="mapOpen"
                 ref="decisions"
@@ -3038,6 +3206,9 @@ function onScroll() {
             >
             <StudioYaml
                 ref="yamlDialog"
+                :resources="resourceHistory"
+                :project="project"
+                :restore-resources="restoreResources"
                 :starter="starterYaml"
                 :disabled="saving || inspecting || !!moving"
                 @imported="openedPlan()"

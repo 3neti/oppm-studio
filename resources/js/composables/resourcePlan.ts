@@ -1,0 +1,476 @@
+export type ResourceTask = {
+    index: number;
+    title: string;
+    start: number;
+    end: number;
+    owner: string;
+    budget: number;
+};
+export type ResourcePlan = {
+    unit: string;
+    capacity: number;
+    deadline: number;
+    tasks: ResourceTask[];
+};
+export type Work = { actual: number; remaining: number };
+export type ResourceReport = { period: number; work: Work[] };
+export type Approval = { period: number; savings: number[]; basis: string };
+export type ResourceHistory = {
+    plan: ResourcePlan;
+    reports: ResourceReport[];
+    approval?: Approval;
+};
+const valid = (n: number) => Number.isFinite(n) && n >= 0 && n <= 1e8;
+const epsilon = 1e-8;
+
+// Schedule a divisible shared resource by earliest deadline, respecting release dates.
+export function capacityForecast(
+    plan: ResourcePlan,
+    report: ResourceReport,
+    savings?: number[],
+) {
+    const { capacity, deadline, tasks } = plan;
+    const { period, work } = report;
+
+    if (
+        !tasks.length ||
+        !plan.unit.trim() ||
+        !valid(capacity) ||
+        !capacity ||
+        !Number.isInteger(deadline) ||
+        deadline < 1 ||
+        deadline > 36 ||
+        tasks.some(
+            (t) =>
+                !t.owner ||
+                !valid(t.budget) ||
+                !t.budget ||
+                !Number.isInteger(t.start) ||
+                !Number.isInteger(t.end) ||
+                t.start < 1 ||
+                t.end < t.start ||
+                t.end > deadline,
+        )
+    ) {
+        throw new Error(
+            'Set a unit, positive capacity, planned effort and owner for each selected task.',
+        );
+    }
+
+    if (
+        !Number.isInteger(period) ||
+        period < 0 ||
+        period > deadline ||
+        work.length !== tasks.length ||
+        work.some(
+            (w, i) =>
+                !valid(w.actual) ||
+                !valid(w.remaining) ||
+                (period < tasks[i].start && w.actual > 0),
+        )
+    ) {
+        throw new Error(
+            'Enter nonnegative actuals and remaining work. No effort can precede a task start.',
+        );
+    }
+
+    if (
+        savings &&
+        (savings.length !== tasks.length ||
+            savings.some((n, i) => !valid(n) || n > work[i].remaining))
+    ) {
+        throw new Error('Savings must fit within each task’s remaining work.');
+    }
+
+    const actual = work.reduce((s, w) => s + w.actual, 0);
+
+    if (actual > period * capacity + epsilon) {
+        throw new Error('Actuals exceed available capacity.');
+    }
+
+    const budget = tasks.reduce((s, t) => s + t.budget, 0);
+    const planned = tasks.reduce(
+        (s, t) =>
+            s +
+            (t.budget * Math.max(0, Math.min(period, t.end) - t.start + 1)) /
+                (t.end - t.start + 1),
+        0,
+    );
+    const left = work.map((w, i) => w.remaining - (savings?.[i] ?? 0));
+    const remaining = left.reduce((a, b) => a + b, 0);
+    const order = tasks
+        .map((_, i) => i)
+        .sort((a, b) => tasks[a].end - tasks[b].end);
+    const allocation = [];
+    let slip = 0;
+    const missed = new Set<number>();
+
+    for (let p = period + 1; p <= deadline; p++) {
+        let room = capacity;
+        const amounts = tasks.map(() => 0);
+
+        for (const i of order) {
+            if (p < tasks[i].start || left[i] <= epsilon) {
+                continue;
+            }
+
+            if (p > tasks[i].end) {
+                missed.add(i);
+            }
+
+            const used = Math.min(room, left[i]);
+            amounts[i] = used;
+            room -= used;
+            left[i] -= used;
+
+            if (used > epsilon) {
+                slip = Math.max(slip, p - tasks[i].end);
+            }
+        }
+
+        allocation.push({ period: p, amounts });
+    }
+
+    let excess = 0;
+
+    for (const i of order) {
+        if (left[i] <= epsilon) {
+            continue;
+        }
+
+        missed.add(i);
+        excess += left[i];
+        slip = Math.max(
+            slip,
+            deadline + Math.ceil((excess - epsilon) / capacity) - tasks[i].end,
+        );
+    }
+
+    const over = Math.max(0, actual + remaining - budget);
+
+    return {
+        actual,
+        planned,
+        budget,
+        remaining,
+        over,
+        missed: [...missed],
+        allocation,
+        forecast: deadline + slip,
+        feasible: !missed.size && over <= epsilon,
+    };
+}
+
+export function saveResourceReport(
+    state: ResourceHistory,
+    report: ResourceReport,
+) {
+    if (state.approval?.period === report.period) {
+        throw new Error('Withdraw recovery before replacing its baseline.');
+    }
+
+    capacityForecast(state.plan, report);
+    const reports = [
+        ...state.reports.filter((r) => r.period !== report.period),
+        report,
+    ].sort((a, b) => a.period - b.period);
+    let previous = {
+        period: 0,
+        work: state.plan.tasks.map(() => ({ actual: 0 })),
+    };
+
+    for (const r of reports) {
+        const delta = r.work.map((w, i) => w.actual - previous.work[i].actual);
+
+        if (delta.some((n) => n < 0)) {
+            throw new Error('Cumulative actuals cannot decrease.');
+        }
+
+        for (const start of new Set([
+            previous.period + 1,
+            ...state.plan.tasks.map((t) => t.start),
+        ])) {
+            if (start <= previous.period) {
+                continue;
+            }
+
+            const demand = delta.reduce(
+                (sum, n, i) =>
+                    sum +
+                    (state.plan.tasks[i].start >= start ||
+                    start === previous.period + 1
+                        ? n
+                        : 0),
+                0,
+            );
+
+            if (
+                demand >
+                Math.max(
+                    0,
+                    r.period - Math.max(start, previous.period + 1) + 1,
+                ) *
+                    state.plan.capacity +
+                    epsilon
+            ) {
+                throw new Error(
+                    'Check actuals against capacity and task start dates.',
+                );
+            }
+        }
+
+        previous = r;
+    }
+
+    return { ...state, reports };
+}
+
+export function approveResourcePlan(state: ResourceHistory, trial: Approval) {
+    const last = state.reports.at(-1);
+
+    if (
+        state.approval ||
+        !last ||
+        trial.period !== last.period ||
+        !trial.basis.trim() ||
+        capacityForecast(state.plan, last).feasible ||
+        !capacityForecast(state.plan, last, trial.savings).feasible
+    ) {
+        throw new Error(
+            'Use the latest saved shortfall, a feasible trial and a verification note.',
+        );
+    }
+
+    return { ...state, approval: trial };
+}
+
+export function resourceStatus(state: ResourceHistory) {
+    const { plan, reports, approval } = state;
+    const latest = reports.at(-1);
+
+    if (!latest) {
+        return null;
+    }
+
+    const current = capacityForecast(plan, latest);
+    const base = reports.find((r) => r.period === approval?.period);
+    const baseline = base ? capacityForecast(plan, base) : null;
+    const trial =
+        base && approval
+            ? capacityForecast(plan, base, approval.savings)
+            : null;
+    const pending = base === latest;
+    const status = pending
+        ? 'Recovery approved · awaiting actuals'
+        : !current.feasible
+          ? 'Intervention needed'
+          : current.remaining === 0
+            ? 'Work reported complete'
+            : base
+              ? 'Back on forecast'
+              : 'Within capacity';
+    const saved = baseline
+        ? baseline.actual +
+          baseline.remaining -
+          current.actual -
+          current.remaining
+        : 0;
+
+    const comparison =
+        trial && base && !pending
+            ? plan.tasks.map((task, i) => {
+                  const approved = trial.allocation
+                      .filter((r) => r.period <= latest.period)
+                      .reduce((total, r) => total + r.amounts[i], 0);
+                  const actual = latest.work[i].actual - base.work[i].actual;
+
+                  return {
+                      task: task.index + 1,
+                      approved,
+                      actual,
+                      variance: actual - approved,
+                  };
+              })
+            : [];
+
+    return {
+        current,
+        latest,
+        base,
+        baseline,
+        trial,
+        status,
+        saved,
+        pending,
+        comparison,
+    };
+}
+
+// The first YAML document remains the original Studio export. The second uses
+// YAML's JSON-compatible flow syntax and is handled only by the browser.
+const resourceSeparator = '\n--- # studio-resources-v1\n';
+export type ResourceBundle = { project: string; history: ResourceHistory };
+function requireShape(value: unknown, keys: string[]) {
+    if (
+        !value ||
+        typeof value !== 'object' ||
+        Array.isArray(value) ||
+        Object.keys(value).length !== keys.length ||
+        !keys.every((k) => Object.hasOwn(value, k))
+    ) {
+        throw new Error('Unexpected fields in resource history.');
+    }
+}
+export function validateHistory(value: ResourceHistory): ResourceHistory {
+    requireShape(
+        value,
+        value?.approval !== undefined
+            ? ['plan', 'reports', 'approval']
+            : ['plan', 'reports'],
+    );
+    const { plan, reports, approval } = value;
+    requireShape(plan, ['unit', 'capacity', 'deadline', 'tasks']);
+
+    if (
+        typeof plan.unit !== 'string' ||
+        plan.unit.length > 26 ||
+        !Array.isArray(plan.tasks) ||
+        plan.tasks.length > 22 ||
+        !Array.isArray(reports) ||
+        reports.length > 36
+    ) {
+        throw new Error('Invalid resource plan or report count.');
+    }
+
+    const indexes = new Set<number>();
+
+    for (const task of plan.tasks) {
+        requireShape(task, [
+            'index',
+            'title',
+            'start',
+            'end',
+            'budget',
+            'owner',
+        ]);
+
+        if (
+            !Number.isInteger(task.index) ||
+            task.index < 0 ||
+            task.index >= 22 ||
+            indexes.has(task.index) ||
+            typeof task.title !== 'string' ||
+            !task.title.trim() ||
+            task.title.length > 200 ||
+            typeof task.owner !== 'string' ||
+            task.owner.length > 32
+        ) {
+            throw new Error('Invalid or duplicate resource task.');
+        }
+
+        indexes.add(task.index);
+    }
+
+    capacityForecast(plan, {
+        period: 0,
+        work: plan.tasks.map((t) => ({ actual: 0, remaining: t.budget })),
+    });
+
+    if (approval) {
+        requireShape(approval, ['period', 'savings', 'basis']);
+
+        if (
+            !Array.isArray(approval.savings) ||
+            typeof approval.basis !== 'string' ||
+            approval.basis.length > 300
+        ) {
+            throw new Error('Invalid recovery approval.');
+        }
+    }
+
+    let state: ResourceHistory = { plan, reports: [] };
+
+    for (const report of reports) {
+        requireShape(report, ['period', 'work']);
+
+        if (
+            report.period <= (state.reports.at(-1)?.period ?? 0) ||
+            !Array.isArray(report.work) ||
+            report.work.length !== plan.tasks.length
+        ) {
+            throw new Error(
+                'Reports must have unique, increasing periods and one entry per task.',
+            );
+        }
+
+        for (const w of report.work) {
+            requireShape(w, ['actual', 'remaining']);
+        }
+
+        state = saveResourceReport(state, report);
+
+        if (approval?.period === report.period) {
+            state = approveResourcePlan(state, approval);
+        }
+    }
+
+    if (approval && !state.approval) {
+        throw new Error('Recovery baseline report is missing.');
+    }
+
+    return state;
+}
+export function packResources(yaml: string, bundle: ResourceBundle) {
+    const history = validateHistory(bundle.history);
+    const text =
+        yaml.trimEnd() +
+        resourceSeparator +
+        JSON.stringify(
+            { studio_resources: { project: bundle.project, history } },
+            null,
+            2,
+        ) +
+        '\n';
+
+    if (new Blob([text]).size > 1048576) {
+        throw new Error(
+            'Resource export exceeds the 1 MB import limit. Export the plan only instead.',
+        );
+    }
+
+    return text;
+}
+export function unpackResources(source: string) {
+    const parts = source.replace(/\r\n?/g, '\n').split(resourceSeparator);
+
+    if (parts.length === 1) {
+        return { yaml: source, bundle: null };
+    }
+
+    if (parts.length !== 2 || !parts[0].trim()) {
+        throw new Error('Expected one Studio plan and one resource document.');
+    }
+
+    let data;
+
+    try {
+        data = JSON.parse(parts[1]);
+    } catch {
+        throw new Error(
+            'The resource document is incomplete or invalid. Use an unchanged export.',
+        );
+    }
+
+    requireShape(data, ['studio_resources']);
+    requireShape(data.studio_resources, ['project', 'history']);
+    const { project, history } = data.studio_resources;
+
+    if (typeof project !== 'string' || !project.trim()) {
+        throw new Error('Missing resource project.');
+    }
+
+    return {
+        yaml: parts[0] + '\n',
+        bundle: { project, history: validateHistory(history) },
+    };
+}
