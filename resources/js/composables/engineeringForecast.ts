@@ -112,7 +112,14 @@ export function forecastEngineering(
     };
 }
 
+export type RecoveryApproval = {
+    owners: string[];
+    savings: number[];
+    basis: string;
+    approvedAt: string;
+};
 export type MonthlyReport = {
+    approval?: RecoveryApproval;
     month: number;
     entries: EffortEntry[];
     planned: number;
@@ -131,6 +138,12 @@ export function recordEffort(
 
     if (!result || result.overCapacity) {
         throw new Error('Check all entries and the two-engineer capacity.');
+    }
+
+    if (history.some((r) => r.month === month && r.approval)) {
+        throw new Error(
+            'Withdraw the recovery before correcting its baseline.',
+        );
     }
 
     const report = {
@@ -206,4 +219,112 @@ export function recoveryPlan(
     }
 
     return { gap, effort, split, feasible: gap < 1e-9 };
+}
+
+export function approveRecovery(
+    history: MonthlyReport[],
+    month: number,
+    entries: EffortEntry[],
+    savings: (number | string)[],
+    owners: string[],
+    basis: string,
+) {
+    const baseline = history.at(-1);
+
+    if (
+        !baseline ||
+        baseline.month !== month ||
+        month >= 16 ||
+        history.some((r) => r.approval) ||
+        JSON.stringify(baseline.entries) !== JSON.stringify(entries)
+    ) {
+        throw new Error(
+            'Open the latest saved report before approving a recovery.',
+        );
+    }
+
+    const trial = recoveryPlan(month, baseline.entries, savings);
+
+    if (
+        !trial?.feasible ||
+        (baseline.demo <= 24 && baseline.actual + baseline.remaining <= 15)
+    ) {
+        throw new Error(
+            'Choose a feasible recovery for a forecast that needs intervention.',
+        );
+    }
+
+    if (owners.length !== 2 || owners.some((o) => !o.trim()) || !basis.trim()) {
+        throw new Error(
+            'Assign both owners and record how the savings will be verified.',
+        );
+    }
+
+    const approval = {
+        owners: [...owners],
+        basis: basis.trim(),
+        savings: savings.map(Number),
+        approvedAt: new Date().toISOString(),
+    };
+
+    return [...history.slice(0, -1), { ...baseline, approval }];
+}
+
+export function trackRecovery(history: MonthlyReport[]) {
+    const baseline = history.find((r) => r.approval);
+    const latest = history.at(-1);
+
+    if (!baseline?.approval || !latest) {
+        return null;
+    }
+
+    const approval = baseline.approval;
+    const trial = recoveryPlan(
+        baseline.month,
+        baseline.entries,
+        approval.savings,
+    );
+
+    if (!trial?.feasible) {
+        return null;
+    }
+
+    const phases = trial.split.map((phase) => {
+        const current = history.find((r) => r.month === phase.month);
+        const previous = history.find((r) => r.month === phase.month - 1);
+        const actual =
+            current && previous
+                ? current.entries.map(
+                      (e, i) =>
+                          Number(e.actual) - Number(previous.entries[i].actual),
+                  )
+                : null;
+
+        return { ...phase, actual, demo: current?.demo };
+    });
+    const updated = latest.month > baseline.month;
+    const total = latest.actual + latest.remaining;
+    const savings = baseline.actual + baseline.remaining - total;
+    const complete = updated && latest.remaining === 0;
+    const status = !updated
+        ? 'Awaiting first follow-up'
+        : latest.demo > 24
+          ? 'Month 24 still at risk'
+          : total > 15
+            ? 'Review effort overrun'
+            : complete
+              ? 'Engineering complete · M24 within reach'
+              : 'M24 back on forecast';
+
+    return {
+        baseline,
+        approval,
+        latest,
+        phases,
+        updated,
+        complete,
+        status,
+        savings,
+        target: baseline.actual + baseline.remaining - trial.effort,
+    };
 }

@@ -3,15 +3,19 @@ import { computed } from 'vue';
 import RevisionHistory from '@/components/RevisionHistory.vue';
 import { documentReference } from '@/composables/documentReference';
 import {
+    downloadBlob,
+    profileError,
     activeProfile,
     chooseRevision,
     selectedRevision,
     exporting,
     exportProfile,
 } from '@/composables/organizationProfiles';
+import type { RecoveryMark } from '@/composables/recoverySheet';
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{
     href?: string;
+    recovery?: RecoveryMark[];
     preview?: boolean;
     project: string;
     reviewDate?: string;
@@ -34,6 +38,88 @@ const revision = computed({
     get: () => selectedRevision(identity.value),
     set: (value: number) => chooseRevision(identity.value, value),
 });
+async function openPdf() {
+    if (!props.href || exporting.value) {
+        return;
+    }
+
+    const marks = props.recovery;
+    const mono =
+        new URL(props.href, location.href).searchParams.get('appearance') ===
+        'monochrome';
+    const finish = marks?.length
+        ? async (source: Blob) =>
+              (await import('@/lib/recoveryPdf')).addRecovery(
+                  source,
+                  marks,
+                  mono,
+              )
+        : undefined;
+
+    if (activeProfile.value) {
+        await exportProfile(
+            props.href,
+            { ...activeProfile.value, reference: reference.value },
+            props.preview,
+            revision.value,
+            false,
+            undefined,
+            undefined,
+            undefined,
+            finish,
+        );
+
+        return;
+    }
+
+    if (!finish) {
+        return;
+    }
+
+    const tab = props.preview ? window.open('about:blank', '_blank') : null;
+    exporting.value = true;
+    profileError.value = '';
+
+    try {
+        if (props.preview && !tab) {
+            throw new Error();
+        }
+
+        if (tab) {
+            tab.opener = null;
+        }
+
+        const response = await fetch(props.href);
+
+        if (!response.ok) {
+            throw new Error();
+        }
+
+        const blob = await finish(await response.blob());
+
+        if (tab) {
+            const url = URL.createObjectURL(blob);
+            tab.location.replace(url);
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+        } else {
+            downloadBlob(
+                blob,
+                (new URL(props.href, location.href).searchParams.get(
+                    'filename',
+                ) ?? 'OPPM') + '.pdf',
+            );
+        }
+    } catch {
+        tab?.close();
+        profileError.value =
+            'Recovery export failed. Refresh the sheet and retry.';
+    } finally {
+        exporting.value = false;
+    }
+}
+const custom = computed(
+    () => !!activeProfile.value || !!props.recovery?.length,
+);
 </script>
 <template>
     <span
@@ -65,8 +151,8 @@ const revision = computed({
         >
         <component
             v-bind="$attrs"
-            :is="activeProfile ? 'button' : 'a'"
-            :href="activeProfile ? undefined : href"
+            :is="custom ? 'button' : 'a'"
+            :href="custom ? undefined : href"
             :aria-description="
                 activeProfile
                     ? 'Document reference ' +
@@ -75,18 +161,9 @@ const revision = computed({
                       revision
                     : undefined
             "
-            :disabled="activeProfile && (!href || exporting)"
-            :type="activeProfile ? 'button' : undefined"
-            @click="
-                activeProfile &&
-                href &&
-                exportProfile(
-                    href,
-                    { ...activeProfile, reference },
-                    preview,
-                    revision,
-                )
-            "
+            :disabled="custom && (!href || exporting)"
+            :type="custom ? 'button' : undefined"
+            @click="custom && openPdf()"
             ><slot /><small
                 v-if="activeProfile && !preview"
                 aria-hidden="true"

@@ -196,3 +196,11 @@ Open Engineering effort in Studio on the approved Option B schedule. Compare the
 ### PS4.11 · Monthly engineering history and recovery
 
 Save cumulative monthly reports explicitly in Engineering effort and reopen a month from Forecast history. Test M13 with 7 development and 1 evidence spent, 2 and 4 remaining. At M14 enter 8 and 1 spent, 1 and 5 remaining. Compare M24 with M25. Trial two engineer-months of evidence reuse and confirm the saved M25 forecast remains intact.
+
+### PS4.12 · Recovery approval and execution
+
+From the saved M14 report, trial two engineer-months of evidence savings. Assign the design lead to development and the reviewer to evidence, record how reuse will be verified and approve. Reload and report M15 cumulative actuals of 9 and 2 with 0 and 2 remaining. At M16 compare 9 and 4 actuals with either zero or two evidence months left. Check Paper and Focus. Withdraw the approval before correcting the baseline.
+
+### PS4.13 · Live recovery sheet and standalone PDF
+
+Review Tasks 7 and 8 for approved versus actual monthly effort, Task 14 for the demonstration outlook and the gauge beside Dashboard for effort against 15 engineer-months. The fourth Summary & Forecast row carries the latest report when free. If occupied, remaining effort appears alongside rehearsal. Compare Paper and Focus exports with the M16 completed and delayed cases.

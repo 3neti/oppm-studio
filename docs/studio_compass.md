@@ -146,3 +146,11 @@ Effort spent does not establish completion. Forecast the earliest handoff from r
 ### PS4.11 · Persistent reports and recovery planning
 
 Save one cumulative snapshot per month in this browser. Keep simulations and proposed savings separate from actuals. Respect two engineers, the original 15 engineer-month allowance and all review gates. A recovery requires evidence of reduced effort and cost confirmation. Clear my data removes report history.
+
+### PS4.12 · Recovery approval and execution
+
+Keep the approved split and accountable roles with the saved browser report, separate from original task dates and RACI. Measure monthly variance from consecutive cumulative reports. Separate estimated savings from reported completion and preserve the independent review, budget and clearance decisions.
+
+### PS4.13 · Recovery presentation
+
+Use only approved recovery and saved reports on the live sheet. Keep original references, timeline marks and RACI independent of resource estimates. Add the same annotations locally to the standalone TCPDF preview and download. Preserve all four dashboard measures. No recovery basis or report history is sent to the PDF service.

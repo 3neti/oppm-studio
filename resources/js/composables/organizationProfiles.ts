@@ -178,6 +178,7 @@ export async function exportProfile(
     comparison?: Record<string, unknown>,
     originals?: Blob[],
     sections?: { title: string; lines: string[] }[],
+    finish?: (source: Blob) => Promise<Blob>,
 ) {
     if (exporting.value) {
         return;
@@ -299,7 +300,8 @@ export async function exportProfile(
             };
         }
 
-        const blob = await response.blob();
+        const original = await response.blob();
+        const blob = finish ? await finish(original) : original;
 
         if (tab) {
             const source = URL.createObjectURL(blob);

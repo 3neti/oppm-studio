@@ -3,10 +3,12 @@ import { ArrowUpRight, Download, FileText, X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import ProfilePdfLink from '@/components/ProfilePdfLink.vue';
 import ProfilePicker from '@/components/ProfilePicker.vue';
+import type { RecoveryMark } from '@/composables/recoverySheet';
 import { pdf } from '@/routes/studio';
 
 const props = defineProps<{
     project: string;
+    recovery?: RecoveryMark[];
     reviewDate?: string;
     name: string;
     revision: string;
@@ -175,10 +177,16 @@ function url(download: boolean) {
                 class="my-5 rounded-lg bg-slate-100 p-3 text-xs leading-5 text-slate-600"
             >
                 Studio generates the PDF on the server from your applied
-                changes. Preview opens the full page in a new tab.
+                changes.
+                <span v-if="recovery?.length"
+                    >This browser adds the saved engineering recovery to this
+                    export.</span
+                >
+                Preview opens the full page in a new tab.
             </p>
             <div class="flex flex-wrap justify-end gap-2">
                 <ProfilePdfLink
+                    :recovery="recovery"
                     :project="project"
                     :review-date="reviewDate"
                     preview
@@ -190,6 +198,7 @@ function url(download: boolean) {
                     >Preview PDF <ArrowUpRight :size="15"
                 /></ProfilePdfLink>
                 <ProfilePdfLink
+                    :recovery="recovery"
                     :project="project"
                     :review-date="reviewDate"
                     :href="valid ? url(true) : undefined"

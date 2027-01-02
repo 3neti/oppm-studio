@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import {
+    approveRecovery,
+    trackRecovery,
     engineeringPlan,
     recordEffort,
     recoveryPlan,
@@ -13,7 +15,7 @@ import type {
 import type { GridData } from '@/composables/useGridInspection';
 import { readReports, writeReports } from '@/lib/engineeringReports';
 const props = defineProps<
-    Pick<GridData, 'rows' | 'risks'> & { identity: string }
+    Pick<GridData, 'rows' | 'risks' | 'roles'> & { identity: string }
 >();
 const plan = computed(() => engineeringPlan(props.rows));
 const dialog = ref<HTMLDialogElement>();
@@ -43,6 +45,58 @@ const openRisks = computed(() =>
 );
 
 const reports = ref<MonthlyReport[]>([]);
+const tracking = computed(() => trackRecovery(reports.value));
+const owners = ref(['', '']);
+const basis = ref('');
+const canApprove = computed(
+    () =>
+        !sample.value &&
+        month.value < 16 &&
+        existing.value &&
+        existing.value === reports.value.at(-1) &&
+        JSON.stringify(entries.value) ===
+            JSON.stringify(existing.value.entries),
+);
+function changeApproval(withdraw = false) {
+    try {
+        if (
+            withdraw &&
+            !window.confirm(
+                'Withdraw this recovery and remove its owner assignments? Monthly reports will remain.',
+            )
+        ) {
+            return;
+        }
+
+        if (!withdraw && !canApprove.value) {
+            return;
+        }
+
+        const next = withdraw
+            ? reports.value.map((r) => {
+                  const copy = { ...r };
+                  delete copy.approval;
+
+                  return copy;
+              })
+            : approveRecovery(
+                  reports.value,
+                  month.value,
+                  entries.value,
+                  savings.value,
+                  owners.value,
+                  basis.value,
+              );
+        writeReports(projectKey.value, reports.value, next);
+        reports.value = next;
+        message.value = withdraw
+            ? 'Recovery withdrawn. Reports retained.'
+            : 'Recovery approved. Enter the next monthly report to track execution.';
+    } catch (e) {
+        message.value =
+            e instanceof Error ? e.message : 'Could not save approval.';
+    }
+}
 const message = ref('');
 const savings = ref<(number | string)[]>([0, 0]);
 const recovery = computed(() =>
@@ -61,6 +115,14 @@ watch(
         savings.value = [0, 0];
     },
     { deep: true, flush: 'sync' },
+);
+watch(
+    savings,
+    () => {
+        owners.value = ['', ''];
+        basis.value = '';
+    },
+    { deep: true },
 );
 function openMonitor() {
     try {
@@ -286,7 +348,12 @@ function saveReport() {
                 <div class="space-y-2">
                     <button
                         type="button"
-                        :disabled="sample || !result || result.overCapacity"
+                        :disabled="
+                            sample ||
+                            !result ||
+                            result.overCapacity ||
+                            !!existing?.approval
+                        "
                         class="rounded bg-teal-900 px-3 py-2 font-semibold text-white disabled:opacity-40"
                         @click="saveReport"
                     >
@@ -298,7 +365,7 @@ function saveReport() {
                         Reports stay in this browser until you clear site data
                         or use Clear my data. Plans with the same project,
                         leader, start and allocation share history. YAML
-                        excludes reports and recovery trials.
+                        excludes reports, recovery approvals and trials.
                     </p>
                 </div>
                 <section
@@ -353,7 +420,107 @@ function saveReport() {
                     </table>
                 </section>
                 <section
+                    v-if="tracking"
+                    aria-label="Approved recovery"
+                    class="space-y-3 rounded-xl border border-teal-700 p-3"
+                >
+                    <p class="text-xs font-bold text-teal-800">
+                        APPROVED RECOVERY · M{{ tracking.baseline.month }}
+                        REPORT
+                    </p>
+                    <h3 class="text-lg font-bold" aria-live="polite">
+                        {{ tracking.status }}
+                    </h3>
+                    <p>
+                        Baseline M{{ tracking.baseline.demo }} · Latest M{{
+                            tracking.latest.month
+                        }}
+                        report forecasts M{{ tracking.latest.demo }} · Target
+                        M24
+                    </p>
+                    <p class="wrap-anywhere">{{ tracking.approval.basis }}</p>
+                    <div
+                        v-for="(owner, i) in tracking.approval.owners"
+                        :key="i"
+                        class="rounded-lg bg-slate-50 p-2"
+                    >
+                        <strong
+                            >{{ i ? 'Evidence' : 'Development' }} ·
+                            {{ owner }}</strong
+                        >
+                        <p v-if="tracking.approval.savings[i]">
+                            Accountable for
+                            {{ fmt(tracking.approval.savings[i]) }}
+                            engineer-months of savings
+                        </p>
+                        <p v-else>
+                            Accountable for delivery within the approved
+                            allocation.
+                        </p>
+                        <table class="mt-1 w-full text-left text-xs">
+                            <thead>
+                                <tr>
+                                    <th>Month</th>
+                                    <th>Approved</th>
+                                    <th>Actual</th>
+                                    <th>Variance</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr
+                                    v-for="phase in tracking.phases"
+                                    :key="phase.month"
+                                    class="border-t border-slate-200"
+                                >
+                                    <td class="py-1">M{{ phase.month }}</td>
+                                    <td>
+                                        {{ fmt(i ? phase.docs : phase.dev) }}
+                                    </td>
+                                    <td>
+                                        {{
+                                            phase.actual
+                                                ? fmt(phase.actual[i])
+                                                : '—'
+                                        }}
+                                    </td>
+                                    <td>
+                                        {{
+                                            phase.actual
+                                                ? signed(
+                                                      phase.actual[i] -
+                                                          (i
+                                                              ? phase.docs
+                                                              : phase.dev),
+                                                  )
+                                                : '—'
+                                        }}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p v-if="tracking.updated">
+                        {{ tracking.complete ? 'Reported' : 'Estimated' }}
+                        savings · {{ fmt(tracking.savings) }} of
+                        {{ fmt(tracking.target) }} engineer-months against the
+                        baseline estimate.
+                    </p>
+                    <p class="text-xs">
+                        Monthly actuals require consecutive reports. Effort
+                        alone cannot verify scope, costs or clearance. Keep
+                        independent review and the go/no-go decision.
+                    </p>
+                    <button
+                        type="button"
+                        class="font-semibold underline"
+                        @click="changeApproval(true)"
+                    >
+                        Withdraw recovery
+                    </button>
+                </section>
+                <section
                     v-if="
+                        !tracking &&
                         result &&
                         !result.overCapacity &&
                         (result.demo > 24 || result.effortDelta > 0)
@@ -418,6 +585,66 @@ function saveReport() {
                             Find at least {{ fmt(recovery.gap) }} more
                             engineer-months of savings or revisit the date and
                             scope.
+                        </p>
+                    </div>
+                    <div v-if="recovery?.feasible" class="space-y-3">
+                        <template v-if="canApprove">
+                            <div class="grid gap-2 sm:grid-cols-2">
+                                <label
+                                    v-for="(label, i) in [
+                                        'Development owner',
+                                        'Evidence owner',
+                                    ]"
+                                    :key="label"
+                                    >{{ label }}
+                                    <select
+                                        v-model="owners[i]"
+                                        class="block w-full rounded border bg-white p-2"
+                                    >
+                                        <option disabled value="">
+                                            Choose accountable role
+                                        </option>
+                                        <option
+                                            v-for="role in roles"
+                                            :key="role.code"
+                                            :value="
+                                                role.name +
+                                                ' (' +
+                                                role.code +
+                                                ')'
+                                            "
+                                        >
+                                            {{ role.name }}
+                                        </option>
+                                    </select></label
+                                >
+                            </div>
+                            <label class="block"
+                                >How will the savings be verified?
+                                <textarea
+                                    v-model.trim="basis"
+                                    maxlength="300"
+                                    rows="2"
+                                    class="block w-full rounded border bg-white p-2"
+                                ></textarea>
+                            </label>
+                            <button
+                                type="button"
+                                :disabled="!basis || owners.some((o) => !o)"
+                                class="rounded bg-teal-900 px-3 py-2 font-semibold text-white disabled:opacity-40"
+                                @click="changeApproval()"
+                            >
+                                Approve recovery
+                            </button>
+                            <p class="text-xs">
+                                Save the revised allocation and accountable
+                                roles in this browser. Original task dates, RACI
+                                and reported forecasts stay unchanged.
+                            </p>
+                        </template>
+                        <p v-else>
+                            Approval requires the latest saved report before
+                            M16. Samples cannot be approved.
                         </p>
                     </div>
                     <p class="text-xs">

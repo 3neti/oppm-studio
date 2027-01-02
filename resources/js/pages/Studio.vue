@@ -32,6 +32,7 @@ import type { Report } from '@/components/ChildReport.vue';
 import ChildReport from '@/components/ChildReport.vue';
 import type { Escalation } from '@/components/CorrectiveAction.vue';
 import DashboardInspector from '@/components/DashboardInspector.vue';
+import EngineeringMonitor from '@/components/EngineeringMonitor.vue';
 import ExecutionEvidence from '@/components/ExecutionEvidence.vue';
 import ExecutionInspector from '@/components/ExecutionInspector.vue';
 import type { ReviewDay, ReviewData } from '@/components/ExecutionMap.vue';
@@ -58,12 +59,15 @@ import StudioStart from '@/components/StudioStart.vue';
 import StudioYaml from '@/components/StudioYaml.vue';
 import SummaryInspector from '@/components/SummaryInspector.vue';
 import TaskCalendar from '@/components/TaskCalendar.vue';
-import EngineeringMonitor from '@/components/EngineeringMonitor.vue';
 import TaskInspector from '@/components/TaskInspector.vue';
 import TimelineInspector from '@/components/TimelineInspector.vue';
 import type { ReviewFinding } from '@/composables/aiReview';
 import { boardBriefing } from '@/composables/boardBriefing';
 import { boardFollowUp } from '@/composables/decisionRegister';
+import {
+    engineeringPlan,
+    trackRecovery,
+} from '@/composables/engineeringForecast';
 import { executionGuide } from '@/composables/executionGuide';
 import type { ExecutionMapping } from '@/composables/executionGuide';
 import { presentationHistory } from '@/composables/executionTrends';
@@ -72,9 +76,11 @@ import { linkedBriefing } from '@/composables/linkedBriefing';
 import { meetingReport } from '@/composables/meetingReport';
 import { planHealth } from '@/composables/planHealth';
 import type { HealthFinding } from '@/composables/planHealth';
+import { recoverySheet } from '@/composables/recoverySheet';
 import { grid, regions, orderEvidence } from '@/composables/sheetGeometry';
 import { useGridInspection } from '@/composables/useGridInspection';
 import type { GridData } from '@/composables/useGridInspection';
+import { readReports } from '@/lib/engineeringReports';
 import { home, myProjects, openLocalProject } from '@/routes';
 import {
     reorderObjective,
@@ -166,6 +172,52 @@ const props = defineProps<
     }
 >();
 
+const engineeringIdentity = computed(() =>
+    JSON.stringify([
+        props.project,
+        props.header.project_leader,
+        props.dates?.[0],
+        props.localProject?.key,
+    ]),
+);
+const engineeringVersion = ref(0);
+function refreshReports() {
+    engineeringVersion.value++;
+}
+onMounted(() => {
+    refreshReports();
+    window.addEventListener('storage', refreshReports);
+    window.addEventListener('engineering-change', refreshReports);
+});
+onUnmounted(() => {
+    window.removeEventListener('storage', refreshReports);
+    window.removeEventListener('engineering-change', refreshReports);
+});
+const recoveryMarks = computed(() => {
+    if (!engineeringVersion.value) {
+        return [];
+    }
+
+    const allocation = engineeringPlan(props.rows);
+
+    if (!allocation) {
+        return [];
+    }
+
+    try {
+        const reports = readReports(
+            JSON.stringify([engineeringIdentity.value, allocation]),
+        );
+
+        return recoverySheet(
+            trackRecovery(reports),
+            props.rows.length,
+            props.summary.length,
+        );
+    } catch {
+        return [];
+    }
+});
 const startDialog = ref<InstanceType<typeof StudioStart>>();
 const yamlDialog = ref<InstanceType<typeof StudioYaml>>();
 const localDialog = ref<InstanceType<typeof LocalDraft>>();
@@ -1581,9 +1633,10 @@ function onScroll() {
             </div>
             <EngineeringMonitor
                 v-if="!preview"
-                :key="JSON.stringify([project, header.project_leader, dates?.[0], localProject?.key])"
-                :identity="JSON.stringify([project, header.project_leader, dates?.[0], localProject?.key])"
+                :key="engineeringIdentity"
+                :identity="engineeringIdentity"
                 :rows="rows"
+                :roles="roles"
                 :risks="risks"
             />
             <button
@@ -1622,6 +1675,7 @@ function onScroll() {
                 v-else
                 :project="project"
                 :name="pdfName"
+                :recovery="recoveryMarks"
                 :revision="revision"
                 :disabled="saving || !!moving"
             />
@@ -1992,6 +2046,33 @@ function onScroll() {
                     >
                         {{ item.text }}
                     </component>
+                    <g
+                        v-if="!mapPreview && recoveryMarks.length"
+                        aria-label="Engineering recovery"
+                        pointer-events="none"
+                    >
+                        <template v-for="(mark, i) in recoveryMarks" :key="i">
+                            <text
+                                v-if="mark.text"
+                                :x="mark.x"
+                                :y="mark.y"
+                                :font-size="mark.size"
+                                font-family="Arimo, Arial, sans-serif"
+                                font-weight="700"
+                                :fill="mark.fill"
+                            >
+                                {{ mark.text }}
+                            </text>
+                            <rect
+                                v-else
+                                :x="mark.x"
+                                :y="mark.y"
+                                :width="mark.w"
+                                :height="mark.h"
+                                :fill="mark.fill"
+                            />
+                        </template>
+                    </g>
                     <g
                         v-if="timelineColumn"
                         pointer-events="none"

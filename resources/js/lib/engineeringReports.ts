@@ -8,6 +8,17 @@ export function readReports(project: string): MonthlyReport[] {
         reports.length > 8 ||
         !reports.every(
             (r) =>
+                (!r?.approval ||
+                    (Array.isArray(r.approval.owners) &&
+                        r.approval.owners.length === 2 &&
+                        r.approval.owners.every(
+                            (o: unknown) => typeof o === 'string',
+                        ) &&
+                        Array.isArray(r.approval.savings) &&
+                        r.approval.savings.length === 2 &&
+                        r.approval.savings.every(Number.isFinite) &&
+                        typeof r.approval.basis === 'string' &&
+                        typeof r.approval.approvedAt === 'string')) &&
                 Number.isInteger(r?.month) &&
                 r.month >= 9 &&
                 r.month <= 16 &&
@@ -38,6 +49,10 @@ export function writeReports(
     }
 
     localStorage.setItem(prefix + project, JSON.stringify(reports));
+
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('engineering-change'));
+    }
 }
 export function clearReports() {
     for (const key of Object.keys(localStorage)) {
