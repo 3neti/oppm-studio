@@ -81,3 +81,16 @@ Separate a meeting date from a document revision. Compare meetings to explain pr
 Read the outcome first. Compare actual with a documented expectation for that cutoff. Show variance as actual minus expected, in the same unit. Keep the final target visible. Do not interpolate missing checkpoints, backdate today's result, or treat a forecast as a commitment. The task schedule supplies a separate work benchmark. A positive difference does not necessarily mean success. Keep currency amounts separate from spending and preserve sample sizes for rates.
 
 Check both examples after changes. The store can finish its launch and still be 16 orders short on Day 14. Task 7 can reach three demo packages while kits, funding and execution risk remain open. Neither observation alone authorizes sign-off.
+
+## Planning Service compass
+
+A visitor should be able to describe a goal in ordinary language, refine a plan with the guide or their own AI, and carry the same document into execution. Keep the one-page layout, human approval and an AI-free path available throughout.
+
+- **One portable plan.** The [v1 schema](../public/schemas/v1/oppm.schema.json) describes independent unsigned YAML. [Authoring guidance](../public/agents/OPPM_AGENT_GUIDE.md) explains judgment and assumptions. Studio owns reference checks, execution rules and rendering. Keep signed recovery exports separate.
+- **Two documents with different jobs.** A future brief can preserve unanswered questions. A plan must resolve the required fields. Never silently turn unknown progress, costs, dates, owners or capacity into facts.
+- **One planning service.** Share interpretation, calendar selection, tasks, measures, risks, forecasts and validation across guided setup and future agent interfaces. Keep responsibilities explicit. An LLM may propose work. The user confirms commitments. Deterministic code computes dates, progress and geometry.
+- **Measure time honestly.** Separate elapsed days from the maximum 36 reporting columns. Preserve deadlines and baseline counts. Store checkpoints as data as well as prose.
+- **Open specification, private work.** Publish only the contract and fictional examples. Let visitors bring their own AI. No provider credentials, silent transmissions or automatic application of generated plans. Keep private fixtures and session data out of public materials.
+- **Compatibility.** Version published contracts by path. Preserve v1 imports and test old examples before changing validation. Use a new major version for incompatible changes.
+
+A one-year or 18-month project is a first-class acceptance case. Count the calendar months touched by the approved dates, including leap February. A full January–December year uses 12 monthly columns. Never shorten a project to satisfy a column limit.

@@ -1,0 +1,59 @@
+# Fictional sales plan. The initial 20 paid sales count toward the goal.
+oppm:
+  header:
+    project: The first 100 shirts
+    project_leader: Ana Reyes
+    date: Day 1 of 30
+    wig: {text: "Sell 100 shirts in 30 days, including 20 already sold."}
+  timeline:
+    unit: day
+    relative: true
+    periods: 30
+    stage_bands:
+      - {label: REVIEW, start: 14, end: 14}
+  key_results:
+    - {id: G1, short_label: Engage buyers, target: 150 follow-ups}
+    - {id: G2, short_label: Promote shirts, target: 30 product posts}
+  stakeholders:
+    - {code: PL, name: Ana Reyes}
+    - {code: SAL, name: Ben Santos}
+    - {code: MKT, name: Cara Lim}
+  initiatives:
+    - title: Follow up with five interested buyers daily
+      start: 1
+      end: 30
+      key_results: [G1]
+      raci: {PL: A, SAL: R}
+    - title: Publish one product post daily
+      start: 1
+      end: 30
+      key_results: [G2]
+      raci: {PL: A, MKT: R}
+  risks:
+    - id: A
+      title: Too few interested buyers to follow up with
+      status: pending
+      target_or_threshold: Check the list each morning and ask for referrals if fewer than five prospects remain.
+      review_day: 3
+      objective_impact: {G1: direct}
+      raci: {PL: A, SAL: R}
+    - id: B
+      title: Product photos or copy are late
+      status: pending
+      target_or_threshold: Prepare seven posts in advance and reserve two approved photos.
+      review_day: 2
+      objective_impact: {G2: direct}
+      raci: {PL: A, MKT: R}
+  dashboard:
+    - {label: Shirts sold, current: 20, target: 100}
+    - {label: Follow-ups, current: 0, target: 150}
+    - {label: Product posts, current: 0, target: 30}
+  execution:
+    outcome: Shirts sold
+    leads: [Follow-ups, Product posts]
+    checkpoints:
+      - {metric: Shirts sold, period: 14, target: 58}
+      - {metric: Follow-ups, period: 14, target: 70}
+      - {metric: Product posts, period: 14, target: 14}
+  summary:
+    Forecast: If sales fall below 58 shirts on Day 14, ask for referrals and test a new post.

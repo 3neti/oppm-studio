@@ -1,0 +1,67 @@
+# Fictional booking application. Each period is one calendar month.
+oppm:
+  header:
+    project: Community booking web app
+    project_leader: Sam Rivera
+    date: Day 1 of 6
+    wig:
+      text: Launch a booking web app by 30 June 2027 with all 24 release criteria accepted.
+  timeline:
+    unit: day
+    relative: false
+    start_date: "2027-01-01"
+    end_date: "2027-06-30"
+    period_days: 31
+    periods: 6
+    stage_bands:
+      - {label: PILOT, start: 5, end: 5}
+      - {label: LAUNCH, start: 6, end: 6}
+  key_results:
+    - {id: G1, short_label: Booking workflow, target: 24 release criteria accepted}
+    - {id: G2, short_label: Operations, target: One verified production release}
+  stakeholders:
+    - {code: PL, name: Sam Rivera}
+    - {code: DEV, name: Engineering lead}
+    - {code: QA, name: Test lead}
+    - {code: OPS, name: Operations lead}
+  initiatives:
+    - {title: Agree on booking scenarios and 24 release criteria, start: 1, end: 1, key_results: [G1], raci: {PL: A, QA: R, DEV: C}}
+    - {title: Prepare staging and automated build checks, start: 1, end: 2, key_results: [G2], raci: {DEV: A, OPS: R}}
+    - {title: Write failing acceptance tests before each feature, start: 1, end: 4, key_results: [G1], raci: {DEV: A, QA: R}}
+    - {title: Implement availability and reservation changes in tested increments, start: 2, end: 4, key_results: [G1], raci: {PL: A, DEV: R}}
+    - {title: Review each increment with users and record decisions, start: 2, end: 5, key_results: [G1], raci: {PL: A, QA: R}}
+    - {title: Pilot with operators and verify accessibility and privacy, start: 5, end: 5, key_results: [G1, G2], raci: {PL: A, QA: R, OPS: C}}
+    - {title: Rehearse rollback and validate monitoring, start: 5, end: 6, key_results: [G2], raci: {DEV: A, OPS: R}}
+    - {title: Obtain release approval and verify production bookings, start: 6, end: 6, key_results: [G1, G2], raci: {PL: A, OPS: R, QA: C}}
+  risks:
+    - id: A
+      title: Pilot feedback arrives too late
+      status: pending
+      target_or_threshold: Book monthly reviews and identify a backup operator before the pilot.
+      review_day: 2
+      objective_impact: {G1: direct, G2: indirect}
+      raci: {PL: A, QA: R}
+    - id: B
+      title: A failed deployment disrupts reservations
+      status: pending
+      target_or_threshold: Require a verified rollback rehearsal before release approval.
+      review_day: 5
+      objective_impact: {G2: direct}
+      raci: {DEV: A, OPS: R}
+  dashboard:
+    - {label: Criteria accepted, current: 0, target: 24}
+    - {label: Tests written, current: 0, target: 24}
+    - {label: User reviews, current: 0, target: 4}
+    - {label: Live release, current: 0, target: 1}
+  execution:
+    outcome: Criteria accepted
+    leads: [Tests written, User reviews]
+    checkpoints:
+      - {metric: Tests written, period: 3, target: 16}
+      - {metric: User reviews, period: 3, target: 2}
+      - {metric: Criteria accepted, period: 3, target: 10}
+      - {metric: Criteria accepted, period: 6, target: 24}
+      - {metric: Live release, period: 6, target: 1}
+    decision: Authorize launch only after user acceptance and rollback verification.
+  summary:
+    Forecast: If fewer than ten criteria pass by the end of March, prioritize booking defects before adding features.

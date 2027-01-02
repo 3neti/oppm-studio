@@ -110,3 +110,33 @@ Board reporting is feature-complete for this phase. The original EM7 print and E
 - **EM35–37 · Proposed.** Measure definitions and direction, exception handling, then a scoreboard-led weekly meeting.
 - **EM38–41 · Proposed.** Printable overlay, paired board and presenter copies, timed rehearsal and full acceptance.
 - **EM42–44 · Proposed.** Publications invitation, guided onboarding, responsive and accessible public release verification. Explore parent and child OPPMs separately after these checks.
+
+## PS · Planning Service
+
+[Planning compass](studio_compass.md#planning-service-compass) · [Plan schema](../public/schemas/v1/oppm.schema.json) · [AI Agent Guide](../public/agents/OPPM_AGENT_GUIDE.md)
+
+| Stage | Deliverable and acceptance gate |
+| --- | --- |
+| PS1 | Versioned JSON Schema for the independently authored YAML import. Exercise valid files, structural failures and semantic failures against Studio. |
+| PS2 | Agent instructions and three fictional reference projects. Import each into Studio, inspect its execution mapping, render a one-page PDF and restore the exported plan. |
+| PS3 | Separate brief schema for partially known goals, constraints, assumptions and outstanding questions. |
+| PS4 | Centralize brief interpretation, plan construction, validation and diagnostics in a Laravel service. Reuse StudioPlanSchema and StudioYaml. Move guided planning rules behind the same contract with parity tests. |
+| PS5 | Select the finest reporting interval that fits the page. Support days, three-day periods, weeks, fortnights and calendar months. Confirm start dates and weekend policy. Carry explicit checkpoints into Day 1. |
+| PS6 | Design versioned interpretation, validation and rendering endpoints. Define authentication, request limits, retention and structured error responses before enabling writes. |
+| PS7 | Connect the landing conversation to the service. Preserve instant local previews, explicit submission, review and approval. Rehearse on three viewport sizes. |
+| PS8 | Offer the same operations through MCP, with read-only schema and example discovery and user-controlled plan changes. |
+| PS9 | Expand domain guidance with tested examples, feasibility questions and measurable definitions of completion. |
+
+PS1–2 use static files and existing import routes. Track the following regression cases through every subsequent stage.
+
+- [Sales](../public/agents/examples/v1/shirts.yaml) · 100 shirts in 30 days. Retain 20 already sold and a machine-readable Day 14 checkpoint of 58.
+- [Construction](../public/agents/examples/v1/housing.yaml) · 100 accepted units in 90 calendar days. Preserve all 30 three-day periods and distinguish inspections from handovers.
+- [Software](../public/agents/examples/v1/web-app.yaml) · deliver a web application in six calendar months. Track acceptance criteria and launch readiness across six monthly periods.
+
+These are import fixtures. Natural-language support for longer projects belongs to PS4–7. Keep UX2.15 follow-ups visible. Make printing discoverable when readiness first appears and transfer the guide's agreed checkpoint into the executive scoreboard.
+
+### PS1–2 acceptance
+
+Use the [annual sales plan](../public/agents/examples/v1/shirts-12-months.yaml) and [18-month housing plan](../public/agents/examples/v1/housing-18-months.yaml) to check month boundaries, year rollover and leap day. The five fixtures use existing dated and relative calendars. The version lives in the schema path. Independent YAML stays compatible with the single `oppm` root. The Studio YAML panel offers the guide and schema alongside Copy AI Prompt.
+
+Run `node --experimental-strip-types --test tests/Unit/planningContract.test.mjs` for the Draft 7 contract and `php artisan test --compact tests/Feature/PlanningContractTest.php` for the application checks. Keep both suites green before publishing a new contract or example.

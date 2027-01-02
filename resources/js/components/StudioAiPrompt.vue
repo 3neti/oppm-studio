@@ -1,27 +1,15 @@
 <script setup lang="ts">
 import { Check, Copy } from '@lucide/vue';
 import { computed } from 'vue';
+import {
+    authoringPrompt,
+    guidePath,
+    schemaPath,
+} from '@/composables/authoringPrompt';
 import { usePromptCopy } from '@/composables/usePromptCopy';
 
 const props = defineProps<{ starter: string }>();
-const prompt = computed(
-    () => `Help me build a one-page project plan for OPPM Studio. Ask for my project brief if I have not supplied one. Clarify missing decisions about the goal, lead, time frame, tasks, roles, risks, targets and actual progress. Propose a schedule and assignments for review when needed. Get my approval for assumptions before generating the final plan. Never invent completed work, funding or commitments.
-
-Return the final plan as raw YAML only, starting with oppm: on its own line. No Markdown fences, signatures, Studio metadata, aliases or additional fields. Follow the fictional example below for structure only. Replace its contents with my project. Quote ambiguous strings and keep numbers and booleans unquoted.
-
-- header: project up to 64 characters, project_leader 36, wig.text 180. Use date "Day D of N" with 1 <= D <= N.
-- timeline: unit day, relative true, periods N from 1 to 36. Optional stage_bands use distinct single days with start equal to end and labels up to 10 characters.
-- key_results: 1–6 objectives with unique IDs like G1. Limit short_label to 24 characters and target to 48 characters of text.
-- stakeholders: 1–8 roles. Use unique codes starting with an uppercase letter, up to 3 uppercase letters or digits total. Names up to 24 characters.
-- initiatives: 1–22 tasks. Title up to 100 characters. Use inclusive integer start and end within 1..N, at least one existing objective ID in key_results and a nonempty raci map. Include only confirmed, distinct workdays within each task in completed_periods. Omit it if none. Studio derives objective completion. Optional on_hold is boolean. Optional tor_references has 1–2 strings up to 80 characters each.
-- risks: optional, up to 6. Use unique single uppercase letter IDs, title up to 65 characters, status immediate, pending or resolved, target_or_threshold up to 110 characters and a nonempty raci map. Optional review_day must be within 1..N. Map existing objective IDs to direct or indirect in objective_impact.
-- Use existing role codes only in raci. Values are R, A, A/R, C or I.
-- dashboard: 1–4 metrics with unique labels up to 18 characters. Use integer current >= 0 and target >= 1, both <= 999999999. For USD add currency: true.
-- summary: optional Progress note up to 100 characters plus up to three other notes of 160 characters each. Studio supplies progress counts. Use short alphabetic headings up to 12 characters. Avoid Startup and Risk headings, braces and line breaks.
-
-Example only
-${props.starter.trim()}`,
-);
+const prompt = computed(() => authoringPrompt(props.starter));
 const { status, preview, text, copyPrompt } = usePromptCopy(() => prompt.value);
 </script>
 <template>
@@ -45,6 +33,18 @@ const { status, preview, text, copyPrompt } = usePromptCopy(() => prompt.value);
             >
                 {{ preview ? 'Hide prompt' : 'View prompt' }}
             </button>
+            <a
+                :href="guidePath"
+                download
+                class="text-xs font-semibold text-teal-900 underline underline-offset-2"
+                >AI Agent Guide</a
+            >
+            <a
+                :href="schemaPath"
+                download
+                class="text-xs font-semibold text-teal-900 underline underline-offset-2"
+                >YAML schema v1</a
+            >
         </div>
         <p class="mt-2 text-xs leading-5 text-teal-950" role="status">
             <template v-if="status === 'copied'"

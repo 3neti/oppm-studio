@@ -1,0 +1,61 @@
+# Fictional phased development. Confirm permits and capacity before accepting any dates.
+oppm:
+  header:
+    project: Neighborhood housing delivery
+    project_leader: Lina Cruz
+    date: Day 1 of 18
+    wig: {text: Deliver 100 accepted homes in 18 months ending 30 June 2028.}
+  timeline:
+    unit: day
+    relative: false
+    start_date: "2027-01-01"
+    end_date: "2028-06-30"
+    period_days: 31
+    periods: 18
+    stage_bands:
+      - {label: RELEASE, start: 4, end: 4}
+      - {label: REVIEW, start: 12, end: 12}
+      - {label: CLOSE, start: 18, end: 18}
+  key_results:
+    - {id: G1, short_label: Site readiness, target: 100 lots released}
+    - {id: G2, short_label: Final acceptance, target: 100 signed handovers}
+  stakeholders:
+    - {code: PL, name: Lina Cruz}
+    - {code: ENG, name: Site engineer}
+    - {code: CON, name: Construction lead}
+    - {code: QA, name: Quality lead}
+  initiatives:
+    - {title: Verify approvals and release lots in phases, start: 1, end: 6, key_results: [G1], raci: {PL: A, ENG: R}}
+    - {title: Confirm materials and crews before each phase, start: 2, end: 10, key_results: [G1], raci: {PL: A, CON: R}}
+    - {title: Construct homes on approved lots, start: 4, end: 15, key_results: [G2], raci: {ENG: A, CON: R}}
+    - {title: Inspect units and verify corrections, start: 8, end: 17, key_results: [G2], raci: {ENG: A, QA: R}}
+    - {title: Record clearances and obtain signed handovers, start: 10, end: 18, key_results: [G2], raci: {PL: A, ENG: R, QA: C}}
+  risks:
+    - id: A
+      title: Delayed lot releases compress the inspection window
+      status: pending
+      target_or_threshold: Check approvals before mobilization and resequence work to cleared lots.
+      review_day: 3
+      objective_impact: {G1: direct, G2: indirect}
+      raci: {PL: A, ENG: R}
+    - id: B
+      title: Defects remain open before the last handovers
+      status: pending
+      target_or_threshold: Reserve inspection slots and assign owners for outstanding defects.
+      review_day: 14
+      objective_impact: {G2: direct}
+      raci: {ENG: A, QA: R, CON: C}
+  dashboard:
+    - {label: Units handed over, current: 0, target: 100}
+    - {label: Lots released, current: 0, target: 100}
+    - {label: Inspections booked, current: 0, target: 100}
+  execution:
+    outcome: Units handed over
+    leads: [Lots released, Inspections booked]
+    checkpoints:
+      - {metric: Lots released, period: 6, target: 100}
+      - {metric: Units handed over, period: 12, target: 30}
+      - {metric: Units handed over, period: 15, target: 65}
+      - {metric: Units handed over, period: 18, target: 100}
+  summary:
+    Forecast: Review the first 30 signed handovers in December 2027. Resolve inspection delays before the June 2028 close.

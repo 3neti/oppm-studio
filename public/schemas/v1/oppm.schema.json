@@ -1,0 +1,631 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://oppm-studio.3neti.com/schemas/v1/oppm.schema.json",
+  "title": "OPPM Studio v1 · Independent plan",
+  "description": "Authoring contract for parsed, unsigned YAML. Studio validates relationships, dates and content limits on import.",
+  "type": "object",
+  "properties": {
+    "oppm": {
+      "$ref": "#/definitions/plan"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "oppm"
+  ],
+  "definitions": {
+    "period": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 36,
+      "description": "One-based column index in the reporting timeline."
+    },
+    "label": {
+      "type": "string",
+      "maxLength": 18,
+      "pattern": "\\S"
+    },
+    "objectiveId": {
+      "type": "string",
+      "maxLength": 6,
+      "pattern": "^[A-Z][A-Z0-9]{0,5}$"
+    },
+    "roleCode": {
+      "type": "string",
+      "maxLength": 3,
+      "pattern": "^[A-Z][A-Z0-9]{0,2}$"
+    },
+    "raci": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 8,
+      "propertyNames": {
+        "$ref": "#/definitions/roleCode"
+      },
+      "additionalProperties": {
+        "enum": [
+          "R",
+          "A",
+          "A/R",
+          "C",
+          "I"
+        ]
+      },
+      "description": "Use declared stakeholder codes. Plan Health expects one accountable person and at least one responsible person."
+    },
+    "header": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "project_leader": {
+          "type": "string",
+          "maxLength": 36,
+          "pattern": "\\S"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 12,
+          "pattern": "^Day (?:[1-9]|[12][0-9]|3[0-6]) of (?:[1-9]|[12][0-9]|3[0-6])$"
+        },
+        "wig": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 180,
+              "pattern": "\\S"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "project",
+        "project_leader",
+        "date",
+        "wig"
+      ]
+    },
+    "stage": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "\\S"
+        },
+        "start": {
+          "$ref": "#/definitions/period"
+        },
+        "end": {
+          "$ref": "#/definitions/period"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "start",
+        "end"
+      ],
+      "description": "One column per milestone. Set start and end to the same period."
+    },
+    "timeline": {
+      "type": "object",
+      "properties": {
+        "unit": {
+          "const": "day"
+        },
+        "relative": {
+          "type": "boolean"
+        },
+        "periods": {
+          "$ref": "#/definitions/period"
+        },
+        "start_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "end_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "period_days": {
+          "enum": [
+            1,
+            3,
+            7,
+            14,
+            31
+          ],
+          "description": "31 means one calendar month."
+        },
+        "exclude_weekends": {
+          "type": "boolean"
+        },
+        "stage_bands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/stage"
+          },
+          "maxItems": 36,
+          "minItems": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "unit",
+        "relative",
+        "periods"
+      ],
+      "dependencies": {
+        "end_date": [
+          "period_days"
+        ]
+      },
+      "if": {
+        "properties": {
+          "relative": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "start_date": false,
+          "end_date": false,
+          "period_days": false,
+          "exclude_weekends": {
+            "const": false
+          }
+        }
+      },
+      "else": {
+        "required": [
+          "start_date"
+        ]
+      }
+    },
+    "objective": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/objectiveId"
+        },
+        "short_label": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "\\S"
+        },
+        "target": {
+          "type": "string",
+          "maxLength": 48,
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "short_label",
+        "target"
+      ]
+    },
+    "stakeholder": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "$ref": "#/definitions/roleCode"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "name"
+      ]
+    },
+    "initiative": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 100,
+          "pattern": "\\S"
+        },
+        "start": {
+          "$ref": "#/definitions/period"
+        },
+        "end": {
+          "$ref": "#/definitions/period"
+        },
+        "completed_periods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/period"
+          },
+          "maxItems": 36,
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "key_results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/objectiveId"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "raci": {
+          "$ref": "#/definitions/raci"
+        },
+        "tor_references": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 80,
+            "pattern": "\\S"
+          },
+          "maxItems": 2,
+          "minItems": 1
+        },
+        "on_hold": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "start",
+        "end",
+        "key_results",
+        "raci"
+      ]
+    },
+    "risk": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 1,
+          "pattern": "^[A-Z]$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 65,
+          "pattern": "\\S"
+        },
+        "status": {
+          "enum": [
+            "resolved",
+            "pending",
+            "immediate"
+          ]
+        },
+        "target_or_threshold": {
+          "type": "string",
+          "maxLength": 110,
+          "pattern": "\\S"
+        },
+        "review_day": {
+          "$ref": "#/definitions/period"
+        },
+        "objective_impact": {
+          "type": "object",
+          "maxProperties": 6,
+          "propertyNames": {
+            "$ref": "#/definitions/objectiveId"
+          },
+          "additionalProperties": {
+            "enum": [
+              "direct",
+              "indirect"
+            ]
+          }
+        },
+        "raci": {
+          "$ref": "#/definitions/raci"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "status",
+        "target_or_threshold",
+        "raci"
+      ]
+    },
+    "metric": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "#/definitions/label"
+        },
+        "current": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999999999
+        },
+        "target": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999999999
+        },
+        "currency": {
+          "type": "boolean"
+        },
+        "currency_code": {
+          "enum": [
+            "USD",
+            "AED",
+            "AUD",
+            "BDT",
+            "BRL",
+            "CAD",
+            "CHF",
+            "CNY",
+            "CZK",
+            "DKK",
+            "EGP",
+            "EUR",
+            "GBP",
+            "HKD",
+            "HUF",
+            "IDR",
+            "ILS",
+            "INR",
+            "JPY",
+            "KES",
+            "KRW",
+            "MXN",
+            "MYR",
+            "NGN",
+            "NOK",
+            "NZD",
+            "PHP",
+            "PKR",
+            "PLN",
+            "QAR",
+            "SAR",
+            "SEK",
+            "SGD",
+            "THB",
+            "TRY",
+            "TWD",
+            "VND",
+            "ZAR"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "label",
+        "current",
+        "target"
+      ]
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 160,
+      "pattern": "\\S",
+      "not": {
+        "pattern": "[{}\\r\\n]"
+      }
+    },
+    "summary": {
+      "type": "object",
+      "maxProperties": 4,
+      "propertyNames": {
+        "type": "string",
+        "maxLength": 12,
+        "pattern": "^[A-Za-z][A-Za-z0-9 &-]{0,11}$",
+        "not": {
+          "pattern": "^(?:[Ss][Tt][Aa][Rr][Tt][Uu][Pp]$|[Rr][Ii][Ss][Kk] )"
+        },
+        "anyOf": [
+          {
+            "const": "Progress"
+          },
+          {
+            "not": {
+              "pattern": "^[Pp][Rr][Oo][Gg][Rr][Ee][Ss][Ss]$"
+            }
+          }
+        ]
+      },
+      "properties": {
+        "Progress": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/note"
+            },
+            {
+              "maxLength": 100
+            }
+          ]
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/note"
+      },
+      "anyOf": [
+        {
+          "maxProperties": 3
+        },
+        {
+          "required": [
+            "Progress"
+          ]
+        }
+      ]
+    },
+    "checkpoint": {
+      "type": "object",
+      "properties": {
+        "metric": {
+          "$ref": "#/definitions/label"
+        },
+        "period": {
+          "$ref": "#/definitions/period"
+        },
+        "target": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999999999
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "metric",
+        "period",
+        "target"
+      ]
+    },
+    "execution": {
+      "type": "object",
+      "properties": {
+        "wig": {
+          "type": "string",
+          "maxLength": 180,
+          "pattern": "\\S"
+        },
+        "outcome": {
+          "$ref": "#/definitions/label"
+        },
+        "leads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/label"
+          },
+          "maxItems": 4,
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "lead_metric": {
+          "$ref": "#/definitions/label"
+        },
+        "lead_task": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 22
+        },
+        "checkpoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/checkpoint"
+          },
+          "maxItems": 12,
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "checkpoint": {
+          "$ref": "#/definitions/checkpoint"
+        },
+        "decision": {
+          "type": "string",
+          "maxLength": 180,
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "not": {
+            "required": [
+              "leads",
+              "lead_metric"
+            ]
+          }
+        },
+        {
+          "not": {
+            "required": [
+              "checkpoints",
+              "checkpoint"
+            ]
+          }
+        }
+      ]
+    },
+    "plan": {
+      "type": "object",
+      "properties": {
+        "header": {
+          "$ref": "#/definitions/header"
+        },
+        "timeline": {
+          "$ref": "#/definitions/timeline"
+        },
+        "key_results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/objective"
+          },
+          "maxItems": 6,
+          "minItems": 1
+        },
+        "stakeholders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/stakeholder"
+          },
+          "maxItems": 8,
+          "minItems": 1
+        },
+        "initiatives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/initiative"
+          },
+          "maxItems": 22,
+          "minItems": 1
+        },
+        "risks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/risk"
+          },
+          "maxItems": 6,
+          "minItems": 0
+        },
+        "dashboard": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/metric"
+          },
+          "maxItems": 4,
+          "minItems": 1
+        },
+        "summary": {
+          "$ref": "#/definitions/summary"
+        },
+        "execution": {
+          "$ref": "#/definitions/execution"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "header",
+        "timeline",
+        "key_results",
+        "stakeholders",
+        "initiatives",
+        "dashboard"
+      ]
+    }
+  }
+}

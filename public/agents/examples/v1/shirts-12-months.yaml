@@ -1,0 +1,50 @@
+# Fictional annual campaign. Monthly targets are cumulative.
+oppm:
+  header:
+    project: Annual shirt sales
+    project_leader: Ana Reyes
+    date: Day 1 of 12
+    wig: {text: Sell 1200 shirts from January through December 2027.}
+  timeline:
+    unit: day
+    relative: false
+    start_date: "2027-01-01"
+    end_date: "2027-12-31"
+    periods: 12
+    period_days: 31
+    stage_bands:
+      - {label: MIDYEAR, start: 6, end: 6}
+      - {label: CLOSE, start: 12, end: 12}
+  key_results:
+    - {id: G1, short_label: Outreach, target: 1800 follow-ups}
+    - {id: G2, short_label: Promotion, target: 120 product posts}
+  stakeholders:
+    - {code: PL, name: Ana Reyes}
+    - {code: SAL, name: Ben Santos}
+    - {code: MKT, name: Cara Lim}
+  initiatives:
+    - {title: Follow up with 150 prospective buyers each month, start: 1, end: 12, key_results: [G1], raci: {PL: A, SAL: R}}
+    - {title: Publish ten product posts each month, start: 1, end: 12, key_results: [G2], raci: {PL: A, MKT: R}}
+    - {title: Review conversions and adjust the second half campaign, start: 6, end: 7, key_results: [G1, G2], raci: {PL: A/R, SAL: C, MKT: C}}
+  risks:
+    - id: A
+      title: Follow-ups fail to convert
+      status: pending
+      target_or_threshold: Compare paid orders by channel and test new offers before increasing outreach.
+      review_day: 3
+      objective_impact: {G1: direct, G2: indirect}
+      raci: {PL: A, SAL: R, MKT: C}
+  dashboard:
+    - {label: Shirts sold, current: 0, target: 1200}
+    - {label: Follow-ups, current: 0, target: 1800}
+    - {label: Product posts, current: 0, target: 120}
+  execution:
+    outcome: Shirts sold
+    leads: [Follow-ups, Product posts]
+    checkpoints:
+      - {metric: Shirts sold, period: 3, target: 300}
+      - {metric: Shirts sold, period: 6, target: 600}
+      - {metric: Shirts sold, period: 9, target: 900}
+      - {metric: Shirts sold, period: 12, target: 1200}
+  summary:
+    Forecast: At midyear compare paid sales with the 600-shirt target and redirect effort to the strongest channels.

@@ -1,0 +1,67 @@
+# Fictional accelerated program on prepared sites with approved designs and parallel crews.
+# Each column covers three calendar days. Count each signed handover once.
+oppm:
+  header:
+    project: 100 homes in 90 days
+    project_leader: Lina Cruz
+    date: Day 1 of 30
+    wig:
+      text: Build and hand over 100 housing units with signed acceptance by 31 March 2027.
+  timeline:
+    unit: day
+    relative: false
+    start_date: "2027-01-01"
+    end_date: "2027-03-31"
+    periods: 30
+    period_days: 3
+    stage_bands:
+      - {label: REVIEW, start: 20, end: 20}
+      - {label: HANDOVER, start: 30, end: 30}
+  key_results:
+    - {id: G1, short_label: Site readiness, target: 100 work fronts released}
+    - {id: G2, short_label: Quality, target: 100 units pass final inspection}
+    - {id: G3, short_label: Handovers, target: 100 signed acceptance records}
+  stakeholders:
+    - {code: PL, name: Lina Cruz}
+    - {code: ENG, name: Site engineer}
+    - {code: CON, name: Construction lead}
+    - {code: QA, name: Quality lead}
+    - {code: HND, name: Handover lead}
+  initiatives:
+    - {title: Confirm permits and release work fronts by batch, start: 1, end: 5, key_results: [G1], raci: {PL: A, ENG: R, CON: C}}
+    - {title: Verify material kits and crew coverage for each batch, start: 1, end: 15, key_results: [G1], raci: {PL: A, CON: R}}
+    - {title: Complete foundations and structural work on released lots, start: 2, end: 18, key_results: [G2], raci: {ENG: A, CON: R, QA: C}}
+    - {title: Complete roofing and building services by batch, start: 6, end: 22, key_results: [G2], raci: {ENG: A, CON: R}}
+    - {title: Finish units and schedule inspections for ready batches, start: 10, end: 26, key_results: [G2], raci: {CON: A, ENG: R}}
+    - {title: Inspect each unit and verify closure of defects, start: 13, end: 29, key_results: [G2, G3], raci: {ENG: A, QA: R, CON: C}}
+    - {title: Obtain required clearances and signed acceptance for each unit, start: 15, end: 30, key_results: [G3], raci: {PL: A, HND: R, QA: C}}
+  risks:
+    - id: A
+      title: Materials arrive after crews are scheduled
+      status: pending
+      target_or_threshold: Confirm supply before releasing a batch and resequence crews if kits are incomplete.
+      review_day: 2
+      objective_impact: {G1: direct, G2: indirect}
+      raci: {PL: A, CON: R}
+    - id: B
+      title: Open defects delay signed acceptance
+      status: pending
+      target_or_threshold: Assign each defect to a crew and verify corrections before handover.
+      review_day: 13
+      objective_impact: {G2: direct, G3: direct}
+      raci: {ENG: A, QA: R, HND: I}
+  dashboard:
+    - {label: Units handed over, current: 0, target: 100}
+    - {label: Lots released, current: 0, target: 100}
+    - {label: Inspections booked, current: 0, target: 100}
+    - {label: Units passed, current: 0, target: 100}
+  execution:
+    outcome: Units handed over
+    leads: [Lots released, Inspections booked]
+    checkpoints:
+      - {metric: Lots released, period: 5, target: 100}
+      - {metric: Inspections booked, period: 20, target: 60}
+      - {metric: Units handed over, period: 20, target: 30}
+    decision: Confirm parallel crew capacity before authorizing the proposed timetable.
+  summary:
+    Forecast: If fewer than 30 homes have signed acceptance by period 20, review crew capacity and the inspection backlog.
