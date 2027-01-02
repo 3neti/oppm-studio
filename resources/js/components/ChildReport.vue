@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref, computed } from 'vue';
+import { watch, onMounted, onBeforeUnmount, ref, computed } from 'vue';
+import CorrectiveAction from '@/components/CorrectiveAction.vue';
+import type { Escalation } from '@/components/CorrectiveAction.vue';
 import { childReport } from '@/routes';
-defineProps<{ title: string }>();
-defineEmits<{ close: [] }>();
+const props = defineProps<{
+    title: string;
+    open: boolean;
+    revision: string;
+    escalations: Escalation[];
+    editable: boolean;
+}>();
+const emit = defineEmits<{ close: []; flags: [number] }>();
 type Metric = {
     label: string;
     current: number;
@@ -11,6 +19,15 @@ type Metric = {
     currency_code?: string;
 };
 type Report = {
+    childKey: string;
+    flags: {
+        issue: string;
+        code: string;
+        kind: 'Mismatch' | 'Escalate';
+        title: string;
+        action: string;
+        owner: string;
+    }[];
     project: string;
     leader: string;
     date: string;
@@ -86,6 +103,10 @@ function amount(metric: Metric, n: number) {
     );
 }
 async function refresh() {
+    if (loading.value) {
+        return;
+    }
+
     loading.value = true;
     error.value = '';
 
@@ -100,23 +121,43 @@ async function refresh() {
             throw new Error();
         }
 
-        report.value = await response.json();
+        const data: Report = await response.json();
+        report.value = data;
+        emit('flags', data.flags.length);
     } catch {
         error.value =
             'Could not load the latest report. Reopen the parent from My Projects and try again.';
         report.value = undefined;
+
+        if (!controller.signal.aborted) {
+            emit('flags', -1);
+        }
     } finally {
         loading.value = false;
     }
 }
 onMounted(() => {
-    closeButton.value?.focus({ preventScroll: true });
+    if (props.open) {
+        closeButton.value?.focus({ preventScroll: true });
+    }
+
     void refresh();
 });
+watch(
+    () => props.open,
+    (open) => {
+        if (open) {
+            closeButton.value?.focus({ preventScroll: true });
+            void refresh();
+        }
+    },
+    { flush: 'post' },
+);
 onBeforeUnmount(() => controller.abort());
 </script>
 <template>
     <aside
+        v-show="open"
         aria-label="Child progress report"
         class="shrink-0 overflow-y-auto border-teal-900/15 bg-[#f5faf7] text-[13px] leading-snug text-teal-950 max-lg:max-h-[50%] max-lg:border-t lg:w-[25rem] lg:border-l print:hidden"
     >
@@ -156,6 +197,55 @@ onBeforeUnmount(() => controller.abort());
                     · Read only
                 </p>
             </div>
+            <section
+                aria-label="Consistency and escalation"
+                class="rounded-xl border border-teal-900/15 bg-white p-3"
+            >
+                <h3 class="font-bold">
+                    Consistency &amp; escalation · {{ report.flags.length }}
+                </h3>
+                <p v-if="!report.flags.length" class="mt-1 text-teal-800">
+                    No discrepancies or escalations detected.
+                </p>
+                <div
+                    v-for="flag in report.flags"
+                    :key="flag.title"
+                    class="mt-2 border-t border-slate-200 pt-2"
+                >
+                    <span
+                        class="mr-1 inline-block rounded px-1.5 py-0.5 text-xs font-semibold"
+                        :class="
+                            flag.kind === 'Mismatch'
+                                ? 'bg-amber-100 text-amber-950'
+                                : 'bg-red-100 text-red-900'
+                        "
+                        >{{ flag.kind }}</span
+                    >
+                    <strong>{{ flag.title }}</strong>
+                    <p class="mt-1 text-xs text-slate-700">
+                        {{ flag.owner }} · {{ flag.action }}
+                    </p>
+                    <CorrectiveAction
+                        v-if="editable"
+                        :key="flag.issue"
+                        :revision="revision"
+                        :issue="flag.issue"
+                        :leader="report.leader"
+                        :entry="
+                            escalations.find(
+                                (e) =>
+                                    !e.closedOn &&
+                                    e.child === report?.childKey &&
+                                    e.code === flag.code,
+                            )
+                        "
+                    />
+                </div>
+                <p class="mt-2 text-xs text-slate-600">
+                    Actions are recorded in the parent only. The child plan
+                    stays unchanged.
+                </p>
+            </section>
             <section class="rounded-xl border border-teal-900/15 bg-white p-3">
                 <div class="flex items-baseline justify-between">
                     <h3 class="font-bold">Tasks complete</h3>

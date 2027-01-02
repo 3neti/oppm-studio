@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Middleware\RequireStudioPlan;
+use App\Services\ChildEscalations;
 use App\Services\LocalProjects;
+use App\Services\StudioExamples;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
 
@@ -129,4 +131,78 @@ it('reports the latest child without changing the active parent or exposing a dr
     $this->getJson($url)->assertOk()->assertJsonPath('metrics.2.current', 29)->assertJsonPath('savedAt', $meta['savedAt'])->assertSessionHas(RequireStudioPlan::DRAFT, $parent)->assertSessionHas(LocalProjects::ACTIVE.'.key', 'fastrac');
     app()->instance('env', 'production');
     $this->get($url)->assertNotFound();
+});
+
+it('distinguishes plan conflicts from escalation needs and clears resolved flags', function (): void {
+    $examples = app(StudioExamples::class);
+    $parent = $examples->plan('orders-14');
+    $child = $examples->plan('orders-14');
+    $task = $parent->initiatives[6];
+    $task->on_hold = true;
+    $task->start_month = 1;
+    $task->end_month = 16;
+    $child->timeline->horizon_months = 21;
+    $metric = $child->dashboard[0];
+    $metric->label = 'Total received';
+    $metric->target = '$200,000';
+    $metric->current = '$50,000';
+    $checks = app(ChildEscalations::class);
+    $flags = $checks->compare($parent, 7, $child, ['complete' => 3, 'in_progress' => 2], 21);
+    expect(array_column($flags, 'kind'))->toBe(['Mismatch', 'Mismatch', 'Escalate', 'Escalate', 'Escalate'])
+        ->and($flags[0]['title'])->toContain('on hold')
+        ->and($flags[1]['title'])->toContain('16-day window by 5 days')
+        ->and($flags[3]['title'])->toContain('$150,000');
+    $task->on_hold = false;
+    $task->end_month = 21;
+    $task->recordAccomplishments(range(1, 21));
+    $metric->current = $metric->target;
+    foreach ($child->risks as $risk) {
+        $risk->status = 'resolved';
+    }
+    $complete = ['complete' => $child->initiatives->count()];
+    expect($checks->compare($parent, 7, $child, $complete, 21))->toBeEmpty();
+    $parent->timeline->start_date = '2026-12-01';
+    $child->timeline->start_date = '2026-12-03';
+    expect($checks->compare($parent, 7, $child, $complete, 21)[0]['title'])->toContain('23 Dec 2026', '21 Dec 2026');
+});
+
+it('acknowledges and assigns once then requires a result until a later review closes it', function (): void {
+    app()->instance('env', 'local');
+    $disk = Storage::disk('local');
+    $item = json_decode(Crypt::decryptString($disk->get('projects/catalog.enc')), true)['private1'];
+    $child = $item;
+    $child['yaml'] = str_replace('Ana Reyes', 'Child lead', $item['yaml']);
+    $disk->put('projects/catalog.enc', Crypt::encryptString(json_encode(['fastrac' => $item, 'task7' => $child], JSON_THROW_ON_ERROR)));
+    $this->post(route('openLocalProject', 'fastrac'), ['revision' => $this->get(route('myProjects'))->inertiaProps('revision')])->assertRedirect(route('studio'));
+    $send = function (string $route, array $data) {
+        $page = $this->get(route('studio'));
+        $meta = $page->inertiaProps('localProject');
+
+        return $this->withHeader('X-Studio-Project', $meta['key'].':'.$meta['version'])->post(route('studio.'.$route), $data + ['revision' => $page->inertiaProps('revision')]);
+    };
+    $issue = $this->getJson(route('childReport'))->json('flags.0.issue');
+    $ack = ['issue' => $issue, 'step' => 'acknowledge', 'date' => '2027-01-02'];
+    $request = ['step' => 'request', 'action' => 'Propose a recovery schedule', 'due' => '2027-01-08'] + $ack;
+    $send('recordEscalation', $request)->assertSessionHasErrors('issue');
+    $send('recordEscalation', ['issue' => str_repeat('0', 64)] + $ack)->assertSessionHasErrors('issue');
+    $send('recordEscalation', $ack)->assertSessionHasNoErrors();
+    $send('recordEscalation', $ack)->assertSessionHasErrors('issue');
+    $send('recordEscalation', ['due' => '2027-01-01'] + $request)->assertSessionHasErrors('due');
+    $send('recordEscalation', $request)->assertSessionHasNoErrors();
+    $send('recordEscalation', $request)->assertSessionHasErrors('issue');
+    $entry = $this->get(route('studio'))->inertiaProps('escalations.0');
+    expect($entry['owner'])->toBe('Child lead')->and($entry['by'])->toBe('Ana Reyes')->and($entry['due'])->toBe('2027-01-08');
+    $disk->assertMissing('projects/task7.working.enc');
+    $review = ['date' => '2027-01-03', 'next' => '2027-01-10', 'results' => [], 'commitments' => []];
+    $send('recordReview', $review)->assertSessionHasErrors('escalationResults');
+    $send('recordReview', $review + ['escalationResults' => [$entry['id'] => 'Carry forward']])->assertSessionHasNoErrors();
+    $this->flushSession();
+    $this->withSession(['_token' => 'local-test']);
+    $this->post(route('openLocalProject', 'fastrac'), ['revision' => $this->get(route('myProjects'))->inertiaProps('revision')])->assertRedirect(route('studio'));
+    $next = ['date' => '2027-01-10', 'next' => '2027-01-17'] + $review;
+    $send('recordReview', $next)->assertSessionHasErrors('escalationResults');
+    $send('recordReview', $next + ['escalationResults' => [$entry['id'] => 'Done']])->assertSessionHasNoErrors();
+    $page = $this->get(route('studio'));
+    expect($page->inertiaProps('escalations.0.closedOn'))->toBe('2027-01-10')->and($page->inertiaProps('weeklyReviews.0.escalationResults')[$entry['id']])->toBe('Carry forward');
+    $send('recordReview', ['date' => '2027-01-17', 'next' => '2027-01-24'] + $review)->assertSessionHasNoErrors();
 });

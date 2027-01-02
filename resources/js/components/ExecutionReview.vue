@@ -3,6 +3,7 @@ import { useForm } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 
 import type { BoardDecision } from '@/components/BoardDecisions.vue';
+import type { Escalation } from '@/components/CorrectiveAction.vue';
 import ExecutionTrends from '@/components/ExecutionTrends.vue';
 import WeeklyMeetingSummary from '@/components/WeeklyMeetingSummary.vue';
 import type { ExecutionMapping } from '@/composables/executionGuide';
@@ -21,11 +22,13 @@ export type WeeklyReview = {
     scoreboard: Metric[];
     results: string[];
     snapshotOrigin?: 'Captured' | 'Reconstructed';
+    escalationResults?: Record<string, string>;
     decisionResults?: Record<string, string>;
     commitments: Commitment[];
 };
 const props = defineProps<{
     history: WeeklyReview[];
+    escalations: Escalation[];
     decisions: BoardDecision[];
     mapping: ExecutionMapping | null;
     revision: string;
@@ -58,15 +61,21 @@ const now = new Date();
 const today = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 10);
-const date = previous.value?.next ?? today;
+const pending = props.escalations.filter((e) => e.action && !e.closedOn);
+const date = pending.reduce(
+    (latest, e) => (latest > e.date ? latest : e.date),
+    previous.value?.next ?? today,
+);
 const blank = () => ({ owner: '', action: '' });
 const form = useForm({
     revision: props.revision,
     date,
     next: plusWeek(date),
+    escalationResults: {} as Record<string, string>,
     decisionResults: {} as Record<string, string>,
     results: previous.value?.commitments.map(() => '') ?? [],
-    commitments: previous.value ? [] : [blank()],
+    commitments:
+        previous.value || pending.length ? ([] as Commitment[]) : [blank()],
 });
 const carried = computed(
     () => form.results.filter((r) => r === 'Carry forward').length,
@@ -103,9 +112,19 @@ const actions = computed(() =>
             : !item.closedOn && item.date <= form.date,
     ),
 );
+const requests = computed(() =>
+    props.escalations.filter((e) =>
+        saved.value
+            ? saved.value.escalationResults?.[e.id]
+            : e.action && !e.closedOn && e.date <= form.date,
+    ),
+);
 function save() {
     form.transform((data) => ({
         ...data,
+        escalationResults: Object.fromEntries(
+            requests.value.map((e) => [e.id, data.escalationResults[e.id]]),
+        ),
         decisionResults: Object.fromEntries(
             actions.value.map((item) => [
                 item.id,
@@ -121,6 +140,7 @@ function save() {
                 revision: props.revision,
                 date: latest.next,
                 next: plusWeek(latest.next),
+                escalationResults: {},
                 decisionResults: {},
                 results: latest.commitments.map(() => ''),
                 commitments: [],
@@ -274,6 +294,46 @@ defineExpose({ canClose, index, trends, propose });
                     Change since {{ previous.date }} · — means no matching
                     measure.
                 </p>
+            </section>
+            <section v-if="requests.length" aria-label="Corrective actions">
+                <h3>Corrective actions</h3>
+                <article
+                    v-for="item in requests"
+                    :key="item.id"
+                    class="mb-3 border-t border-teal-900/10 pt-2 wrap-anywhere"
+                >
+                    <p class="text-xs text-teal-800">
+                        Acknowledged by {{ item.by }} · {{ item.date }}
+                    </p>
+                    <p class="my-1 font-semibold">{{ item.title }}</p>
+                    <p>{{ item.action }}</p>
+                    <p class="mt-1 text-xs font-semibold">
+                        {{ item.owner }} · Due {{ item.due }}
+                        <span
+                            v-if="
+                                item.due &&
+                                item.due < (saved?.date ?? form.date)
+                            "
+                            class="text-red-800"
+                            >· Past due</span
+                        >
+                    </p>
+                    <strong v-if="saved">{{
+                        saved.escalationResults?.[item.id]
+                    }}</strong>
+                    <select
+                        v-else
+                        required
+                        v-model="form.escalationResults[item.id]"
+                        :aria-label="'Corrective action · ' + item.title"
+                    >
+                        <option disabled :value="undefined">
+                            Choose action result
+                        </option>
+                        <option>Done</option>
+                        <option>Carry forward</option>
+                    </select>
+                </article>
             </section>
             <section v-if="actions.length">
                 <h3>Board follow-up</h3>

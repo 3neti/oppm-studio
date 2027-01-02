@@ -29,6 +29,7 @@ import {
 import BoardDecisions from '@/components/BoardDecisions.vue';
 import type { BoardDecision } from '@/components/BoardDecisions.vue';
 import ChildReport from '@/components/ChildReport.vue';
+import type { Escalation } from '@/components/CorrectiveAction.vue';
 import DashboardInspector from '@/components/DashboardInspector.vue';
 import ExecutionEvidence from '@/components/ExecutionEvidence.vue';
 import ExecutionInspector from '@/components/ExecutionInspector.vue';
@@ -106,6 +107,7 @@ const props = defineProps<
             version: string;
             savedAt: string | null;
         } | null;
+        escalations: Escalation[];
         boardDecisions: BoardDecision[];
         weeklyReviews: WeeklyReview[];
         execution: ExecutionMapping | null;
@@ -701,6 +703,13 @@ watch(
     { flush: 'post' },
 );
 const childOpen = ref(false);
+const childFlags = ref<number | null>(null);
+watch(
+    () => [props.revision, props.projectLink?.target],
+    () => {
+        childFlags.value = null;
+    },
+);
 const childButton = ref<HTMLButtonElement>();
 watch([mapOpen, inspecting], () => {
     childOpen.value = false;
@@ -1584,7 +1593,25 @@ function onScroll() {
                 class="range-action"
                 @click="toggleChild"
             >
-                {{ childOpen ? 'Hide report' : 'View progress' }}
+                <span>{{ childOpen ? 'Hide report' : 'View progress' }}</span>
+                <strong
+                    v-if="childFlags !== null"
+                    class="rounded-full px-2 py-0.5 text-xs"
+                    :class="
+                        childFlags === 0
+                            ? 'bg-teal-100 text-teal-900'
+                            : 'bg-red-100 text-red-900'
+                    "
+                    >{{
+                        childFlags < 0
+                            ? 'Check unavailable'
+                            : childFlags === 0
+                              ? 'No flags'
+                              : childFlags === 1
+                                ? '1 flag'
+                                : childFlags + ' flags'
+                    }}</strong
+                >
             </button>
             <button
                 v-if="projectLink.direction === 'child'"
@@ -1593,6 +1620,19 @@ function onScroll() {
                 @click="followProject"
             >
                 Open child OPPM →
+            </button>
+            <button
+                v-if="
+                    !mapOpen && escalations.some((e) => e.action && !e.closedOn)
+                "
+                class="action"
+                :disabled="saving || inspecting || !!moving"
+                @click="
+                    toggleMap();
+                    if (mapOpen) startReview();
+                "
+            >
+                Review corrective actions
             </button>
             <span v-if="linkError" role="alert" class="text-red-800">{{
                 linkError
@@ -2662,13 +2702,13 @@ function onScroll() {
                 @close="closeInspector"
             />
             <ChildReport
-                v-if="
-                    childOpen &&
-                    projectLink?.direction === 'child' &&
-                    !mapOpen &&
-                    !inspecting &&
-                    !healthOpen
-                "
+                v-if="projectLink?.direction === 'child'"
+                :key="revision"
+                :open="childOpen && !mapOpen && !inspecting && !healthOpen"
+                :revision="revision"
+                :escalations="escalations"
+                :editable="!preview && !saving && !moving"
+                @flags="childFlags = $event"
                 :title="projectLink.title"
                 @close="toggleChild"
             />
@@ -2676,6 +2716,7 @@ function onScroll() {
                 v-if="mapOpen && reviewing"
                 ref="reviewPanel"
                 :history="weeklyReviews"
+                :escalations="escalations"
                 :decisions="boardDecisions"
                 :mapping="execution"
                 :revision="revision"

@@ -10,6 +10,7 @@ use App\Http\Requests\StudioCreateRequest;
 use App\Http\Requests\StudioDashboardRequest;
 use App\Http\Requests\StudioDecisionRequest;
 use App\Http\Requests\StudioDraftRequest;
+use App\Http\Requests\StudioEscalationRequest;
 use App\Http\Requests\StudioExampleRequest;
 use App\Http\Requests\StudioExecutionRequest;
 use App\Http\Requests\StudioForecastRequest;
@@ -35,6 +36,7 @@ use App\Http\Requests\StudioYamlRequest;
 use App\Services\BoardBrand;
 use App\Services\BoardMeetingPdf;
 use App\Services\BoardSnapshot;
+use App\Services\ChildEscalations;
 use App\Services\ExecutionCopies;
 use App\Services\ExecutiveNarrative;
 use App\Services\LocalProjects;
@@ -102,7 +104,13 @@ class StudioController extends Controller
         ]);
     }
 
-    public function childReport(LocalProjects $projects, StudioYaml $yaml): JsonResponse
+    public function childReport(LocalProjects $projects, StudioYaml $yaml, ChildEscalations $checks): JsonResponse
+    {
+        return response()->json($this->childData($projects, $yaml, $checks))->header('Cache-Control', 'private, no-store');
+    }
+
+    /** @return array<string,mixed> */
+    private function childData(LocalProjects $projects, StudioYaml $yaml, ChildEscalations $checks): array
     {
         $link = $projects->relationship(request(), $yaml);
         abort_unless(($link['direction'] ?? null) === 'child', 404);
@@ -116,19 +124,79 @@ class StudioController extends Controller
             $counts[$status] = ($counts[$status] ?? 0) + 1;
         }
 
-        return response()->json([
+        $period = $this->builder->headerFields($child)['day'];
+
+        $flags = $checks->compare($this->sample(), $link['row'], $child, $counts, $period);
+        foreach ($flags as $i => $flag) {
+            $flags[$i]['issue'] = hash('sha256', json_encode([$key, $flag, $child->header->project_leader], JSON_THROW_ON_ERROR));
+        }
+
+        return [
+            'flags' => $flags, 'childKey' => $key,
             'savedAt' => $saved['savedAt'] ?? null,
             'project' => $child->project(),
             'leader' => $child->header->project_leader,
             'date' => $child->header->date,
-            'period' => $this->builder->headerFields($child)['day'],
+            'period' => $period,
             'deadline' => $child->timeline->horizon_months,
             'counts' => $counts,
             'total' => $child->initiatives->count(),
             'metrics' => $this->dashboardRows($child),
             'risks' => array_map(fn (array $risk): array => array_intersect_key($risk, array_flip(['id', 'title', 'status', 'review_day', 'target_or_threshold'])), $child->risks()),
             'forecast' => WorkPlanContent::forecast($child),
-        ])->header('Cache-Control', 'private, no-store');
+        ];
+    }
+
+    /** @param array<string|int,mixed> $draft
+     * @return list<array<string,mixed>>
+     */
+    private function escalations(array $draft): array
+    {
+        $closed = [];
+        foreach ($draft['weeklyReviews'] ?? [] as $review) {
+            foreach ($review['escalationResults'] ?? [] as $id => $result) {
+                if ($result === 'Done') {
+                    $closed[$id] = $review['date'];
+                }
+            }
+        }
+
+        return array_map(fn (array $entry): array => $entry + ['closedOn' => $closed[$entry['id']] ?? null], $draft['escalations'] ?? []);
+    }
+
+    public function recordEscalation(StudioEscalationRequest $request, LocalProjects $projects, StudioYaml $yaml, ChildEscalations $checks): RedirectResponse
+    {
+        $input = $request->validated();
+        $draft = session(self::DRAFT, []);
+        $report = $this->childData($projects, $yaml, $checks);
+        $flag = collect($report['flags'])->firstWhere('issue', $input['issue']);
+        if (! $flag || $input['revision'] !== hash('sha256', $this->draftPayload())) {
+            throw ValidationException::withMessages(['issue' => 'The plan or issue changed. Refresh the report.']);
+        }
+        $entries = $this->escalations($draft);
+        $index = collect($entries)->search(fn (array $e): bool => ! $e['closedOn'] && $e['child'] === $report['childKey'] && $e['code'] === $flag['code']);
+        $ack = $input['step'] === 'acknowledge';
+        if ($ack) {
+            if ($index !== false) {
+                throw ValidationException::withMessages(['issue' => 'Already acknowledged.']);
+            }
+            $index = count($entries);
+            $entry = ['id' => (string) Str::uuid(), 'child' => $report['childKey'], 'code' => $flag['code'], 'title' => $flag['title'], 'by' => $this->sample()->header->project_leader, 'date' => $input['date']];
+        } else {
+            $entry = $draft['escalations'][$index] ?? null;
+            if ($index === false || ! empty($entry['action']) || $entry['date'] !== $input['date']) {
+                throw ValidationException::withMessages(['issue' => 'Acknowledge the issue first or review the existing request.']);
+            }
+            $entry += ['owner' => $report['leader'], 'action' => $input['action'], 'due' => $input['due']];
+        }
+        $draft['escalations'][$index] = $entry;
+        $this->checkHistorySize($yaml, $this->sample(), $draft);
+        $path = 'escalations.'.$index;
+        $this->remember(self::UNDO, $path, $ack ? 'Acknowledge escalation' : 'Request corrective action');
+        session()->forget(self::REDO);
+        session()->put(self::DRAFT.'.'.$path, $entry);
+
+        return to_route('studio');
     }
 
     public function localReference(string $project, LocalProjects $projects): Response
@@ -268,6 +336,7 @@ class StudioController extends Controller
         return Inertia::render('Studio', [
             'localProjects' => LocalProjects::available(request()), 'localProject' => session(LocalProjects::ACTIVE),
             'execution' => $draft['execution'] ?? $draft['source']['execution'] ?? null,
+            'escalations' => $this->escalations($draft),
             'boardDecisions' => $this->decisions($draft),
             'weeklyReviews' => array_map(function (array $review): array {
                 if (isset($review['boardSnapshot'])) {
@@ -997,6 +1066,11 @@ class StudioController extends Controller
         if (count($actions) !== count($results) || array_diff(array_column($actions, 'id'), array_keys($results))) {
             throw ValidationException::withMessages(['decisionResults' => 'Review each open board action for this meeting.']);
         }
+        $requests = array_filter($this->escalations($draft), fn (array $e): bool => isset($e['action']) && ! $e['closedOn'] && $e['date'] <= $input['date']);
+        $followUp = $input['escalationResults'] ?? [];
+        if (count($requests) !== count($followUp) || array_diff(array_column($requests, 'id'), array_keys($followUp))) {
+            throw ValidationException::withMessages(['escalationResults' => 'Review each open corrective request.']);
+        }
         $prior = $previous['commitments'] ?? [];
         if (count($input['results']) !== count($prior)) {
             throw ValidationException::withMessages(['results' => 'Review every previous commitment.']);
@@ -1008,7 +1082,7 @@ class StudioController extends Controller
             }
         }
         array_push($commitments, ...$input['commitments']);
-        if (count($commitments) > 6 || (! $previous && ! $commitments && ! $actions)) {
+        if (count($commitments) > 6 || (! $previous && ! $commitments && ! $actions && ! $requests)) {
             throw ValidationException::withMessages(['commitments' => 'Start with at least one commitment. Include up to six per review, counting carryovers.']);
         }
         $plan = $this->sample();
@@ -1036,6 +1110,9 @@ class StudioController extends Controller
             'scoreboard' => $this->dashboardRows($plan),
             'results' => $input['results'], 'commitments' => $commitments,
         ];
+        if ($followUp) {
+            $review['escalationResults'] = $followUp;
+        }
         if ($results) {
             $review['decisionResults'] = $results;
         }

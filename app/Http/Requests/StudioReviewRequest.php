@@ -13,6 +13,8 @@ class StudioReviewRequest extends FormRequest
             'revision' => 'required|string|size:64',
             'date' => 'required|date_format:Y-m-d',
             'next' => 'required|date_format:Y-m-d|after:date',
+            'escalationResults' => 'sometimes|array',
+            'escalationResults.*' => 'required|string|in:Done,Carry forward',
             'decisionResults' => 'sometimes|array',
             'decisionResults.*' => 'required|string|in:Done,Carry forward',
             'results' => 'present|list|max:6',
