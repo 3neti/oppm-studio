@@ -314,3 +314,198 @@ export function animateTaskRows(
         squares.forEach((index, n) => trace(index, 550 + n * 32, 330));
     }
 }
+
+// Review dates can put Risk B before Risk A in the forecast. Match the heading.
+export function riskReveal(marks: Mark[], id: string) {
+    const row = marks.find(
+        (m) =>
+            m.tag === 'text' &&
+            m.text === id &&
+            Number(m.attrs.x) >= 94 &&
+            Number(m.attrs.x) < 108 &&
+            Number(m.attrs.y) > 321 &&
+            Number(m.attrs.y) < 381,
+    );
+
+    if (!row) {
+        return null;
+    }
+
+    const summary = marks.find(
+        (m) =>
+            m.tag === 'text' &&
+            m.text === 'Risk ' + id &&
+            Number(m.attrs.y) > 529,
+    );
+    const groups = {
+        row: [] as number[],
+        impact: [] as number[],
+        roles: [] as number[],
+        summary: [] as number[],
+    };
+    marks.forEach(({ tag, attrs }, i) => {
+        if (!['rect', 'text', 'circle'].includes(tag)) {
+            return;
+        }
+
+        const x = Number(attrs.x ?? attrs.cx);
+        const y =
+            Number(attrs.y ?? attrs.cy) +
+            (tag === 'rect' ? 7.5 : tag === 'circle' ? 2.6 : 0);
+
+        if (Math.abs(y - Number(row.attrs.y)) < 0.05) {
+            if (tag === 'circle' && x < 94) {
+                groups.impact.push(i);
+            } else if (x >= 621) {
+                groups.roles.push(i);
+            } else {
+                groups.row.push(i);
+            }
+        } else if (
+            summary &&
+            x >= 94 &&
+            Math.abs(y - Number(summary.attrs.y)) < 0.05
+        ) {
+            groups.summary.push(i);
+        }
+    });
+
+    return groups;
+}
+
+export function animateRisk(
+    svg: SVGSVGElement,
+    groups: NonNullable<ReturnType<typeof riskReveal>>,
+) {
+    const reveal = (indices: number[], delay: number, pulse = false) => {
+        for (const index of indices) {
+            const node = svg.children[index];
+            const frames: Keyframe[] = pulse
+                ? [
+                      { opacity: 0, transform: 'scale(.4)' },
+                      { opacity: 1, transform: 'scale(1.75)', offset: 0.48 },
+                      { opacity: 1, transform: 'scale(1)' },
+                  ].map((frame) => ({
+                      ...frame,
+                      transformBox: 'fill-box',
+                      transformOrigin: 'center',
+                  }))
+                : [
+                      { opacity: 0, transform: 'translateX(-4px)' },
+                      { opacity: 1, transform: 'translateX(0)' },
+                  ];
+
+            if (!pulse && node.tagName === 'rect') {
+                frames.splice(1, 0, {
+                    opacity: 1,
+                    filter: 'saturate(1.8) brightness(.93)',
+                    offset: 0.55,
+                });
+            }
+
+            node.animate(frames, {
+                duration: pulse ? 650 : 520,
+                delay,
+                easing: 'ease-out',
+                fill: 'backwards',
+            });
+        }
+    };
+    reveal(groups.row, 0);
+    reveal(groups.impact, 400, true);
+    reveal(groups.roles, 900);
+    reveal(groups.summary, 1450);
+}
+
+export function dayZeroReview(plan: {
+    goal: string;
+    days: number;
+    measure: string;
+    target: number;
+    baseline: number;
+    tasks: {
+        title: string;
+        start: number;
+        end: number;
+        lead?: string;
+        owner: number;
+    }[];
+    names: string[];
+    risks: { title: string; day: number }[];
+    forecast: string;
+}) {
+    const { days, measure, target, baseline, tasks, names } = plan;
+    const remaining = Math.max(0, target - baseline);
+    const duration = days + (days === 1 ? ' day' : ' days');
+    const daily = tasks.every((t) => t.lead && t.start === 1 && t.end === days);
+    const work =
+        tasks.length +
+        (daily ? ' daily commitment' : ' scheduled task') +
+        (tasks.length === 1 ? '' : 's');
+    const unit = / sold$/i.test(measure)
+        ? measure.replace(/ sold$/i, '').toLowerCase()
+        : 'units';
+    const balance = remaining
+        ? remaining + ' ' + unit + ' to go'
+        : 'Target reached';
+    const next = [...plan.risks].sort((a, b) => a.day - b.day)[0];
+    const owners = [...new Set(tasks.map((t) => names[t.owner]))].filter(
+        (name) => name !== names[0],
+    );
+    const scenes = [
+        { title: 'Your goal', detail: plan.goal, box: [94, 64, 620, 17] },
+        {
+            title: 'Scoreboard',
+            detail:
+                measure +
+                ' · ' +
+                baseline +
+                ' of ' +
+                target +
+                '. ' +
+                balance +
+                '.',
+            box: [351, 461, 363, 67],
+        },
+        {
+            title: 'Scheduled work',
+            detail:
+                tasks.length <= 2
+                    ? tasks.map((t) => t.title).join(' · ')
+                    : work + ' over ' + duration + '.',
+            box: [94, 86, 526, 224],
+        },
+        {
+            title: 'Accountability',
+            detail:
+                names[0] +
+                ' is accountable.' +
+                (owners.length
+                    ? ' Responsible for the work: ' + owners.join(', ') + '.'
+                    : ''),
+            box: [621, 86, 93, 373],
+        },
+        ...(next
+            ? [
+                  {
+                      title: 'Risks',
+                      detail:
+                          'First review on Day ' +
+                          next.day +
+                          ' · ' +
+                          next.title,
+                      box: [37, 312, 677, 68],
+                  },
+              ]
+            : []),
+        {
+            title: 'Summary & Forecast',
+            detail:
+                plan.forecast.trim() ||
+                'Day 0 · 0 of ' + tasks.length + ' tasks complete.',
+            box: [94, 529, 620, 40],
+        },
+    ];
+
+    return { scenes, summary: [duration, work, balance].join('. ') + '.' };
+}

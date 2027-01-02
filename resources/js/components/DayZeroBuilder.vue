@@ -3,6 +3,7 @@ import { router, useHttp } from '@inertiajs/vue3';
 import { useEventListener, usePreferredReducedMotion } from '@vueuse/core';
 import type { Ref } from 'vue';
 import {
+    onBeforeUnmount,
     onMounted,
     nextTick,
     toRef,
@@ -16,6 +17,9 @@ import DayZeroRiskSuggestion from '@/components/DayZeroRiskSuggestion.vue';
 import DayZeroScore from '@/components/DayZeroScore.vue';
 import DayZeroTasks from '@/components/DayZeroTasks.vue';
 import {
+    dayZeroReview,
+    animateRisk,
+    riskReveal,
     animateTaskRows,
     openingSheet,
     revealStep,
@@ -699,6 +703,7 @@ let scoreStarted = 0;
 watch(baseline, () => {
     scoreStarted = Date.now();
 });
+let previousRisks = new Map<SetupRisk, string>();
 let previousTasks = new Map<SetupTask, string>();
 function stopReveal() {
     drawing.value
@@ -782,6 +787,44 @@ watch(
         });
         previousTasks = next;
         const svg = drawing.value;
+
+        const nextRisks = new Map<SetupRisk, string>();
+        risks.value.forEach((risk, i) => {
+            if (!risk.title.trim()) {
+                return;
+            }
+
+            const signature = [risk.owner, risk.result, risk.day].join('/');
+            nextRisks.set(risk, signature);
+
+            if (
+                step.value !== 7 ||
+                previousRisks.get(risk) === signature ||
+                !svg?.getClientRects().length ||
+                !svg.animate ||
+                reducedMotion.value === 'reduce'
+            ) {
+                return;
+            }
+
+            const groups = riskReveal(marks, String.fromCharCode(65 + i));
+
+            if (!groups) {
+                return;
+            }
+
+            if (
+                props.inline &&
+                !previousRisks.has(risk) &&
+                current.value?.risk &&
+                svg.getBoundingClientRect().top < 0
+            ) {
+                svg.scrollIntoView({ block: 'start' });
+            }
+
+            animateRisk(svg, groups);
+        });
+        previousRisks = nextRisks;
 
         if (
             !svg ||
@@ -893,6 +936,48 @@ const ready = computed(
         !missing.value.some(Boolean) &&
         sheet.value.length > 0,
 );
+const review = computed(() =>
+    dayZeroReview({
+        goal: goal.value,
+        days: days.value,
+        measure: measure.value,
+        target: target.value ?? 0,
+        baseline: baseline.value,
+        tasks: tasks.value,
+        names: names.value,
+        risks: risks.value,
+        forecast: forecast.value,
+    }),
+);
+const sceneIndex = ref(-1);
+const scene = computed(() => review.value.scenes[sceneIndex.value]);
+let timer: ReturnType<typeof setTimeout> | undefined;
+function finishReview() {
+    clearTimeout(timer);
+    sceneIndex.value = -1;
+}
+function playReview() {
+    finishReview();
+
+    if (!ready.value || step.value !== 9 || reducedMotion.value === 'reduce') {
+        return;
+    }
+
+    const advanceScene = () => {
+        if (sceneIndex.value + 1 >= review.value.scenes.length) {
+            finishReview();
+
+            return;
+        }
+
+        sceneIndex.value++;
+        timer = setTimeout(advanceScene, 1800);
+    };
+    advanceScene();
+}
+watch([step, ready, reducedMotion], playReview, { flush: 'post' });
+useEventListener('beforeprint', finishReview);
+onBeforeUnmount(finishReview);
 function create() {
     if (!ready.value || saving.value) {
         return;
@@ -907,6 +992,7 @@ function create() {
         return;
     }
 
+    finishReview();
     saving.value = true;
     router.post(createPlan.url(), payload.value, {
         onError: (errors) => {
@@ -919,6 +1005,7 @@ function create() {
 }
 function printPlan() {
     if (ready.value) {
+        finishReview();
         window.print();
     }
 }
@@ -934,7 +1021,7 @@ const view = computed(() =>
                   : '31 82 347 234',
               '94 79 533 379',
               '595 80 126 390',
-              '31 299 690 143',
+              '31 299 690 273',
               '88 481 633 91',
           ][
               guided.value &&
@@ -987,6 +1074,21 @@ const view = computed(() =>
                     >
                         {{ item.text }}
                     </component>
+                    <rect
+                        v-if="scene"
+                        :key="scene.title"
+                        class="review-highlight"
+                        aria-hidden="true"
+                        :x="scene.box[0]"
+                        :y="scene.box[1]"
+                        :width="scene.box[2]"
+                        :height="scene.box[3]"
+                        rx="2"
+                        fill="#13b981"
+                        fill-opacity=".14"
+                        stroke="#00805d"
+                        stroke-width="2.5"
+                    />
                 </svg>
                 <p role="status">
                     {{
@@ -1217,7 +1319,9 @@ const view = computed(() =>
                     </button>
                 </form>
                 <template v-else
-                    ><h2>{{ chapters[step - 1] }}</h2>
+                    ><h2 v-if="step !== 9 || !ready">
+                        {{ chapters[step - 1] }}
+                    </h2>
                     <template v-if="step === 1">
                         <label
                             >Wildly important goal<textarea
@@ -1477,19 +1581,45 @@ const view = computed(() =>
                                 Finish {{ chapters[i] }} →
                             </button></template
                         >
-                        <p v-if="ready">
-                            Your plan starts with zero completed tasks. Print a
-                            copy now or begin updating the plan in Studio.
-                        </p>
+                        <section
+                            v-if="ready"
+                            class="rounded-xl bg-teal-950 p-5 text-white"
+                        >
+                            <p
+                                class="mb-2 text-xs font-semibold tracking-widest text-teal-100 uppercase"
+                            >
+                                Day 0
+                                {{
+                                    scene
+                                        ? ' · ' +
+                                          (sceneIndex + 1) +
+                                          ' of ' +
+                                          review.scenes.length
+                                        : ' · Review complete'
+                                }}
+                            </p>
+                            <h2>{{ scene?.title ?? 'Your plan is ready.' }}</h2>
+                            <p class="mt-2">
+                                {{ scene?.detail ?? review.summary }}
+                            </p>
+                        </section>
+                        <button
+                            v-if="ready && reducedMotion !== 'reduce'"
+                            @click="scene ? finishReview() : playReview()"
+                        >
+                            {{
+                                scene ? 'Skip highlights' : 'Replay highlights'
+                            }}
+                        </button>
                         <button
                             :disabled="!ready"
                             class="primary"
                             @click="printPlan"
                         >
-                            Print Day 0
+                            Print my plan
                         </button>
                         <button :disabled="!ready || saving" @click="create">
-                            Start Day 1 in Studio
+                            Start Day 1
                         </button>
                     </template>
                 </template>
@@ -1658,7 +1788,26 @@ fieldset {
         order: 3;
     }
 }
+@media (prefers-reduced-motion: no-preference) {
+    .review-highlight {
+        animation: highlight-plan 1.8s ease-in-out both;
+        pointer-events: none;
+    }
+    @keyframes highlight-plan {
+        0%,
+        100% {
+            opacity: 0;
+        }
+        15%,
+        85% {
+            opacity: 1;
+        }
+    }
+}
 @media print {
+    .review-highlight {
+        display: none;
+    }
     nav,
     aside,
     footer,

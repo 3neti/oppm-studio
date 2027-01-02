@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    dayZeroReview,
+    riskReveal,
     taskReveal,
     landingSheet,
     dayZeroSheet,
@@ -95,4 +97,79 @@ test('only the changed task is traced, from its objective through scheduled squa
     ]);
     assert.deepEqual(taskReveal(marks, [2]), []);
     assert.deepEqual(taskReveal(marks, []), []);
+});
+
+test('a risk reveals only its linked marks even when the earlier deadline sorts first', () => {
+    const text = (x, y, text) => ({ tag: 'text', attrs: { x, y }, text });
+    const marks = [
+        text(97, 330, 'A'),
+        text(97, 339.75, 'B'),
+        text(110, 339.75, 'Assets missing'),
+        { tag: 'circle', attrs: { cx: 76, cy: 337.15 } },
+        text(624, 339.75, 'A'),
+        text(700, 339.75, 'R'),
+        text(97, 547, 'Risk B'),
+        text(154, 547, 'Day 2'),
+        text(97, 556.75, 'Risk A'),
+        { tag: 'rect', attrs: { x: 621.5, y: 332.25 } },
+        { tag: 'rect', attrs: { x: 94, y: 539.5 } },
+    ];
+    assert.deepEqual(riskReveal(marks, 'B'), {
+        row: [1, 2],
+        impact: [3],
+        roles: [4, 5, 9],
+        summary: [6, 7, 10],
+    });
+    assert.equal(riskReveal(marks, 'C'), null);
+    assert.deepEqual(riskReveal(marks.slice(0, 6), 'A').summary, []);
+});
+
+test('Day 0 highlights follow the plan and prioritize the earliest risk review', () => {
+    const plan = {
+        goal: 'Sell shirts',
+        measure: 'Shirts sold',
+        days: 30,
+        baseline: 20,
+        target: 100,
+        names: ['Ana', 'Ben', 'Cara'],
+        tasks: ['Follow up', 'Post'].map((title, i) => ({
+            title,
+            owner: i + 1,
+            start: 1,
+            end: 30,
+            lead: title,
+        })),
+        risks: [
+            { title: 'Prospects', day: 3 },
+            { title: 'Photos', day: 2 },
+        ],
+        forecast: 'Check on Day 14',
+    };
+    const review = dayZeroReview(plan);
+    assert.equal(
+        review.summary,
+        '30 days. 2 daily commitments. 80 shirts to go.',
+    );
+    assert.deepEqual(
+        review.scenes.map((s) => s.title),
+        [
+            'Your goal',
+            'Scoreboard',
+            'Scheduled work',
+            'Accountability',
+            'Risks',
+            'Summary & Forecast',
+        ],
+    );
+    assert.match(review.scenes[4].detail, /Day 2.*Photos/);
+    assert.equal(plan.risks[0].day, 3);
+    const short = dayZeroReview({
+        ...plan,
+        days: 1,
+        baseline: 100,
+        risks: [],
+        tasks: [plan.tasks[0]],
+    });
+    assert.equal(short.scenes.length, 5);
+    assert.equal(short.summary, '1 day. 1 scheduled task. Target reached.');
 });
