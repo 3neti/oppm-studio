@@ -60,3 +60,31 @@ export function wigSuggestion(goal: string) {
             (days === 1 ? ' day.' : ' days.'),
     };
 }
+
+// Only a complete goal can advance the guide. Partial matches are display-only.
+export function goalPreview(input: string) {
+    const goal = input.trim().replace(/\s+/g, ' ');
+
+    if (!goal) {
+        return null;
+    }
+
+    const complete = wigSuggestion(goal);
+
+    if (complete) {
+        return { goal, ...complete };
+    }
+
+    const prefix = goal.split(/\s+(?:in|within|over|by day)\b/i)[0];
+    const partial = wigSuggestion(prefix + ' in 1 day');
+    const count = goal.match(
+        /^(?:(?:i|we) (?:want|need|plan|aim) to )?(?:sell|plant|deliver|ship|recruit|train|complete) ([1-9]\d{0,8})$/i,
+    );
+
+    return {
+        goal,
+        measure: partial?.measure,
+        target: partial?.target ?? (count ? Number(count[1]) : undefined),
+        days: undefined,
+    };
+}

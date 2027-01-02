@@ -26,6 +26,7 @@ const props = defineProps<{
     focus: boolean;
     hasWork: boolean;
     initialGoal?: string;
+    inline?: boolean;
 }>();
 const step = defineModel<number>({ required: true });
 const chaptersNav = ref<HTMLElement>();
@@ -64,6 +65,8 @@ const project = ref(''),
     measure = ref(''),
     target = ref<number>(),
     forecast = ref('');
+const emit = defineEmits<{ goalChange: [goal: string] }>();
+watch(goal, (value) => emit('goalChange', value));
 const objectives = ref<{ label: string; target: string }[]>([]);
 const task = () => ({ title: '', start: 1, end: 1, result: 0, owner: 0 });
 const tasks = ref<SetupTask[]>([task()]);
@@ -496,7 +499,11 @@ watch(
         const nav = chaptersNav.value;
 
         if (nav && window.matchMedia('(max-width: 820px)').matches) {
-            nav.closest('dialog')?.scrollTo(0, 0);
+            if (props.inline) {
+                nav.closest('main')?.scrollIntoView({ block: 'start' });
+            } else {
+                nav.closest('dialog')?.scrollTo(0, 0);
+            }
         }
     },
     { flush: 'post' },
@@ -811,7 +818,7 @@ const view = computed(() =>
 );
 </script>
 <template>
-    <div class="builder">
+    <div class="builder" :class="{ inlinePlan: inline }">
         <nav aria-label="Plan sections" ref="chaptersNav">
             <button
                 class="mr-auto"
@@ -1461,6 +1468,17 @@ fieldset {
 }
 [role='alert'] {
     color: #983708;
+}
+@media screen and (min-width: 821px) {
+    .inlinePlan .workspace {
+        grid-template-columns: minmax(320px, 29%) minmax(0, 1fr);
+    }
+    .inlinePlan aside {
+        grid-area: 1/1;
+    }
+    .inlinePlan .sheet {
+        grid-area: 1/2;
+    }
 }
 @media (max-width: 820px) {
     nav {

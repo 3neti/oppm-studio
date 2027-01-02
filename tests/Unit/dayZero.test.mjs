@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    landingSheet,
     dayZeroSheet,
     openingSheet,
 } from '../../resources/js/composables/dayZero.ts';
@@ -47,4 +48,32 @@ test('personalized Day 0 print changes only the date and keeps the original Day 
     );
     assert.equal(marks[0].text, 'Day 1 of 10');
     assert.equal(sheet[0].attrs.fill, '#103e36');
+});
+
+test('landing preview replaces demo data and redraws the timeline without mutating the demo', () => {
+    const demo = [
+        {
+            tag: 'line',
+            attrs: { x1: 359.625, x2: 359.625, y1: 96, y2: 311.25 },
+        },
+        { tag: 'text', attrs: { x: 175, y: 75 }, text: 'Example' },
+    ];
+
+    for (const days of [undefined, 1, 7, 30, 36]) {
+        const marks = landingSheet(demo, {
+            goal: 'Sell 100 shirts',
+            target: 100,
+            measure: 'Shirts sold',
+            days,
+        });
+        assert.equal(marks.filter((m) => m.attrs.transform).length, days ?? 0);
+        assert.equal(
+            marks.filter((m) => m.tag === 'line').length,
+            2 * ((days ?? 1) - 1),
+        );
+        assert.ok(!marks.some((m) => m.text === 'Example'));
+        assert.ok(marks.some((m) => m.text === '100'));
+    }
+
+    assert.equal(demo[1].text, 'Example');
 });

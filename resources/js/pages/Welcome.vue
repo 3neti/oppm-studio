@@ -22,7 +22,13 @@ import {
     ZoomIn,
     ZoomOut,
 } from '@lucide/vue';
-import { computed, nextTick, onUnmounted, ref } from 'vue';
+import {
+    defineAsyncComponent,
+    computed,
+    nextTick,
+    onUnmounted,
+    ref,
+} from 'vue';
 import DayZeroWalkthrough from '@/components/DayZeroWalkthrough.vue';
 import ExampleSchedule from '@/components/ExampleSchedule.vue';
 import ExampleSheet from '@/components/ExampleSheet.vue';
@@ -31,7 +37,8 @@ import LaunchFilm from '@/components/LaunchFilm.vue';
 import MagnifiedSheet from '@/components/MagnifiedSheet.vue';
 import OrderReview from '@/components/OrderReview.vue';
 import ReturningPlan from '@/components/ReturningPlan.vue';
-import { wigSuggestion } from '@/composables/wigSuggestion';
+import { landingSheet } from '@/composables/dayZero';
+import { goalPreview, wigSuggestion } from '@/composables/wigSuggestion';
 import { article, publications, studio, myProjects } from '@/routes';
 import { download } from '@/routes/examples';
 import { startExample } from '@/routes/studio';
@@ -73,7 +80,58 @@ const props = defineProps<{
     missingPlan: boolean;
     currencies: string[];
 }>();
+const DayZeroBuilder = defineAsyncComponent(
+    () => import('@/components/DayZeroBuilder.vue'),
+);
+const planning = ref(false);
 const openingGoal = ref('');
+const setupGoal = ref('');
+const setupVersion = ref(0);
+const setupStep = ref(1);
+const focused = ref(false);
+const conversation = ref<HTMLElement>();
+function resumeConversation() {
+    planning.value = true;
+    nextTick(() => {
+        const panel = conversation.value;
+        panel?.scrollIntoView({ block: 'start' });
+        panel
+            ?.querySelector<HTMLElement>(
+                'aside input,aside textarea,aside select,aside button',
+            )
+            ?.focus({ preventScroll: true });
+    });
+}
+function startConversation() {
+    const goal = openingGoal.value.trim();
+
+    if (!goal) {
+        return;
+    }
+
+    if (!setupVersion.value || goal !== setupGoal.value.trim()) {
+        if (
+            setupVersion.value &&
+            !window.confirm(
+                'Replace your unfinished guided plan? Cancel to keep your answers.',
+            )
+        ) {
+            return;
+        }
+
+        setupVersion.value++;
+        setupGoal.value = goal;
+        setupStep.value = 1;
+        focused.value = window.matchMedia('(max-width: 820px)').matches;
+    }
+
+    resumeConversation();
+}
+function pauseConversation() {
+    openingGoal.value = setupGoal.value;
+    planning.value = false;
+    nextTick(() => document.getElementById('opening-goal')?.focus());
+}
 const interpretation = computed(() => wigSuggestion(openingGoal.value.trim()));
 const tour = ref<InstanceType<typeof DayZeroWalkthrough>>();
 const index = ref(0);
@@ -103,9 +161,19 @@ const sheet = computed(
             props.orderReviews.find((r) => r.day === reviewDay.value)) ||
         current.value,
 );
-const title = computed(() => current.value.title);
+const draft = computed(() => goalPreview(openingGoal.value));
+const displayed = computed(() =>
+    draft.value && orders.value
+        ? landingSheet(orders.value.elements, draft.value)
+        : sheet.value.elements,
+);
+const title = computed(() =>
+    draft.value ? 'Your Day 0 preview' : current.value.title,
+);
 const sheetTitle = computed(() =>
-    featured.value ? title.value + ' · Day ' + reviewDay.value : title.value,
+    featured.value && !draft.value
+        ? title.value + ' · Day ' + reviewDay.value
+        : title.value,
 );
 const viewer = ref<HTMLDialogElement>();
 const zoom = ref(1);
@@ -264,7 +332,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
 }
 </script>
 <template>
-    <div class="landing min-h-dvh">
+    <div class="landing min-h-dvh" :class="{ planning }">
         <Head title="OPPM Studio · One-page project plans" />
         <header class="border-b border-[#dae3df] bg-white">
             <div
@@ -325,7 +393,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                 </nav>
             </div>
         </header>
-        <div class="wrap">
+        <div v-show="!planning" class="wrap">
             <ReturningPlan :active="activePlan" :missing="missingPlan" />
         </div>
         <DayZeroWalkthrough
@@ -338,10 +406,55 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                 openExample('explore');
             "
         />
+        <main
+            v-if="setupVersion"
+            v-show="planning"
+            ref="conversation"
+            class="wrap conversation"
+        >
+            <div
+                class="flex flex-wrap items-center justify-between gap-2 border-b border-teal-900/10 bg-[#edf6f1] px-3 py-2 sm:px-5"
+            >
+                <h1
+                    class="min-w-0 flex-1 truncate text-base font-semibold tracking-normal"
+                    :title="setupGoal"
+                >
+                    {{ setupGoal || 'Your Day 0 plan' }}
+                </h1>
+                <div class="flex items-center gap-1 text-sm font-semibold">
+                    <button
+                        v-for="mode in ['Paper', 'Focus']"
+                        :key="mode"
+                        class="rounded-lg px-3 py-2 aria-pressed:bg-teal-900 aria-pressed:text-white"
+                        :aria-pressed="focused === (mode === 'Focus')"
+                        @click="focused = mode === 'Focus'"
+                    >
+                        {{ mode }}
+                    </button>
+                    <button
+                        title="Keep your answers while this page stays open"
+                        class="px-2 py-2 underline underline-offset-4"
+                        @click="pauseConversation"
+                    >
+                        Pause
+                    </button>
+                </div>
+            </div>
+            <DayZeroBuilder
+                :key="setupVersion"
+                v-model="setupStep"
+                :initial-goal="setupGoal"
+                :focus="focused"
+                :has-work="!!hasWork"
+                inline
+                @goal-change="setupGoal = $event"
+            />
+        </main>
         <form
+            v-show="!planning"
             v-if="orders"
             class="wrap mt-5 rounded-2xl border border-teal-900/15 bg-[#edf6f1] p-5 sm:p-7"
-            @submit.prevent="tour?.begin(openingGoal.trim())"
+            @submit.prevent="startConversation"
         >
             <label
                 for="opening-goal"
@@ -363,7 +476,11 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                     :disabled="!openingGoal.trim()"
                     class="flex items-center justify-center gap-2 rounded-lg bg-teal-900 px-5 py-3 font-semibold text-white hover:bg-teal-800 disabled:opacity-70"
                 >
-                    Let’s build your plan
+                    {{
+                        setupVersion && openingGoal.trim() === setupGoal.trim()
+                            ? 'Resume my plan'
+                            : 'Let’s build your plan'
+                    }}
                     <ArrowRight :size="18" aria-hidden="true" />
                 </button>
             </div>
@@ -377,9 +494,38 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                     'Start with one sentence. We’ll build your printable plan one question at a time.'
                 }}
             </p>
+            <button
+                v-if="
+                    setupVersion &&
+                    (!openingGoal.trim() ||
+                        openingGoal.trim() !== setupGoal.trim())
+                "
+                type="button"
+                class="mt-3 text-sm font-semibold text-teal-900 underline"
+                @click="resumeConversation"
+            >
+                Resume previous answers
+            </button>
         </form>
-        <main class="wrap stage">
-            <section>
+        <main
+            v-show="!planning"
+            class="wrap stage"
+            :class="{ 'live-preview': draft }"
+        >
+            <section v-if="draft" class="hidden lg:block">
+                <h1>Your plan,<br /><em>taking shape.</em></h1>
+                <p class="mt-5 text-lg text-teal-950">
+                    {{
+                        interpretation?.question ||
+                        'Include a quantity and a deadline to see your target and timeline.'
+                    }}
+                </p>
+                <p class="mt-3 text-sm text-slate-600">
+                    Choose “Let’s build your plan” to continue. Your starting
+                    count and tasks are still open.
+                </p>
+            </section>
+            <section v-else>
                 <h1 v-if="featured">On schedule. <em>Off target.</em></h1>
                 <h1 v-else>Your project,<br /><em>on one page.</em></h1>
                 <div v-if="featured" class="intro">
@@ -480,7 +626,17 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                         >
                             {{ title }}
                         </h2>
-                        <p class="text-xs text-[#58716a]">
+                        <p v-if="draft" class="text-sm text-teal-800">
+                            {{ draft.measure || 'Goal' }} ·
+                            {{ draft.target ?? 'Add a target' }} ·
+                            {{
+                                draft.days
+                                    ? draft.days +
+                                      (draft.days === 1 ? ' day' : ' days')
+                                    : 'Add a deadline'
+                            }}
+                        </p>
+                        <p v-else class="text-xs text-[#58716a]">
                             {{ current.tasks }} tasks &nbsp;·&nbsp;
                             {{ current.duration
                             }}<span v-if="featured"> · Simulation</span>
@@ -497,7 +653,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                     </button>
                 </div>
                 <OrderReview
-                    v-if="featured"
+                    v-if="featured && !draft"
                     v-model="reviewDay"
                     :score="sheet.score"
                     :busy="busy"
@@ -505,11 +661,23 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                 <div class="desk">
                     <MagnifiedSheet
                         :title="sheetTitle"
-                        :elements="sheet.elements"
+                        :elements="displayed"
                         @enlarge="enlarge"
                     />
                 </div>
-                <div class="actions">
+                <div
+                    v-if="draft"
+                    class="flex flex-wrap items-center justify-between gap-3 p-4 text-sm"
+                >
+                    <span>Previewed in this browser.</span
+                    ><button
+                        class="font-semibold text-teal-900 underline"
+                        @click="openingGoal = ''"
+                    >
+                        Clear and show demos
+                    </button>
+                </div>
+                <div v-else class="actions">
                     <a
                         :href="download.url([sheet.key, 'pdf'])"
                         aria-label="Download PDF"
@@ -531,7 +699,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                 </div>
                 <GuestPrivacy landing :disabled="busy" />
             </section>
-            <div class="under">
+            <div v-if="!draft" class="under">
                 <p aria-live="polite">{{ current.goal }}</p>
                 <a
                     :href="download.url([sheet.key, 'yaml'])"
@@ -828,7 +996,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                 </button>
             </div>
             <OrderReview
-                v-if="featured"
+                v-if="featured && !draft"
                 v-model="reviewDay"
                 :score="sheet.score"
                 :busy="busy"
@@ -843,10 +1011,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                     class="mx-auto"
                     :style="{ width: zoom * 100 + '%', minWidth: '760px' }"
                 >
-                    <ExampleSheet
-                        :title="sheetTitle"
-                        :elements="sheet.elements"
-                    />
+                    <ExampleSheet :title="sheetTitle" :elements="displayed" />
                 </div>
             </div>
         </dialog>
@@ -862,6 +1027,44 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
 .wrap {
     width: min(91%, clamp(1060px, 123vh, 1360px));
     margin: auto;
+}
+.conversation.wrap {
+    width: min(96%, 1440px);
+    margin: 14px auto;
+    border-radius: 16px;
+    border: 1px solid #d4dfda;
+    overflow: hidden;
+    background: white;
+}
+.conversation h1 {
+    font-size: 18px;
+    letter-spacing: -0.02em;
+    line-height: 1.4;
+}
+@media (max-width: 640px) {
+    .conversation h1 {
+        flex-basis: 100%;
+        font-size: 16px;
+    }
+}
+@media print {
+    :global(body:has(.planning)) {
+        page: day-zero;
+    }
+    .planning > header,
+    .conversation > div:first-child {
+        display: none;
+    }
+    .planning {
+        min-height: 0;
+        background: white;
+    }
+    .conversation.wrap {
+        border: none;
+        margin: 0;
+        width: 100%;
+        overflow: visible;
+    }
 }
 .stage {
     display: grid;
@@ -969,6 +1172,25 @@ button:disabled {
 .expand {
     font-size: 13px;
     padding: 0 11px;
+}
+.live-preview .desk {
+    padding: clamp(8px, 1vw, 16px);
+}
+.live-preview.stage {
+    padding-top: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .live-preview .desk :deep(svg text[fill='#006750']) {
+        animation: ink 0.22s ease-out;
+    }
+    @keyframes ink {
+        from {
+            opacity: 0.3;
+        }
+        to {
+            opacity: 1;
+        }
+    }
 }
 .desk {
     background-color: #e9f0ed;
