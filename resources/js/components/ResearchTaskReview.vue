@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, nextTick } from 'vue';
+import { computed, ref, nextTick, watch } from 'vue';
 import {
     reviewedResearch,
     researchRoster,
@@ -7,11 +7,24 @@ import {
 } from '@/composables/planningBrief';
 import type {
     ResearchDecision,
+    ResearchMember,
     ResearchTask,
     DiscoveryReport,
 } from '@/composables/planningBrief';
+import type { RaciProposal } from '@/composables/researchRaci';
+import { raciCoverage } from '@/composables/researchRaci';
 import type ExampleSheet from './ExampleSheet.vue';
 import LiveResearchSheet from './LiveResearchSheet.vue';
+import ResearchCoverage from './ResearchCoverage.vue';
+import ResearchRaci from './ResearchRaci.vue';
+import ResearchTeam from './ResearchTeam.vue';
+const sheet = ref<InstanceType<typeof LiveResearchSheet>>();
+const limit = ref(1);
+const proposals = ref<RaciProposal[]>([]);
+const team = defineModel<ResearchMember[]>('team', { required: true });
+watch(team, () => {
+    proposals.value = [];
+});
 const props = defineProps<{
     leader: string;
     tasks: ResearchTask[];
@@ -34,7 +47,11 @@ const rows = computed(() =>
 );
 const cards = ref<HTMLElement[]>([]);
 const notice = ref('');
-function selectRow(i: number, patch?: Partial<ResearchTask>) {
+function selectRow(
+    i: number,
+    patch?: Partial<ResearchTask>,
+    scroll = !patch || !('owners' in patch),
+) {
     if (editing.value && editing.value.index !== i) {
         notice.value =
             'Save or cancel changes to task ' +
@@ -54,7 +71,7 @@ function selectRow(i: number, patch?: Partial<ResearchTask>) {
         };
     }
 
-    if (patch && 'owners' in patch) {
+    if (!scroll) {
         return;
     }
 
@@ -101,7 +118,13 @@ function retainedTasks(edit?: { index: number; task: ResearchTask }) {
         )
         .filter((_, index) => decisions.value[index]?.status !== 'rejected');
 }
-const roster = computed(() => researchRoster(props.leader, retainedTasks()));
+const assigned = computed(() => researchRoster(props.leader, retainedTasks()));
+const roster = computed(() =>
+    researchRoster(props.leader, retainedTasks(), team.value),
+);
+const report = computed(() =>
+    raciCoverage(rows.value, props.leader, roster.value, limit.value),
+);
 function save() {
     if (!editing.value) {
         return;
@@ -140,7 +163,7 @@ function save() {
 
     const revised = retainedTasks(editing.value);
 
-    if (researchRoster(props.leader, revised).length > 8) {
+    if (researchRoster(props.leader, revised, team.value).length > 8) {
         notice.value =
             'Use up to eight people including the project leader. Choose a name from the team roster.';
 
@@ -167,7 +190,9 @@ function save() {
         :inert="busy"
     >
         <LiveResearchSheet
+            ref="sheet"
             :roster="roster"
+            :team="team"
             :leader="leader"
             :elements="elements"
             :notice="notice"
@@ -176,7 +201,25 @@ function save() {
             :months="months"
             :active="editing?.index ?? active"
             :count="summary.kept.length"
-        />
+        >
+            <ResearchTeam
+                v-model="team"
+                :assigned="assigned"
+                :disabled="!!editing"
+            />
+            <ResearchCoverage
+                :report="report"
+                :team="team"
+                :months="months"
+                :rows="rows"
+                @stage="(i, patch) => selectRow(i, patch, true)"
+                v-model:limit="limit"
+                :leader="leader"
+                :editing="editing?.index"
+                :pending="summary.pending"
+                @inspect="(index) => sheet?.openOwners(index, 'R')"
+            />
+        </LiveResearchSheet>
         <div class="min-w-0 space-y-3">
             <div class="rounded-xl bg-teal-950 p-4 text-white">
                 <h3 class="text-lg font-semibold">Review research tasks</h3>
@@ -190,6 +233,19 @@ function save() {
                     {{ summary.rejected }} rejected ·
                     {{ summary.pending }} undecided
                 </p>
+            </div>
+            <div v-if="!editing" class="flex flex-wrap items-center gap-2">
+                <ResearchRaci
+                    v-model="proposals"
+                    :team="team"
+                    :tasks="retainedTasks()"
+                />
+                <span
+                    v-if="proposals.length"
+                    class="text-xs text-teal-800"
+                    role="status"
+                    >Use Review RACI on each suggested task.</span
+                >
             </div>
             <article
                 v-for="(original, i) in tasks"
@@ -270,6 +326,17 @@ function save() {
                         </details>
                     </div>
                     <div v-if="!editing" class="flex flex-wrap gap-2">
+                        <ResearchRaci
+                            v-if="
+                                decisions[i]?.status !== 'rejected' &&
+                                proposals.some((p) => p.title === rows[i].title)
+                            "
+                            v-model="proposals"
+                            :index="i"
+                            :tasks="tasks.map((_, j) => displayed(j))"
+                            :team="team"
+                            @stage="(owners) => selectRow(i, { owners }, true)"
+                        />
                         <button
                             v-if="!decisions[i]"
                             @click="decide(i, { status: 'accepted' })"
@@ -365,11 +432,18 @@ function save() {
                 Rejected tasks are excluded.
             </p>
             <div class="flex flex-wrap gap-3">
+                <p class="w-full text-sm" role="status">
+                    RACI review · {{ report.defaults }} tasks using defaults ·
+                    {{ report.conflicts }} conflicts ·
+                    {{ report.overlaps }} people above limit
+                </p>
                 <button :disabled="!!editing" @click="emit('back')">
                     Revise inputs</button
                 ><button
                     class="primary"
-                    :disabled="!summary.ready || !!editing"
+                    :disabled="
+                        !summary.ready || !!editing || !!report.conflicts
+                    "
                     @click="emit('preview')"
                 >
                     {{ busy ? 'Building…' : 'Preview Day 0 OPPM' }}

@@ -313,3 +313,12 @@ test('project team keeps leader first and reuses names across roles without mixi
     ]), ['Lina Cruz', 'Marco Reyes', 'Ana Lim']);
     assert.deepEqual(researchRoster('Sam Lee', []), ['Sam Lee']);
 });
+
+test('defined team members can be selected before assigning any tasks', () => {
+    const team = [
+        { name: 'Lina Cruz', code: 'LC', role: 'Project Leader' },
+        { name: 'Ana Lim', code: 'AML', role: 'Test Lead' },
+    ];
+    assert.deepEqual(researchRoster('Lina Cruz', [], team), ['Lina Cruz', 'Ana Lim']);
+    assert.deepEqual(researchRoster('Lina Cruz', [{ owners: { R: 'ana lim', C: 'Sam Lee' } }], team), ['Lina Cruz', 'Ana Lim', 'Sam Lee']);
+});

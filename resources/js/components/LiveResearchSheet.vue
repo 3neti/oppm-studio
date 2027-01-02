@@ -4,11 +4,13 @@ import { researchRange, researchRoles } from '@/composables/planningBrief';
 import type {
     liveResearchRows,
     ResearchTask,
+    ResearchMember,
 } from '@/composables/planningBrief';
 import { top, height } from '@/composables/sheetGeometry';
 import ExampleSheet from './ExampleSheet.vue';
 const props = defineProps<{
     roster: string[];
+    team: ResearchMember[];
     leader: string;
     elements: InstanceType<typeof ExampleSheet>['$props']['elements'];
     rows: ReturnType<typeof liveResearchRows>;
@@ -17,6 +19,11 @@ const props = defineProps<{
     count: number;
     notice: string;
 }>();
+function profile(name: string) {
+    return props.team.find(
+        (member) => member.name.toLowerCase() === name.toLowerCase(),
+    );
+}
 const people = ref(false);
 type Role = keyof typeof researchRoles;
 const menu = ref<Role>();
@@ -40,6 +47,7 @@ watch([people, () => props.active], () => {
     menu.value = undefined;
 });
 const roles = Object.keys(researchRoles) as Role[];
+defineExpose({ openOwners });
 function openOwners(index: number, role: Role) {
     emit('select', index);
     nextTick(() => {
@@ -276,6 +284,7 @@ function lines(title: string) {
             <strong class="text-teal-950"
                 >Live OPPM · {{ count }} of {{ rows.length }} included</strong
             >
+            <slot />
             <button
                 type="button"
                 class="cursor-pointer text-xs font-semibold text-teal-800 underline"
@@ -456,12 +465,14 @@ function lines(title: string) {
                             font-weight="bold"
                             font-size="6"
                             >{{
+                                profile(person(row, role))?.code ||
                                 person(row, role)
                                     .split(/\s+/)
                                     .map((word) => word[0])
                                     .join('')
                                     .slice(0, 3)
-                                    .toUpperCase() || '+'
+                                    .toUpperCase() ||
+                                '+'
                             }}</text
                         >
                     </g>
@@ -610,7 +621,13 @@ function lines(title: string) {
                             :aria-pressed="person(rows[active], role) === name"
                             @click="chooseMember(active, role, name)"
                         >
-                            {{ name }}
+                            {{ name
+                            }}<span
+                                v-if="profile(name)"
+                                class="block text-xs font-normal text-teal-800"
+                                >{{ profile(name)?.code }}
+                                {{ profile(name)?.role }}</span
+                            >
                         </button>
                         <button
                             type="button"

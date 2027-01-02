@@ -25,7 +25,12 @@ final class PlanningService
         $validated = Validator::make(['document' => $document], [
             'document' => 'required|array:brief',
             'document.brief' => 'required|array:goal,outcome,duration,start_date,project_leader,constraints,checkpoint,risk_response,research,evidence,recovery,discovery',
-            'document.brief.discovery' => 'sometimes|required|array:sources,questions,uncertainty,reviewer,focus,tasks',
+            'document.brief.discovery' => 'sometimes|required|array:sources,questions,uncertainty,reviewer,focus,tasks,team',
+            'document.brief.discovery.team' => 'sometimes|required|list|min:1|max:8',
+            'document.brief.discovery.team.*' => 'array:name,code,role',
+            'document.brief.discovery.team.*.name' => 'required|string|max:24|distinct:ignore_case',
+            'document.brief.discovery.team.*.code' => 'required|string|distinct|regex:/^[A-Z][A-Z0-9]{0,2}$/D',
+            'document.brief.discovery.team.*.role' => 'sometimes|required|string|max:48',
             'document.brief.discovery.tasks' => 'sometimes|required|list|min:2|max:12',
             'document.brief.discovery.tasks.*' => 'required|array:title,start_month,end_month,source,rationale,objective,owners',
             'document.brief.discovery.tasks.*.owners' => 'sometimes|array:R,A,C,I',

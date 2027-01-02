@@ -14,6 +14,7 @@ import type {
     BriefDuration,
     ResearchTask,
     ResearchDecision,
+    ResearchMember,
 } from '@/composables/planningBrief';
 import { wigSuggestion } from '@/composables/wigSuggestion';
 import { draft } from '@/routes/planning';
@@ -43,6 +44,7 @@ const unit = ref<BriefDuration['unit']>(
         'day',
 );
 const decisions = ref<Record<number, ResearchDecision>>({});
+const team = ref<ResearchMember[]>(seed.discovery?.team ?? []);
 const reviewing = ref(false);
 const months = computed(
     () => (length.value ?? 0) * (unit.value === 'year' ? 12 : 1),
@@ -59,7 +61,7 @@ function showForm(tasks: boolean) {
 }
 function back() {
     if (
-        Object.keys(decisions.value).length &&
+        (team.value.length || Object.keys(decisions.value).length) &&
         !window.confirm(
             'Return to the brief and discard task decisions and draft inputs?',
         )
@@ -136,7 +138,11 @@ async function preview(initial = false) {
                 return;
             }
 
-            brief.discovery = { ...seed.discovery, tasks: reviewState.kept };
+            brief.discovery = {
+                ...seed.discovery,
+                tasks: reviewState.kept,
+                ...(team.value.length ? { team: team.value } : {}),
+            };
         }
 
         const res = await fetch(draft.url(), {
@@ -220,6 +226,7 @@ function download() {
         <ResearchTaskReview
             v-if="!result && reviewing && seed.discovery?.tasks"
             v-model="decisions"
+            v-model:team="team"
             :tasks="seed.discovery.tasks"
             :leader="leader.trim().slice(0, 24)"
             :elements="sheet"
@@ -246,7 +253,11 @@ function download() {
                 >
             </p>
             <label
-                >Project leader<input v-model="leader" required maxlength="36"
+                >Project leader<input
+                    v-model="leader"
+                    :readonly="!!team.length"
+                    required
+                    maxlength="36"
             /></label>
             <label
                 >Start date<input v-model="start" type="date" required

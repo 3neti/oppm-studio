@@ -19,11 +19,16 @@ export type ResearchTask = {
     source: number;
     rationale: string;
 };
-export function researchRoster(leader: string, tasks: ResearchTask[]) {
+export function researchRoster(
+    leader: string,
+    tasks: ResearchTask[],
+    team: ResearchMember[] = [],
+) {
     const names = new Map<string, string>();
 
     for (const name of [
         leader,
+        ...team.map((member) => member.name),
         ...tasks.flatMap((task) => Object.values(task.owners ?? {})),
     ]) {
         const key = name.trim().toLowerCase();
@@ -35,7 +40,9 @@ export function researchRoster(leader: string, tasks: ResearchTask[]) {
 
     return [...names.values()];
 }
+export type ResearchMember = { name: string; code: string; role?: string };
 export type DiscoveryReport = {
+    team?: ResearchMember[];
     tasks?: ResearchTask[];
     focus?: 'completion' | 'evidence' | 'research' | 'checkpoint';
     sources: { title: string; url: string; checked: string; finding: string }[];

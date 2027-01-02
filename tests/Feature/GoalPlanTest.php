@@ -115,3 +115,24 @@ it('retains individual research owners and rejects conflicting assignments', fun
     $brief['discovery']['tasks'][2]['owners']['I'] = 'ana lim';
     previewGoal($brief)->assertStatus(422);
 });
+
+it('keeps the defined team including unassigned members through Studio YAML', function (): void {
+    $brief = Yaml::parseFile(public_path('agents/examples/v1/briefs/flying-bicycle-investors.yaml'))['brief'];
+    $brief += ['start_date' => '2027-01-01', 'project_leader' => 'Lina Cruz'];
+    $brief['outcome'] += ['measure' => 'Demos', 'baseline' => 0, 'target' => 1];
+    $brief['discovery']['team'] = [
+        ['name' => 'Lina Cruz', 'code' => 'LC', 'role' => 'Project Leader'],
+        ['name' => 'Ana Lim', 'code' => 'AL', 'role' => 'Test Lead'],
+        ['name' => 'Sam Lee', 'code' => 'SL', 'role' => 'Sponsor'],
+    ];
+    $brief['discovery']['tasks'][2]['owners'] = ['R' => 'Ana Lim'];
+    $yaml = previewGoal($brief)->assertOk()->json('yaml');
+    $studio = app(StudioYaml::class);
+    $plan = app(StudioPlanBuilder::class)->guestPlan($studio->import($yaml));
+    $root = Yaml::parse($studio->export($plan, []))['oppm'];
+    expect($root['stakeholders'])->toEqual($brief['discovery']['team'])
+        ->and($root['initiatives'][2]['raci'])->toEqual(['LC' => 'A', 'AL' => 'R'])
+        ->and($root['risks'][0]['raci'])->toEqual(['LC' => 'A/R']);
+    $brief['discovery']['team'][1]['code'] = 'LC';
+    previewGoal($brief)->assertStatus(422);
+});

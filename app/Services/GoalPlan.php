@@ -67,7 +67,22 @@ final class GoalPlan
             $initiatives[] = ['title' => $title, 'start' => $starts[$i], 'end' => $ends[$i], 'key_results' => [$i < 2 ? 'G1' : 'G2'], 'raci' => ['PL' => 'A/R']];
         }
         $stakeholders = [['code' => 'PL', 'name' => Str::limit($leader, 24, '')]];
-        $codes = [Str::lower($stakeholders[0]['name']) => 'PL'];
+        if ($research && isset($brief['discovery']['team'])) {
+            $team = $brief['discovery']['team'];
+            if ($team[0]['name'] !== $stakeholders[0]['name']) {
+                throw ValidationException::withMessages(['team' => 'List the project leader first.']);
+            }
+            $stakeholders = $team;
+        }
+        $leaderCode = $stakeholders[0]['code'];
+        $codes = [];
+        foreach ($stakeholders as $member) {
+            $key = Str::lower(trim($member['name']));
+            if (isset($codes[$key])) {
+                throw ValidationException::withMessages(['team' => 'Use distinct team names.']);
+            }
+            $codes[$key] = $member['code'];
+        }
         if ($research) {
             $tasks = array_column($research, 'title');
             $initiatives = [];
@@ -83,7 +98,11 @@ final class GoalPlan
                         if (count($stakeholders) >= OppmYamlLoader::MAX_ROLES) {
                             throw ValidationException::withMessages(['owners' => 'Use up to eight people including the project leader.']);
                         }
-                        $codes[$key] = 'P'.count($stakeholders);
+                        $number = count($stakeholders);
+                        while (in_array('P'.$number, $codes, true)) {
+                            $number++;
+                        }
+                        $codes[$key] = 'P'.$number;
                         $stakeholders[] = ['code' => $codes[$key], 'name' => $name];
                     }
                     $code = $codes[$key];
@@ -119,7 +138,7 @@ final class GoalPlan
                 'id' => 'A', 'title' => $housing ? 'Approvals or available capacity may delay completion' : 'Unverified assumptions may change the plan',
                 'status' => $blocked || $gap ? 'immediate' : 'pending',
                 'target_or_threshold' => Str::limit($brief['risk_response'] ?? $constraints['approval_plan'] ?? $brief['research'] ?? 'Check evidence and capacity with the project lead before proceeding.', 110, ''),
-                'review_day' => 1, 'objective_impact' => ['G1' => 'direct', 'G2' => 'indirect'], 'raci' => ['PL' => 'A/R'],
+                'review_day' => 1, 'objective_impact' => ['G1' => 'direct', 'G2' => 'indirect'], 'raci' => [$leaderCode => 'A/R'],
             ]],
             'dashboard' => [['label' => $outcome['measure'], 'current' => $outcome['baseline'], 'target' => $outcome['target']]],
             'execution' => ['outcome' => $outcome['measure'], 'lead_task' => 1],

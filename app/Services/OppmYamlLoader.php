@@ -84,6 +84,7 @@ class OppmYamlLoader
             'key_results.*.target' => 'required',
             'stakeholders' => 'required|list|min:1|max:'.self::MAX_ROLES,
             'stakeholders.*.code' => 'required|string|distinct',
+            'stakeholders.*.role' => 'sometimes|required|string|max:48',
             'stakeholders.*.name' => 'required|string',
             'initiatives' => 'required|list|min:1|max:'.self::MAX_TASKS,
             'initiatives.*.tor_references' => 'list|min:1|max:2',
