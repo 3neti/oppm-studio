@@ -98,3 +98,11 @@ A one-year or 18-month project is a first-class acceptance case. Count the calen
 ### PS3 · Ask before scheduling
 
 Preserve the user's own goal and calendar unit. Define completion before counting progress. An omitted count stays unknown. A confirmed zero permits a required pace calculation. Keep that pace separate from demonstrated capacity. Treat pending approvals as dependencies with a follow-up owner and review date. Allow incomplete briefs to travel as YAML. A filled checklist alone cannot establish feasibility.
+
+### PS4 · One assessment for both clients
+
+The landing preview may detect intent locally. On explicit start, send the goal to Studio. The service owns missing fields, question order, dependencies and required pace. Keep the full brief with the caller between requests. No model credentials or third-party inference are needed. Verify equivalent responses for the same facts before adding another client.
+
+### PS4.1 · Readiness and feasibility
+
+Calculate only from confirmed inputs and state assumptions. A recovery choice records an option to investigate. Preserve the original goal. When no supported model applies, ask for evidence and keep feasibility open.

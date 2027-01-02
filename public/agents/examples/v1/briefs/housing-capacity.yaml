@@ -1,0 +1,17 @@
+brief:
+  goal: "I want to build 100 housing units in 18 months"
+  outcome:
+    measure: "housing units"
+    target: 100
+    completion: "Signed handover"
+    baseline: 0
+  constraints:
+    crews: 2
+    units_per_crew_month: 2
+    site: "40 lots accessible. The other 60 need utilities."
+    approvals: "partial"
+    approval_plan: "Site engineer to check remaining approvals on 15 January 2027."
+  start_date: "2027-01-01"
+  duration:
+    value: 18
+    unit: "month"

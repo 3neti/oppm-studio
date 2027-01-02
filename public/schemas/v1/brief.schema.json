@@ -31,6 +31,8 @@
         "constraints":{
           "type":"object","minProperties":1,"additionalProperties":false,
           "properties":{
+            "crews":{"type":"integer","minimum":0,"maximum":99999},
+            "units_per_crew_month":{"type":"integer","minimum":0,"maximum":99999},
             "site":{"$ref":"#/definitions/answer"},
             "approvals":{"enum":["ready","partial","pending"]},
             "approval_plan":{"$ref":"#/definitions/answer"},
@@ -38,6 +40,9 @@
             "funding":{"$ref":"#/definitions/answer"}
           }
         },
+        "recovery":{"$ref":"#/definitions/answer"},
+        "research":{"$ref":"#/definitions/answer"},
+        "evidence":{"$ref":"#/definitions/answer"},
         "checkpoint":{"$ref":"#/definitions/answer"},
         "risk_response":{"$ref":"#/definitions/answer"}
       }

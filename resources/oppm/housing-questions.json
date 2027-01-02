@@ -1,0 +1,78 @@
+[
+  {
+    "key": "completion",
+    "label": "Completion",
+    "prompt": "What counts as a completed housing unit?",
+    "hint": "Choose the milestone that counts toward your target.",
+    "options": [
+      "Construction finished",
+      "Final inspection passed",
+      "Signed handover"
+    ]
+  },
+  {
+    "key": "baseline",
+    "label": "Starting count",
+    "prompt": "How many units already count toward the target?",
+    "hint": "Enter 0 only if none qualify. Leave this open if the count is unknown."
+  },
+  {
+    "key": "start_date",
+    "label": "Start date",
+    "prompt": "When does the delivery period start?",
+    "hint": "Use the agreed start date. You can leave it open."
+  },
+  {
+    "key": "site",
+    "label": "Site readiness",
+    "prompt": "Which sites are ready for work?",
+    "hint": "Include available lots, access and outstanding site preparation."
+  },
+  {
+    "key": "approvals",
+    "label": "Approvals",
+    "prompt": "Are the required approvals in place?",
+    "hint": "Consider permits and approvals for the proposed work.",
+    "options": [
+      "ready",
+      "partial",
+      "pending"
+    ]
+  },
+  {
+    "key": "approval_plan",
+    "label": "Approval follow-up",
+    "prompt": "Who will follow up on missing approvals, and when?",
+    "hint": "Identify the dependency and the next review date."
+  },
+  {
+    "key": "capacity",
+    "label": "Delivery capacity",
+    "prompt": "How many units can your crews deliver per month?",
+    "hint": "Include crew count, parallel work and expected output. A target alone does not establish capacity."
+  },
+  {
+    "key": "project_leader",
+    "label": "Project lead",
+    "prompt": "Who is accountable for delivery?",
+    "hint": "Enter a confirmed name or role."
+  },
+  {
+    "key": "funding",
+    "label": "Funding",
+    "prompt": "What funding is available?",
+    "hint": "Distinguish the budget from funds available now. Include currency and any release conditions."
+  },
+  {
+    "key": "checkpoint",
+    "label": "First checkpoint",
+    "prompt": "What should be complete at the first review?",
+    "hint": "Give a date or project period and a measurable target. Allow for mobilization."
+  },
+  {
+    "key": "risk_response",
+    "label": "Risk and response",
+    "prompt": "What could delay delivery, and who should act?",
+    "hint": "Describe one risk, its trigger, the response and its owner."
+  }
+]

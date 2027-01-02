@@ -6,7 +6,6 @@ import { JSON_SCHEMA, load } from 'js-yaml';
 import {
     briefYaml,
     housingGoal,
-    housingQuestions,
     prepareBrief,
 } from '../../resources/js/composables/planningBrief.ts';
 
@@ -29,7 +28,6 @@ test('the sentence gives a target and duration without inventing a baseline or s
         duration: { value: 18, unit: 'month' },
     });
     assert.deepEqual(parse(briefYaml(prepareBrief(seed, {}))), { brief: seed });
-    assert.equal(housingQuestions({}).length, 10);
     assert.deepEqual(housingGoal('Build 100 homes in a year').duration, {
         value: 1,
         unit: 'year',
@@ -40,7 +38,7 @@ test('the sentence gives a target and duration without inventing a baseline or s
     );
     assert.equal(housingGoal('I want to sell 100 shirts in 30 days'), null);
 });
-test('partial answers retain zero and prompt for missing approvals', () => {
+test('partial answers retain zero and remove resolved approval follow-up', () => {
     const sample = fixture('partial');
     assert(valid(sample));
     const {
@@ -61,23 +59,6 @@ test('partial answers retain zero and prompt for missing approvals', () => {
         risk_response,
     };
     assert.deepEqual(parse(briefYaml(prepareBrief(seed, answers))), sample);
-    assert.deepEqual(
-        housingQuestions(answers)
-            .filter((q) => !answers[q.key])
-            .map((q) => q.key),
-        ['funding'],
-    );
-    assert.match(housingQuestions(answers)[1].prompt, /signed handover/);
-
-    for (const approvals of ['pending', 'partial', 'ready']) {
-        assert.equal(
-            housingQuestions({ approvals }).some(
-                (q) => q.key === 'approval_plan',
-            ),
-            approvals !== 'ready',
-        );
-    }
-
     assert.equal(
         prepareBrief(seed, { ...answers, approvals: 'ready' }).constraints
             .approval_plan,
@@ -98,4 +79,20 @@ test('reject invalid answers and finished plan envelopes', () => {
     }
 
     assert(!valid({ oppm: seed }));
+});
+
+test('capacity inputs are typed and discovery preserves unanswered fields', () => {
+    const plan = prepareBrief(seed, {
+        crews: '2',
+        units_per_crew_month: '2',
+        recovery: 'Review assumptions first',
+    });
+    assert.deepEqual(plan.constraints, { crews: 2, units_per_crew_month: 2 });
+    assert(valid(parse(briefYaml(plan))));
+    const open = prepareBrief(
+        { goal: 'Launch a flying bicycle in 3 years' },
+        { evidence: 'Concept only', research: 'Check independent sources' },
+    );
+    assert(valid(parse(briefYaml(open))));
+    assert.equal(open.constraints, undefined);
 });

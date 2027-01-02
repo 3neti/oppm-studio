@@ -146,3 +146,13 @@ Run `node --experimental-strip-types --test tests/Unit/planningContract.test.mjs
 The [brief schema](../public/schemas/v1/brief.schema.json) accepts a goal alone. The landing page recognizes a housing delivery target and duration, asks ten questions and adds an eleventh for incomplete approvals. Rehearse with “I want to build 100 housing units in 18 months”. Choose signed handover, confirm zero, enter a start date, select partial approvals and leave funding open. Pause and resume in the same tab. Download the YAML and compare with the [partial example](../public/agents/examples/v1/briefs/housing-partial.yaml). Run `node --experimental-strip-types --test tests/Unit/planningBrief.test.mjs`.
 
 PS3 derives the open list from answers. Assumptions stay outside the brief. Shared service evaluation, brief import and conversion to a dated OPPM remain future work.
+
+### PS4 · Shared assessment rehearsal
+
+The browser and direct YAML client use the same stateless Laravel assessment for housing goals. Compare the opening and partial PS3 fixtures using the [agent instructions](../public/agents/OPPM_AGENT_GUIDE.md). Run `php artisan test --compact tests/Feature/PlanningServiceTest.php`. The checklist follows user navigation while the API recommends the first open question. Local SQLite development uses file-backed rate limits to avoid simultaneous counter writes.
+
+Remaining PS4 work includes other project types and constructing finished plans through StudioPlanSchema and StudioYaml. PS5 covers calendar selection. Review access policy, privacy disclosure and operational limits before public deployment.
+
+### PS4.1 · Readiness and feasibility
+
+Assess monthly housing capacity from explicit crew inputs. Compare the browser with the YAML agent client. Use discovery for unfamiliar goals. Future work includes source tracking, evidence review and scenario comparison.

@@ -108,14 +108,18 @@ function resumeConversation() {
             ?.focus({ preventScroll: true });
     });
 }
-function startConversation() {
+function startConversation(discovery = false) {
     const goal = openingGoal.value.trim();
 
     if (!goal) {
         return;
     }
 
-    if (!setupVersion.value || goal !== setupGoal.value.trim()) {
+    if (
+        !setupVersion.value ||
+        goal !== setupGoal.value.trim() ||
+        (discovery && !briefSeed.value)
+    ) {
         if (
             setupVersion.value &&
             !window.confirm(
@@ -127,7 +131,7 @@ function startConversation() {
 
         setupVersion.value++;
         setupGoal.value = goal;
-        briefSeed.value = housingGoal(goal);
+        briefSeed.value = discovery ? { goal } : housingGoal(goal);
         setupStep.value = 1;
         focused.value = window.matchMedia('(max-width: 820px)').matches;
     }
@@ -476,7 +480,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
             v-show="!planning"
             v-if="orders"
             class="wrap mt-5 rounded-2xl border border-teal-900/15 bg-[#edf6f1] p-5 sm:p-7"
-            @submit.prevent="startConversation"
+            @submit.prevent="startConversation()"
         >
             <label
                 for="opening-goal"
@@ -523,11 +527,19 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                           housing.outcome?.measure +
                           ' in ' +
                           spanLabel(housing.duration) +
-                          '. Let’s define what counts as complete.'
+                          '. Start to send your goal to Studio for assessment.'
                         : interpretation?.summary ||
                           'Start with one sentence. We’ll build your printable plan one question at a time.'
                 }}
             </p>
+            <button
+                v-if="openingGoal.trim() && !housing"
+                type="button"
+                class="mt-3 text-sm font-semibold text-teal-900 underline"
+                @click="startConversation(true)"
+            >
+                Explore an unfamiliar goal · Send to Studio for discovery
+            </button>
             <button
                 v-if="
                     setupVersion &&

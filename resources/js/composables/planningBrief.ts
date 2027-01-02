@@ -1,3 +1,5 @@
+import housing from '../../oppm/housing-goal.json' with { type: 'json' };
+
 export type BriefDuration = {
     value: number;
     unit: 'day' | 'week' | 'month' | 'year';
@@ -14,12 +16,17 @@ export type PlanningBrief = {
     start_date?: string;
     project_leader?: string;
     constraints?: {
+        crews?: number;
+        units_per_crew_month?: number;
         site?: string;
         approvals?: 'ready' | 'partial' | 'pending';
         approval_plan?: string;
         capacity?: string;
         funding?: string;
     };
+    evidence?: string;
+    recovery?: string;
+    research?: string;
     checkpoint?: string;
     risk_response?: string;
 };
@@ -28,9 +35,7 @@ export function housingGoal(input: string): PlanningBrief | null {
     const goal = input.trim();
     const match = goal
         .replace(/\s+/g, ' ')
-        .match(
-            /^(?:(?:I|We) (?:want|need|plan|aim) to )?(?:build|construct|deliver) ([1-9]\d{0,8}) (housing units?|homes?|houses?) (?:in|within|over) (an?|one|[1-9]\d{0,3}) (day|week|month|year)s?[.!]?$/i,
-        );
+        .match(new RegExp(housing.pattern, 'i'));
 
     if (!match) {
         return null;
@@ -60,6 +65,11 @@ export type BriefAnswers = Partial<
         | 'site'
         | 'approvals'
         | 'approval_plan'
+        | 'crews'
+        | 'units_per_crew_month'
+        | 'recovery'
+        | 'research'
+        | 'evidence'
         | 'capacity'
         | 'project_leader'
         | 'funding'
@@ -68,101 +78,13 @@ export type BriefAnswers = Partial<
         string
     >
 >;
-type BriefQuestion = {
+export type BriefQuestion = {
     key: keyof BriefAnswers;
     label: string;
     prompt: string;
     hint: string;
     options?: string[];
 };
-export function housingQuestions(answers: BriefAnswers): BriefQuestion[] {
-    const questions: BriefQuestion[] = [
-        {
-            key: 'completion',
-            label: 'Completion',
-            prompt: 'What counts as a completed housing unit?',
-            hint: 'Choose the milestone that counts toward your target.',
-            options: [
-                'Construction finished',
-                'Final inspection passed',
-                'Signed handover',
-            ],
-        },
-        {
-            key: 'baseline',
-            label: 'Starting count',
-            prompt:
-                answers.completion === 'Signed handover'
-                    ? 'How many units already have a signed handover?'
-                    : 'How many units already count toward the target?',
-            hint: 'Enter 0 only if none qualify. Leave this open if the count is unknown.',
-        },
-        {
-            key: 'start_date',
-            label: 'Start date',
-            prompt: 'When does the delivery period start?',
-            hint: 'Use the agreed start date. You can leave it open.',
-        },
-        {
-            key: 'site',
-            label: 'Site readiness',
-            prompt: 'Which sites are ready for work?',
-            hint: 'Include available lots, access and outstanding site preparation.',
-        },
-        {
-            key: 'approvals',
-            label: 'Approvals',
-            prompt: 'Are the required approvals in place?',
-            hint: 'Consider permits and approvals for the proposed work.',
-            options: ['ready', 'partial', 'pending'],
-        },
-    ];
-
-    if (answers.approvals === 'pending' || answers.approvals === 'partial') {
-        questions.push({
-            key: 'approval_plan',
-            label: 'Approval follow-up',
-            prompt: 'Who will follow up on missing approvals, and when?',
-            hint: 'Identify the dependency and the next review date.',
-        });
-    }
-
-    questions.push(
-        {
-            key: 'capacity',
-            label: 'Delivery capacity',
-            prompt: 'How many units can your crews deliver per month?',
-            hint: 'Include crew count, parallel work and expected output. A target alone does not establish capacity.',
-        },
-        {
-            key: 'project_leader',
-            label: 'Project lead',
-            prompt: 'Who is accountable for delivery?',
-            hint: 'Enter a confirmed name or role.',
-        },
-        {
-            key: 'funding',
-            label: 'Funding',
-            prompt: 'What funding is available?',
-            hint: 'Distinguish the budget from funds available now. Include currency and any release conditions.',
-        },
-        {
-            key: 'checkpoint',
-            label: 'First checkpoint',
-            prompt: 'What should be complete at the first review?',
-            hint: 'Give a date or project period and a measurable target. Allow for mobilization.',
-        },
-        {
-            key: 'risk_response',
-            label: 'Risk and response',
-            prompt: 'What could delay delivery, and who should act?',
-            hint: 'Describe one risk, its trigger, the response and its owner.',
-        },
-    );
-
-    return questions;
-}
-
 export function prepareBrief(
     seed: PlanningBrief,
     answers: BriefAnswers,
@@ -192,6 +114,14 @@ export function prepareBrief(
 
     const constraints = { ...seed.constraints };
 
+    for (const key of ['crews', 'units_per_crew_month'] as const) {
+        const val = answers[key];
+
+        if (val && /^[0-9]{1,5}$/.test(val)) {
+            constraints[key] = Number(val);
+        }
+    }
+
     if (site) {
         constraints.site = site;
     }
@@ -211,6 +141,18 @@ export function prepareBrief(
     }
 
     const brief = { ...seed };
+
+    if (answers.recovery) {
+        brief.recovery = answers.recovery;
+    }
+
+    if (answers.research) {
+        brief.research = answers.research;
+    }
+
+    if (answers.evidence) {
+        brief.evidence = answers.evidence;
+    }
 
     if (capacity) {
         constraints.capacity = capacity;

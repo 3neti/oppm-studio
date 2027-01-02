@@ -17,6 +17,10 @@ return [
 
     'default' => env('CACHE_STORE', 'database'),
 
+    // Avoid competing SQLite counter transactions during concurrent local previews.
+    'limiter' => env('APP_ENV') === 'local' && env('DB_CONNECTION', 'sqlite') === 'sqlite' && env('CACHE_STORE', 'database') === 'database'
+        ? 'file' : null,
+
     /*
     |--------------------------------------------------------------------------
     | Cache Stores

@@ -1,0 +1,176 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\Yaml\Exception\ParseException;
+use Symfony\Component\Yaml\Yaml;
+
+final class PlanningService
+{
+    /** @return array<string,mixed> */
+    public function assess(string $yaml): array
+    {
+        if (strlen($yaml) > 16384) {
+            throw ValidationException::withMessages(['brief' => 'Brief exceeds 16 KiB.']);
+        }
+        try {
+            $document = Yaml::parse($yaml, Yaml::PARSE_EXCEPTION_ON_ALIAS | Yaml::PARSE_EXCEPTION_ON_INVALID_TYPE, 8);
+        } catch (ParseException) {
+            throw ValidationException::withMessages(['brief' => 'Invalid brief YAML. Quote dates and avoid aliases.']);
+        }
+
+        $text = ['sometimes', 'required', 'string', 'max:240'];
+        $validated = Validator::make(['document' => $document], [
+            'document' => 'required|array:brief',
+            'document.brief' => 'required|array:goal,outcome,duration,start_date,project_leader,constraints,checkpoint,risk_response,research,evidence,recovery',
+            'document.brief.goal' => 'required|string|max:180',
+            'document.brief.outcome' => 'sometimes|required|array:measure,target,baseline,completion',
+            'document.brief.outcome.measure' => 'sometimes|required|string|max:64',
+            'document.brief.outcome.target' => 'sometimes|integer:strict|between:1,999999999',
+            'document.brief.outcome.baseline' => 'sometimes|integer:strict|between:0,999999999',
+            'document.brief.outcome.completion' => $text,
+            'document.brief.duration' => 'sometimes|required|array:value,unit|required_array_keys:value,unit',
+            'document.brief.duration.value' => 'sometimes|integer:strict|between:1,9999',
+            'document.brief.duration.unit' => 'sometimes|string|in:day,week,month,year',
+            'document.brief.start_date' => 'sometimes|string|date_format:Y-m-d',
+            'document.brief.project_leader' => 'sometimes|required|string|max:36',
+            'document.brief.constraints' => 'sometimes|required|array:site,approvals,approval_plan,capacity,funding,crews,units_per_crew_month',
+            'document.brief.constraints.approvals' => 'sometimes|string|in:ready,partial,pending',
+            'document.brief.constraints.site' => $text,
+            'document.brief.constraints.approval_plan' => $text,
+            'document.brief.constraints.crews' => 'sometimes|integer:strict|between:0,99999',
+            'document.brief.constraints.units_per_crew_month' => 'sometimes|integer:strict|between:0,99999',
+            'document.brief.recovery' => $text,
+            'document.brief.research' => $text,
+            'document.brief.evidence' => $text,
+            'document.brief.constraints.capacity' => $text,
+            'document.brief.constraints.funding' => $text,
+            'document.brief.checkpoint' => $text,
+            'document.brief.risk_response' => $text,
+        ])->validate();
+        $brief = $validated['document']['brief'];
+        $goal = preg_replace('/\s+/u', ' ', trim($brief['goal']));
+        $rules = json_decode(file_get_contents(resource_path('oppm/housing-goal.json')), true, flags: JSON_THROW_ON_ERROR);
+        if (! preg_match('/'.$rules['pattern'].'/i', $goal, $match)) {
+            return $this->discovery($brief);
+        }
+        $duration = ['value' => (int) $match[3] ?: 1, 'unit' => strtolower($match[4])];
+        $target = (int) $match[1];
+        $outcome = $brief['outcome'] ?? [];
+        $measure = strtolower($match[2]);
+        if (($outcome['target'] ?? $target) !== $target || strtolower($outcome['measure'] ?? $measure) !== $measure || ($brief['duration'] ?? $duration) != $duration) {
+            throw ValidationException::withMessages(['brief.goal' => 'Reconcile the measure, target and duration with the goal.']);
+        }
+        $brief['outcome'] = ['measure' => $measure, 'target' => $target] + $outcome;
+        $brief['duration'] = $duration;
+        $constraints = $brief['constraints'] ?? [];
+        $blocked = in_array($constraints['approvals'] ?? null, ['partial', 'pending'], true);
+        $remaining = isset($outcome['baseline']) ? max(0, $target - $outcome['baseline']) : null;
+        $unit = $duration['unit'];
+        $periods = $duration['value'];
+        if ($unit === 'year') {
+            $periods *= 12;
+            $unit = 'month';
+        }
+
+        $forecast = $unit === 'month' && isset($outcome['completion'], $remaining, $constraints['crews'], $constraints['units_per_crew_month'])
+            ? $this->forecast($target, $remaining, $periods, $constraints['crews'], $constraints['units_per_crew_month']) : null;
+
+        $questions = [];
+        $missing = [];
+        $answers = $brief + $outcome + $constraints;
+        $catalog = json_decode(file_get_contents(resource_path('oppm/housing-questions.json')), true, flags: JSON_THROW_ON_ERROR);
+        foreach ($catalog as $q) {
+            if ($q['key'] === 'capacity' && in_array($duration['unit'], ['month', 'year'], true)) {
+                foreach ([
+                    ['key' => 'crews', 'label' => 'Available crews', 'prompt' => 'How many crews can work in parallel?', 'hint' => 'Count crews available throughout the delivery period. Leave open if unknown.'],
+                    ['key' => 'units_per_crew_month', 'label' => 'Monthly output per crew', 'prompt' => 'How many units can one crew complete each month?', 'hint' => 'Use whole units meeting your completion rule. Verify the estimate against past work.'],
+                ] as $input) {
+                    $questions[] = $input;
+                    if (! isset($constraints[$input['key']])) {
+                        $missing[] = $input['key'];
+                    }
+                }
+
+                continue;
+            }
+            if ($q['key'] === 'project_leader' && ($forecast['shortfall'] ?? 0) > 0) {
+                $questions[] = ['key' => 'recovery', 'label' => 'Recovery option', 'prompt' => 'How would you address the '.$forecast['shortfall'].'-unit shortfall?', 'hint' => 'Choose an option to investigate. Your original target and schedule stay unchanged.', 'options' => array_merge($forecast['actions'], ['Review assumptions first'])];
+                if (! isset($brief['recovery'])) {
+                    $missing[] = 'recovery';
+                }
+            }
+            $key = $q['key'];
+            if ($key === 'approval_plan' && ! $blocked) {
+                continue;
+            }
+            if ($key === 'baseline' && ($outcome['completion'] ?? null) === 'Signed handover') {
+                $q['prompt'] = 'How many units already have a signed handover?';
+            }
+            $questions[] = $q;
+            if (! isset($answers[$key])) {
+                $missing[] = $key;
+            }
+        }
+
+        return [
+            'readiness' => match (true) {
+                ($forecast['shortfall'] ?? 0) > 0 => 'shortfall',
+                $blocked => 'blocked',
+                $missing !== [] || ! $forecast => 'needs_evidence',
+                default => 'review_capacity',
+            },
+            'feasibility' => $forecast,
+            'brief' => $brief,
+            'remaining' => $remaining,
+            'required_pace' => $remaining === null ? null : ['value' => round($remaining / $periods, 2), 'unit' => $unit],
+            'dependencies' => $blocked ? ['approvals'] : [],
+            'missing' => $missing,
+            'next_question' => collect($questions)->firstWhere('key', $missing[0] ?? null),
+            'questions' => $questions,
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    private function forecast(int $target, int $remaining, int $months, int $crews, int $rate): array
+    {
+        $capacity = $crews * $rate;
+        $shortfall = max(0, $remaining - $capacity * $months);
+        $projected = $target - $shortfall;
+        $duration = $remaining === 0 ? 0 : ($capacity ? (int) ceil($remaining / $capacity) : null);
+        $needed = $rate ? (int) ceil($remaining / ($rate * $months)) : null;
+        $actions = [];
+        if ($shortfall) {
+            $actions[] = $needed ? "Increase to $needed crews at the stated rate. Confirm funding and site access." : 'Establish a positive delivery rate before estimating crew needs.';
+            if ($duration) {
+                $actions[] = "Extend the schedule to $duration months at current capacity.";
+            }
+            if ($projected) {
+                $actions[] = "Revise the target to $projected units in $months months and defer $shortfall.";
+            }
+        }
+
+        return ['monthly_capacity' => $capacity, 'projected_total' => $projected, 'shortfall' => $shortfall, 'months_needed' => $duration, 'crews_needed' => $needed, 'actions' => $actions,
+            'assumption' => 'Assumes steady output and full access from the start. Check approvals, mobilization and funding before committing.'];
+    }
+
+    /** @param array<string,mixed> $brief
+     * @return array<string,mixed>
+     */
+    private function discovery(array $brief): array
+    {
+        $questions = [
+            ['key' => 'completion', 'label' => 'Outcome', 'prompt' => 'What observable result would count as success?', 'hint' => 'Describe what you want to learn or demonstrate and how you would recognize it.'],
+            ['key' => 'evidence', 'label' => 'Evidence', 'prompt' => 'What evidence do you already have?', 'hint' => 'Separate confirmed observations and sources from estimates. Omit personal details.'],
+            ['key' => 'research', 'label' => 'Research', 'prompt' => 'Which assumption needs checking first, and by whom?', 'hint' => 'Identify the question, relevant sources and qualified reviewer.'],
+            ['key' => 'checkpoint', 'label' => 'First review', 'prompt' => 'When will you review the evidence and decide whether to proceed?', 'hint' => 'Choose a review point before committing to a delivery date.'],
+        ];
+        $known = $brief + ($brief['outcome'] ?? []);
+        $open = array_values(array_filter($questions, fn (array $q): bool => ! isset($known[$q['key']])));
+
+        return ['brief' => $brief, 'readiness' => 'research_required', 'feasibility' => null, 'required_pace' => null, 'remaining' => null, 'dependencies' => ['evidence_review'], 'questions' => $questions, 'missing' => array_column($open, 'key'), 'next_question' => $open[0] ?? null,
+            'research_guidance' => 'Ask an agent to check the key assumption against primary sources, cite dates and flag uncertainty. Seek qualified review for health or safety decisions. No research has been performed.'];
+    }
+}
