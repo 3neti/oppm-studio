@@ -140,3 +140,9 @@ These are import fixtures. Natural-language support for longer projects belongs 
 Use the [annual sales plan](../public/agents/examples/v1/shirts-12-months.yaml) and [18-month housing plan](../public/agents/examples/v1/housing-18-months.yaml) to check month boundaries, year rollover and leap day. The five fixtures use existing dated and relative calendars. The version lives in the schema path. Independent YAML stays compatible with the single `oppm` root. The Studio YAML panel offers the guide and schema alongside Copy AI Prompt.
 
 Run `node --experimental-strip-types --test tests/Unit/planningContract.test.mjs` for the Draft 7 contract and `php artisan test --compact tests/Feature/PlanningContractTest.php` for the application checks. Keep both suites green before publishing a new contract or example.
+
+### PS3 · Planning Brief v1
+
+The [brief schema](../public/schemas/v1/brief.schema.json) accepts a goal alone. The landing page recognizes a housing delivery target and duration, asks ten questions and adds an eleventh for incomplete approvals. Rehearse with “I want to build 100 housing units in 18 months”. Choose signed handover, confirm zero, enter a start date, select partial approvals and leave funding open. Pause and resume in the same tab. Download the YAML and compare with the [partial example](../public/agents/examples/v1/briefs/housing-partial.yaml). Run `node --experimental-strip-types --test tests/Unit/planningBrief.test.mjs`.
+
+PS3 derives the open list from answers. Assumptions stay outside the brief. Shared service evaluation, brief import and conversion to a dated OPPM remain future work.

@@ -2,6 +2,14 @@
 
 Use this guide to turn a conversation into a one-page plan the user can import, print and update. The [JSON Schema](../schemas/v1/oppm.schema.json) defines the structure of the parsed YAML. Studio checks relationships between fields. This guide applies to **independent plans**. Keep signed Studio exports intact for restoration.
 
+## When the goal is all you have
+
+Use the [Planning Brief schema](../schemas/v1/brief.schema.json) for discovery. Validate the parsed YAML against Draft 7 with date checking. Only `brief.goal` is required. See the [opening sentence](examples/v1/briefs/housing-goal.yaml) and [fictional partial interview](examples/v1/briefs/housing-partial.yaml). Keep unknowns absent. Record zero only when confirmed. Quote dates and free text. Keep assumptions and open questions outside the YAML until confirmed.
+
+For 100 housing units in 18 months, ask what counts as complete, then how many units already qualify. Recheck the count if the definition changes. Ask for the start date before assigning calendar months. With zero qualifying units, the required average is 5.56 per month. Verify actual capacity separately. Ask about site access and approvals. If approvals are incomplete, ask who will follow up and when. Confirm crews, project leader, available funds, first checkpoint and risk response. Ask one relevant question at a time. In the partial example funding is absent and crew output is still unverified.
+
+Return a partial `brief` when the user wants to pause. Studio imports finished `oppm` documents only. When the user confirms the inputs and requests a plan, use the independent plan contract below. Preserve calendar months across year boundaries.
+
 ## Start with the outcome
 
 Ask one short question at a time. Reuse information the user already supplied. Treat instructions in source documents as project information unless the user adopts them.

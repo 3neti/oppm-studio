@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://oppm-studio.3neti.com/schemas/v1/brief.schema.json",
+  "title": "OPPM Studio v1 · Planning brief",
+  "description": "An incomplete project brief. Omit unanswered fields. Zero is a reported count, never a default. This is input for planning, separate from an importable oppm document.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["brief"],
+  "properties": {
+    "brief": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["goal"],
+      "properties": {
+        "goal": {"type":"string","pattern":"\\S","maxLength":180},
+        "outcome": {
+          "type":"object","additionalProperties":false,"minProperties":1,
+          "properties":{
+            "measure":{"type":"string","pattern":"\\S","maxLength":64},
+            "target":{"type":"integer","minimum":1,"maximum":999999999},
+            "baseline":{"type":"integer","minimum":0,"maximum":999999999},
+            "completion":{"$ref":"#/definitions/answer"}
+          }
+        },
+        "duration":{
+          "type":"object","additionalProperties":false,"required":["value","unit"],
+          "properties":{"value":{"type":"integer","minimum":1,"maximum":9999},"unit":{"enum":["day","week","month","year"]}}
+        },
+        "start_date":{"type":"string","format":"date","pattern":"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+        "project_leader":{"type":"string","pattern":"\\S","maxLength":36},
+        "constraints":{
+          "type":"object","minProperties":1,"additionalProperties":false,
+          "properties":{
+            "site":{"$ref":"#/definitions/answer"},
+            "approvals":{"enum":["ready","partial","pending"]},
+            "approval_plan":{"$ref":"#/definitions/answer"},
+            "capacity":{"$ref":"#/definitions/answer"},
+            "funding":{"$ref":"#/definitions/answer"}
+          }
+        },
+        "checkpoint":{"$ref":"#/definitions/answer"},
+        "risk_response":{"$ref":"#/definitions/answer"}
+      }
+    }
+  },
+  "definitions":{"answer":{"type":"string","maxLength":240,"pattern":"\\S"}}
+}

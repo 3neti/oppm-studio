@@ -94,3 +94,7 @@ A visitor should be able to describe a goal in ordinary language, refine a plan 
 - **Compatibility.** Version published contracts by path. Preserve v1 imports and test old examples before changing validation. Use a new major version for incompatible changes.
 
 A one-year or 18-month project is a first-class acceptance case. Count the calendar months touched by the approved dates, including leap February. A full January–December year uses 12 monthly columns. Never shorten a project to satisfy a column limit.
+
+### PS3 · Ask before scheduling
+
+Preserve the user's own goal and calendar unit. Define completion before counting progress. An omitted count stays unknown. A confirmed zero permits a required pace calculation. Keep that pace separate from demonstrated capacity. Treat pending approvals as dependencies with a follow-up owner and review date. Allow incomplete briefs to travel as YAML. A filled checklist alone cannot establish feasibility.

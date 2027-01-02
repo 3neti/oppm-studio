@@ -38,6 +38,7 @@ import MagnifiedSheet from '@/components/MagnifiedSheet.vue';
 import OrderReview from '@/components/OrderReview.vue';
 import ReturningPlan from '@/components/ReturningPlan.vue';
 import { landingSheet } from '@/composables/dayZero';
+import { housingGoal, spanLabel } from '@/composables/planningBrief';
 import { goalPreview, wigSuggestion } from '@/composables/wigSuggestion';
 import { article, publications, studio, myProjects } from '@/routes';
 import { download } from '@/routes/examples';
@@ -80,12 +81,17 @@ const props = defineProps<{
     missingPlan: boolean;
     currencies: string[];
 }>();
+const PlanningBrief = defineAsyncComponent(
+    () => import('@/components/PlanningBrief.vue'),
+);
 const DayZeroBuilder = defineAsyncComponent(
     () => import('@/components/DayZeroBuilder.vue'),
 );
 const planning = ref(false);
 const openingGoal = ref('');
 const setupGoal = ref('');
+const housing = computed(() => housingGoal(openingGoal.value));
+const briefSeed = ref<ReturnType<typeof housingGoal>>(null);
 const setupVersion = ref(0);
 const setupStep = ref(1);
 const focused = ref(false);
@@ -121,6 +127,7 @@ function startConversation() {
 
         setupVersion.value++;
         setupGoal.value = goal;
+        briefSeed.value = housingGoal(goal);
         setupStep.value = 1;
         focused.value = window.matchMedia('(max-width: 820px)').matches;
     }
@@ -161,7 +168,16 @@ const sheet = computed(
             props.orderReviews.find((r) => r.day === reviewDay.value)) ||
         current.value,
 );
-const draft = computed(() => goalPreview(openingGoal.value));
+const draft = computed(() =>
+    housing.value
+        ? {
+              goal: housing.value.goal,
+              target: housing.value.outcome?.target,
+              measure: housing.value.outcome?.measure,
+              days: undefined,
+          }
+        : goalPreview(openingGoal.value),
+);
 const displayed = computed(() =>
     draft.value && orders.value
         ? landingSheet(orders.value.elements, draft.value)
@@ -423,7 +439,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                 </h1>
                 <div class="flex items-center gap-1 text-sm font-semibold">
                     <button
-                        v-for="mode in ['Paper', 'Focus']"
+                        v-for="mode in briefSeed ? [] : ['Paper', 'Focus']"
                         :key="mode"
                         class="rounded-lg px-3 py-2 aria-pressed:bg-teal-900 aria-pressed:text-white"
                         :aria-pressed="focused === (mode === 'Focus')"
@@ -440,7 +456,13 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                     </button>
                 </div>
             </div>
+            <PlanningBrief
+                v-if="briefSeed"
+                :key="setupVersion"
+                :seed="briefSeed"
+            />
             <DayZeroBuilder
+                v-else
                 :key="setupVersion"
                 v-model="setupStep"
                 :initial-goal="setupGoal"
@@ -478,8 +500,12 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                 >
                     {{
                         setupVersion && openingGoal.trim() === setupGoal.trim()
-                            ? 'Resume my plan'
-                            : 'Let’s build your plan'
+                            ? briefSeed
+                                ? 'Resume my brief'
+                                : 'Resume my plan'
+                            : housing
+                              ? 'Start planning brief'
+                              : 'Let’s build your plan'
                     }}
                     <ArrowRight :size="18" aria-hidden="true" />
                 </button>
@@ -490,8 +516,16 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                 class="mt-2 text-sm text-teal-900"
             >
                 {{
-                    interpretation?.summary ||
-                    'Start with one sentence. We’ll build your printable plan one question at a time.'
+                    housing?.duration
+                        ? 'You’re aiming for ' +
+                          housing.outcome?.target +
+                          ' ' +
+                          housing.outcome?.measure +
+                          ' in ' +
+                          spanLabel(housing.duration) +
+                          '. Let’s define what counts as complete.'
+                        : interpretation?.summary ||
+                          'Start with one sentence. We’ll build your printable plan one question at a time.'
                 }}
             </p>
             <button
@@ -516,11 +550,17 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                 <h1>Your plan,<br /><em>taking shape.</em></h1>
                 <p class="mt-5 text-lg text-teal-950">
                     {{
-                        interpretation?.question ||
-                        'Include a quantity and a deadline to see your target and timeline.'
+                        housing
+                            ? 'What counts as a completed housing unit?'
+                            : interpretation?.question ||
+                              'Include a quantity and a deadline to see your target and timeline.'
                     }}
                 </p>
-                <p class="mt-3 text-sm text-slate-600">
+                <p v-if="housing" class="mt-3 text-sm text-slate-600">
+                    Start a brief to clarify timing, approvals and capacity
+                    before scheduling work.
+                </p>
+                <p v-else class="mt-3 text-sm text-slate-600">
                     Choose “Let’s build your plan” to continue. Your starting
                     count and tasks are still open.
                 </p>
@@ -630,10 +670,12 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                             {{ draft.measure || 'Goal' }} ·
                             {{ draft.target ?? 'Add a target' }} ·
                             {{
-                                draft.days
-                                    ? draft.days +
-                                      (draft.days === 1 ? ' day' : ' days')
-                                    : 'Add a deadline'
+                                housing?.duration
+                                    ? spanLabel(housing.duration)
+                                    : draft.days
+                                      ? draft.days +
+                                        (draft.days === 1 ? ' day' : ' days')
+                                      : 'Add a deadline'
                             }}
                         </p>
                         <p v-else class="text-xs text-[#58716a]">
