@@ -57,6 +57,7 @@ import StudioPdf from '@/components/StudioPdf.vue';
 import StudioStart from '@/components/StudioStart.vue';
 import StudioYaml from '@/components/StudioYaml.vue';
 import SummaryInspector from '@/components/SummaryInspector.vue';
+import TaskCalendar from '@/components/TaskCalendar.vue';
 import TaskInspector from '@/components/TaskInspector.vue';
 import TimelineInspector from '@/components/TimelineInspector.vue';
 import type { ReviewFinding } from '@/composables/aiReview';
@@ -126,6 +127,7 @@ const props = defineProps<
         startBlank: boolean;
         personalized: boolean;
         pdfName: string;
+        calendarLabels: string[];
         milestones: string[];
         header: {
             project: string;
@@ -362,6 +364,7 @@ function visitDraft(
         | 'reset'
         | 'undo'
         | 'redo' = 'toggle',
+    calendar?: { row: number; period: number },
 ) {
     const resetDraft = operation === 'reset';
 
@@ -379,7 +382,29 @@ function visitDraft(
         return;
     }
 
-    const cell = detail.value;
+    const task = calendar ? props.rows[calendar.row] : undefined;
+
+    if (
+        calendar &&
+        (!task ||
+            task.on_hold ||
+            calendar.period < task.start_month ||
+            calendar.period > task.end_month)
+    ) {
+        return;
+    }
+
+    const cell =
+        calendar && task
+            ? {
+                  row: calendar.row + 1,
+                  action: {
+                      kind: 'day',
+                      marker: calendar.period,
+                      done: task.completed_months.includes(calendar.period),
+                  },
+              }
+            : detail.value;
     const action = cell?.action;
 
     if (resetDraft) {
@@ -392,7 +417,7 @@ function visitDraft(
         ) {
             return;
         }
-    } else if (!history && (!action || !selected.value)) {
+    } else if (!history && (!action || (!selected.value && !calendar))) {
         return;
     }
 
@@ -1798,6 +1823,16 @@ function onScroll() {
                     >
                 </div>
             </template>
+            <TaskCalendar
+                v-if="updating"
+                :rows="rows"
+                :dates="calendarLabels"
+                :days="days"
+                :day="header.day"
+                :busy="saving || inspecting || !!moving"
+                :message="message"
+                @toggle="(row, period) => visitDraft('toggle', { row, period })"
+            />
             <div v-if="!preview" class="flex items-center gap-0.5">
                 <button
                     aria-label="Undo"

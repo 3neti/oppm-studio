@@ -1,0 +1,53 @@
+proposal:
+  goal: "I want to launch a flying bicycle in 3 years"
+  completion: "A working prototype demonstrated to potential investors."
+  months: 36
+  project: Flying bicycle | Investor demonstration
+  key_results:
+    - {id: G1, short_label: Investor criteria, target: Agreed scope}
+    - {id: G2, short_label: Prototype, target: Reviewed evidence}
+    - {id: G3, short_label: Readiness, target: Independent review}
+    - {id: G4, short_label: Investor demo, target: One session}
+  stakeholders:
+    - {code: PL, name: Project lead}
+    - {code: IR, name: Investor lead}
+    - {code: EN, name: Design lead}
+    - {code: QA, name: Reviewer}
+    - {code: OP, name: Demo lead}
+  initiatives:
+    - {title: Ask investors what the prototype must demonstrate, start: 1, end: 2, key_results: [G1], raci: {IR: R, PL: A, EN: C}}
+    - {title: Inventory existing evidence and record gaps, start: 1, end: 3, key_results: [G1, G2], raci: {EN: R, PL: A, QA: C}}
+    - {title: Agree on success criteria and acceptable evidence, start: 3, end: 4, key_results: [G1], raci: {PL: A, IR: R, QA: C}}
+    - {title: Review venue constraints and applicable permissions, start: 4, end: 6, key_results: [G3], raci: {PL: A, QA: R, OP: C}}
+    - {title: Confirm funding and staff before committing resources, start: 5, end: 6, key_results: [G2], raci: {PL: A, IR: R, EN: C}}
+    - {title: Review the concept against the agreed criteria, start: 7, end: 9, key_results: [G1, G2], raci: {PL: A, EN: R, QA: C}}
+    - {title: Develop a prototype within the approved scope, start: 10, end: 18, key_results: [G2], raci: {PL: A, EN: R, QA: C}}
+    - {title: Document demonstrated capabilities and limits, start: 16, end: 21, key_results: [G2], raci: {PL: A, EN: R, QA: C}}
+    - {title: Independently review evidence and unresolved issues, start: 22, end: 24, key_results: [G2, G3], raci: {PL: A, QA: R, IR: I}}
+    - {title: Address review findings and update the evidence file, start: 25, end: 28, key_results: [G2, G3], raci: {PL: A, EN: R, QA: C}}
+    - {title: Confirm demo format with investors and venue, start: 27, end: 29, key_results: [G1, G4], raci: {IR: R, PL: A, OP: C}}
+    - {title: Obtain required clearances and record go or no-go, start: 29, end: 32, key_results: [G3], raci: {PL: A, QA: R, OP: C}}
+    - {title: Rehearse the approved presentation and evidence review, start: 33, end: 34, key_results: [G4], raci: {PL: A, OP: R, IR: C}}
+    - {title: Demonstrate the prototype only if cleared, start: 35, end: 35, key_results: [G4], raci: {PL: A, OP: R, QA: C}}
+    - {title: Record investor feedback and next decisions, start: 35, end: 36, key_results: [G4], raci: {PL: A, IR: R, EN: I}}
+  risks:
+    - {id: A, title: Investor expectations exceed the agreed scope, status: pending, review_day: 4, target_or_threshold: Confirm evidence criteria before design review., objective_impact: {G1: direct, G4: indirect}, raci: {IR: R, PL: A}}
+    - {id: B, title: Funding or expertise remains unconfirmed, status: pending, review_day: 6, target_or_threshold: Reassess scope before resource commitments., objective_impact: {G2: direct}, raci: {PL: A, IR: R}}
+    - {id: C, title: Evidence falls short of acceptance criteria, status: pending, review_day: 24, target_or_threshold: Record gaps and defer the demo until reviewed., objective_impact: {G2: direct, G3: direct}, raci: {QA: R, PL: A}}
+    - {id: D, title: Safety review or venue clearance remains open, status: pending, review_day: 32, target_or_threshold: Defer the event if clearances are missing., objective_impact: {G3: direct, G4: direct}, raci: {QA: R, PL: A, OP: I}}
+  dashboard:
+    - {label: Investor demos, current: 0, target: 1}
+    - {label: Interviews, current: 0, target: 5}
+    - {label: Evidence reviews, current: 0, target: 3}
+    - {label: Decision gates, current: 0, target: 4}
+  execution:
+    outcome: Investor demos
+    leads: [Interviews, Evidence reviews, Decision gates]
+    checkpoints:
+      - {metric: Interviews, period: 2, target: 5}
+      - {metric: Decision gates, period: 6, target: 2}
+      - {metric: Evidence reviews, period: 32, target: 3}
+      - {metric: Decision gates, period: 32, target: 4}
+      - {metric: Investor demos, period: 35, target: 1}
+  review: "Ask investors what proof they need. Confirm prototype maturity, funding and permissions before committing."
+  gate: "No live flight is assumed. Defer the demonstration if safety review or required clearances remain open."

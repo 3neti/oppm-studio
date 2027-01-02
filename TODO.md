@@ -32,3 +32,10 @@ See the [implementation record](docs/studio_plan.md#implementation-record-throug
 - [ ] Reconcile the plan and compass with delivered milestones before the next release. Rehearse end to end, including keyboard, touch, responsive layouts, older plans, storage controls, private notes and PDF metadata.
 - [ ] Review public release of the newer Execution Map features while keeping private projects isolated. Revisit the Publications path to personal plan creation.
 - [ ] Resume 7D.7 database backups and disaster recovery. Verify restoration.
+
+## Personal planning and calendar interoperability
+
+- [x] Mark or reopen one scheduled task period in Studio’s Calendar using the same progress history as the sheet.
+
+- [ ] Rehearse personal health discovery with body measurements, pelvic floor exercises and kidney health. Ask about the underlying goal and professional guidance. Keep sensitive fields optional and private. Avoid endorsing arbitrary measurement targets or generating prescriptions. Design clinician review and an explicit consent step before sharing health details.
+- [ ] Preview a selective iCalendar (.ics) export for approved milestones, appointments and recurring reviews. Require a confirmed start, timezone and event dates. Offer neutral event titles, omit sensitive notes by default and check Google Calendar and Apple Calendar imports. Keep live sync separate.

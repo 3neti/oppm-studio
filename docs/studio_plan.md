@@ -164,3 +164,11 @@ Rehearse the three-year flying bicycle goal in discovery. Copy the research prom
 ### PS4.3 · Iterative discovery
 
 Rehearse [the investor demonstration](../public/agents/examples/v1/briefs/flying-bicycle-investors.yaml) after the first research round. Reject changes to the audience and confirmed timeline. Preview the new evidence question and changed citations. Verify that the downloaded brief restores the current assessment through the API.
+
+### PS4.4 · Research-to-plan synthesis
+
+Preview an external proposal beside confirmed discovery decisions without replacing the active plan. Use the flying bicycle example with 36 relative months. Compare the browser and A3 PDF, review milestones and validate that altered goals or invented progress fail. Next, support approval and revision of individual proposals before promotion to a Day 0 plan.
+
+### PS4.5 · Proposal review and Day 0 approval
+
+Review objectives, roles, tasks, risks, measures, checkpoints and notes individually. Choose a leader and start month, preview a dated plan and approve the import into Studio. In Update Progress, use Calendar to mark or reopen one task period. The flying bicycle rehearsal uses a fictional January 2027 start and Demo lead. Check that selecting January leaves February open.

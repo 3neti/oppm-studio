@@ -456,6 +456,7 @@ class StudioController extends Controller
             'periodCapacity' => OppmYamlLoader::MAX_PERIODS,
             'days' => $plan->timeline->horizon_months,
             'periodDays' => $plan->timeline->period_days,
+            'calendarLabels' => $plan->timeline->start_date ? array_map(fn (int $period): string => $plan->timeline->dateFor($period, true)->format($plan->timeline->period_days === TimelineData::MONTHLY ? 'M Y' : 'j M Y'), range(1, $plan->timeline->horizon_months)) : [],
             'dates' => $plan->timeline->start_date ? array_map(fn (int $day): string => $plan->timeline->periodLabel($day, true), range(1, $plan->timeline->horizon_months)) : [],
             'objectives' => $plan->key_results->count(),
             'edited' => $draft !== [],

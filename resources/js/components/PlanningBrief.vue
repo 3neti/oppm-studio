@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
+import ProvisionalPreview from '@/components/ProvisionalPreview.vue';
 import ResearchHandoff from '@/components/ResearchHandoff.vue';
 import { downloadBlob } from '@/composables/organizationProfiles';
 import {
@@ -13,7 +14,7 @@ import type {
     PlanningBrief,
 } from '@/composables/planningBrief';
 import { assess } from '@/routes/planning';
-const props = defineProps<{ seed: PlanningBrief }>();
+const props = defineProps<{ seed: PlanningBrief; hasWork: boolean }>();
 const answers = ref<BriefAnswers>({});
 type Assessment = {
     brief: PlanningBrief;
@@ -44,6 +45,19 @@ const heading = ref<HTMLElement>();
 const brief = computed(
     () => assessment.value?.brief ?? { goal: props.seed.goal },
 );
+const months = computed(() => {
+    const duration = brief.value.duration;
+
+    if (!duration) {
+        return 0;
+    }
+
+    return duration.unit === 'year'
+        ? duration.value * 12
+        : duration.unit === 'month'
+          ? duration.value
+          : 0;
+});
 const yaml = computed(() => briefYaml(brief.value));
 const missing = computed(() => assessment.value?.missing ?? []);
 async function update(
@@ -447,6 +461,18 @@ function download() {
                     >
                 </button>
             </section>
+            <ProvisionalPreview
+                :has-work="hasWork"
+                v-if="
+                    brief.discovery &&
+                    brief.outcome?.completion &&
+                    months > 0 &&
+                    months <= 36
+                "
+                :key="yaml"
+                :brief="brief"
+                :months="months"
+            />
         </template>
     </div>
 </template>

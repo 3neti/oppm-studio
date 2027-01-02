@@ -79,18 +79,19 @@ class WorkPlanContent
         foreach ([36.75, 578.25] as $y) {
             $this->label(0, $y, 'Work Plan', 841.8, center: true);
         }
+        $headerGray = ($data?->presentation['provisional'] ?? false) ? 42 : 163;
         $this->label(95.25, 57, 'Project Leader:', 80, 10.5, 'B');
-        $this->label(176.25, 57, $data ? ($data->header->project_leader ?? 'Unassigned').($data->header->project_leader_role ? ' ('.$data->header->project_leader_role.')' : '') : '', 119, 10.5, 'B', 163);
+        $this->label(176.25, 57, $data ? ($data->header->project_leader ?? 'Unassigned').($data->header->project_leader_role ? ' ('.$data->header->project_leader_role.')' : '') : '', 119, 10.5, 'B', $headerGray);
         $this->label(303, 57, 'Project:', 41, 10.5, 'B');
-        $this->label(346, 57, $data?->project() ?? '', 268, 10.5, 'B', 163);
+        $this->label(346, 57, $data?->project() ?? '', 268, 10.5, 'B', $headerGray);
         $this->label(621, 57, 'Date:', 29, 10.5, 'B');
         $report = $data->header->date ?? '';
         if ($data?->timeline->start_date && preg_match('/^Day (\d+) of /', $report, $matches)) {
             $report = $data->timeline->dateFor((int) $matches[1])->format('j M Y');
         }
-        $this->label(651, 57, $report, 62, 10.5, 'B', 163);
+        $this->label(651, 57, $report, 62, 10.5, 'B', $headerGray);
         $this->label(95.25, 75, 'Project Objective:', 78, 9, 'B');
-        $this->label(175, 75, $data?->wig() ?? '', 536, 9, 'B', 163);
+        $this->label(175, 75, $data?->wig() ?? '', 536, 9, 'B', $headerGray);
         $this->label(45, 93.75, 'Objectives', 43, 7.5, 'B');
         $this->label(109.5, 93.75, 'Tasks', 100, 7.5, 'B');
         $heading = match ($data?->timeline->period_days) {
@@ -100,6 +101,9 @@ class WorkPlanContent
             3 => $data->timeline->exclude_weekends ? 'Timeline · 3 working days per column' : 'Timeline · 3 days per column',
             default => 'Timeline',
         };
+        if ($data?->presentation['provisional'] ?? false) {
+            $heading = 'AI PROPOSAL  |  Relative months';
+        }
         $this->label(350.25, 93.75, $heading, 270, 7.5, 'B', center: true);
         $this->label(620.25, 93.75, 'Role', 95, 7.5, 'B', center: true);
         if ($data) {
@@ -139,7 +143,7 @@ class WorkPlanContent
             $y = 96.75 + ($i + 0.5) * $height;
             $this->label(94, $y + 2.7, (string) ($i + 1), 13, center: true);
             if ($colorTasks) {
-                $status = self::STATUS[$task->status()][0];
+                $status = ($data->presentation['provisional'] ?? false) ? 'Proposed' : self::STATUS[$task->status()][0];
                 $color = $this->statusColor($task->status());
                 $pdf->StartTransform();
                 $this->label(110, $y + 2.7, $task->title, $badgeX - 114);
@@ -226,6 +230,9 @@ class WorkPlanContent
                     default => [null, null],
                 },
             };
+            if (($data->presentation['provisional'] ?? false) && $risk->review_day) {
+                $caption = 'Review M'.$risk->review_day;
+            }
             $highlight = $palette !== null;
             $urgent = $palette === 'on_hold';
             if ($highlight) {

@@ -464,6 +464,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                 v-if="briefSeed"
                 :key="setupVersion"
                 :seed="briefSeed"
+                :has-work="!!hasWork"
             />
             <DayZeroBuilder
                 v-else

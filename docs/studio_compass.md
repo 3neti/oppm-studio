@@ -114,3 +114,11 @@ The user chooses the external agent. Share only the goal in the prompt. Preview 
 ### PS4.3 · Iterative discovery
 
 Let the user define success. Carry confirmed answers and the prior report into a reviewable follow-up prompt. Keep new findings provisional until the user attaches them. A prototype demonstration leaves commercial readiness and safety review open.
+
+### PS4.4 · Research-to-plan synthesis
+
+Confirmed scope and provisional work must remain distinguishable in the app and in print. A target is not a reported actual. Keep dates relative until the user chooses a start. Research evidence alone cannot authorize a demonstration or a health intervention.
+
+### PS4.5 · Proposal review and Day 0 approval
+
+Keep review decisions separate from the active plan until approval. Drop rejected links, flag missing assignments and invalidate the preview after edits. Calendar completion and timeline completion use the same scheduled task and period. A single check cannot imply completion of future periods.
