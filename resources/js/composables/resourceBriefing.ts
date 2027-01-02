@@ -77,9 +77,19 @@ export function resourceBriefing(
                 fmt(Number(base.work[i].remaining) - approval.savings[i]),
         )
         .join(' / ');
-    const decision = current.feasible
-        ? 'Retain P' + plan.deadline + ' subject to outcome and cost checks?'
-        : 'Revisit scope or adjust the P' + plan.deadline + ' deadline?';
+    const escalation = state.escalation;
+    const decision = escalation
+        ? 'P' +
+          escalation.period +
+          ' escalation · ' +
+          escalation.accountable +
+          ' to review ' +
+          escalation.responsible +
+          '’s action by P' +
+          escalation.due
+        : current.feasible
+          ? 'Retain P' + plan.deadline + ' subject to outcome and cost checks?'
+          : 'Revisit scope or adjust the P' + plan.deadline + ' deadline?';
     const stops = guide.stops.map((s) => ({ ...s }));
     const tasks = plan.tasks.map((t) => ({
         kind: 'task' as const,
@@ -146,7 +156,7 @@ export function resourceBriefing(
     );
     Object.assign(stops[6], {
         headline: decision,
-        script: decision + ' ' + stops[6].script,
+        script: decision + ' ' + (escalation?.action ?? stops[6].script),
     });
     const lessons = [0, 2, 1, 5].map((i) => {
         const s = stops[i];

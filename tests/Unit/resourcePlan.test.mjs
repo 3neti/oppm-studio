@@ -8,6 +8,8 @@ import {
     resourceMarks,
 } from '../../resources/js/composables/resourceBriefing.ts';
 import {
+    recoveryException,
+    escalateRecovery,
     previewResourceProposal,
     compareRecoveries,
     alternativesPrompt,
@@ -299,6 +301,72 @@ for (const [file, unit, capacity, period, data] of examples) {
                 ? 'Schedule recovered'
                 : 'Intervention needed',
         );
+        const issue = recoveryException(tracked);
+        assert.equal(recoveryException(funded), null);
+
+        if (file === 'web-app') {
+            assert.deepEqual(issue.gaps, [
+                'T4 used 3 of 4 planned developer-weeks.',
+            ]);
+            assert.equal(issue.unused, 1);
+            assert.equal(issue.due, 5);
+            assert.match(issue.action, /T4 .*1/);
+            const request = {
+                period: 4,
+                due: 5,
+                action: issue.action,
+                responsible: funding.responsible,
+                accountable: funding.accountable,
+            };
+
+            for (const patch of [
+                { period: 3 },
+                { due: 7 },
+                { due: 3 },
+                { accountable: 'QA' },
+                { responsible: 'QA' },
+                { action: ' ' },
+            ]) {
+                assert.throws(() =>
+                    escalateRecovery(tracked, { ...request, ...patch }),
+                );
+            }
+
+            const escalated = escalateRecovery(tracked, request);
+            assert.equal(resourceStatus(escalated).current.forecast, 7);
+            assert.throws(() => saveResourceReport(escalated, follow));
+            assert.throws(() => escalateRecovery(escalated, request));
+            const yaml = packResources('oppm: {}', {
+                project,
+                history: escalated,
+            });
+            assert.ok(resources(loadAll(yaml)[1]));
+            assert.deepEqual(unpackResources(yaml).bundle.history, escalated);
+            const briefing = resourceBriefing(
+                {
+                    stops: Array.from({ length: 7 }, () => ({
+                        script: 'summary',
+                        regions: [],
+                    })),
+                },
+                escalated,
+                resourceStatus(escalated),
+                null,
+            );
+            assert.match(briefing.guide.stops[6].headline, /PL to review.*P5/);
+            assert.ok(briefing.guide.stops[6].script.includes(request.action));
+            assert.ok(
+                !JSON.stringify(briefing.audience).includes(request.action),
+            );
+            const next = saveResourceReport(escalated, {
+                ...follow,
+                period: 5,
+            });
+            assert.deepEqual(validateHistory(next).escalation, request);
+        } else {
+            assert.equal(issue, null);
+        }
+
         assert.throws(() => saveResourceReport(state, follow));
 
         for (const invalid of [

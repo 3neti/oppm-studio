@@ -7,6 +7,8 @@ import {
     approveResourcePlan,
     saveResourceReport,
     resourceStatus,
+    recoveryException,
+    escalateRecovery,
 } from '@/composables/resourcePlan';
 import type {
     ResourceHistory,
@@ -83,6 +85,38 @@ const saved = computed(() =>
 );
 const spent = ref<number | string>('');
 const extraWorked = ref<number | string>('');
+const issue = computed(() =>
+    props.history ? recoveryException(props.history) : null,
+);
+const action = ref('');
+const due = ref(1);
+watch(
+    issue,
+    (value) => {
+        action.value = value?.action ?? '';
+        due.value = value?.due ?? 1;
+    },
+    { immediate: true },
+);
+function escalate() {
+    const state = props.history;
+    const owners = state?.approval?.funding;
+
+    if (!state || !owners || !issue.value) {
+        return;
+    }
+
+    emit(
+        'save',
+        escalateRecovery(state, {
+            period: issue.value.period,
+            due: due.value,
+            action: action.value,
+            responsible: owners.responsible,
+            accountable: owners.accountable,
+        }),
+    );
+}
 function selectPeriod(p: number) {
     period.value = p;
     const row = props.history?.reports.find((r) => r.period === p);
@@ -383,6 +417,84 @@ const owner = (code: string) =>
                     }}
                     with {{ owner(funding.accountable) }}.
                 </p>
+            </section>
+            <section
+                v-if="funding && saved && (issue || history.escalation)"
+                class="space-y-2 rounded-lg border border-amber-500 bg-amber-50 p-3"
+                aria-label="Recovery exception"
+            >
+                <template v-if="history.escalation">
+                    <h3 class="font-bold">
+                        Escalated to {{ owner(history.escalation.accountable) }}
+                    </h3>
+                    <p>
+                        P{{ history.escalation.period }} ·
+                        {{ owner(history.escalation.responsible) }} responsible
+                        · Review
+                        {{
+                            saved.latest.period > history.escalation.due
+                                ? 'overdue'
+                                : saved.latest.period === history.escalation.due
+                                  ? 'due now'
+                                  : 'due'
+                        }}
+                        P{{ history.escalation.due }}
+                    </p>
+                    <p class="break-words">{{ history.escalation.action }}</p>
+                    <p class="text-xs">
+                        Awaiting owner review · Recorded locally. No message
+                        sent.
+                    </p>
+                </template>
+                <template v-else-if="issue">
+                    <h3 class="font-bold">
+                        Recovery exception · P{{ issue.period }}
+                    </h3>
+                    <p v-for="gap in issue.gaps" :key="gap">{{ gap }}</p>
+                    <p v-if="issue.unused">
+                        Unused staffing ({{ plan.unit }}) · {{ issue.unused }}.
+                        Cause unconfirmed.
+                    </p>
+                    <p v-if="!saved.current.feasible">
+                        The forecast stays at P{{ saved.current.forecast }}
+                        until the plan or actuals change.
+                    </p>
+                    <label class="block"
+                        >Second intervention<textarea
+                            v-model="action"
+                            aria-label="Second intervention"
+                            rows="5"
+                            maxlength="600"
+                            class="w-full rounded border bg-white p-2"
+                        />
+                    </label>
+                    <label
+                        >Review by<select
+                            v-model.number="due"
+                            aria-label="Review by"
+                        >
+                            <option
+                                v-for="n in days - issue.period + 1"
+                                :key="n"
+                                :value="issue.period + n - 1"
+                            >
+                                P{{ issue.period + n - 1 }}
+                            </option>
+                        </select></label
+                    >
+                    <p>Responsible · {{ owner(funding.responsible) }}</p>
+                    <p class="text-xs">
+                        Locks reports through P{{ issue.period }}. Local record
+                        only. No message sent.
+                    </p>
+                    <button
+                        class="primary"
+                        :disabled="!action.trim()"
+                        @click="run(escalate)"
+                    >
+                        Escalate to {{ owner(funding.accountable) }}
+                    </button>
+                </template>
             </section>
             <section
                 v-if="saved?.comparison.length"

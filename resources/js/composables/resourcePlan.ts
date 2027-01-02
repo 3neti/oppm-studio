@@ -37,7 +37,15 @@ export type Approval = {
     savings: number[];
     basis: string;
 };
+export type RecoveryEscalation = {
+    period: number;
+    due: number;
+    responsible: string;
+    accountable: string;
+    action: string;
+};
 export type ResourceHistory = {
+    escalation?: RecoveryEscalation;
     plan: ResourcePlan;
     reports: ResourceReport[];
     approval?: Approval;
@@ -241,6 +249,10 @@ export function saveResourceReport(
     state: ResourceHistory,
     report: ResourceReport,
 ) {
+    if (state.escalation && report.period <= state.escalation.period) {
+        throw new Error('Reports supporting the escalation are locked.');
+    }
+
     if (!state.approval?.funding && state.approval?.period === report.period) {
         throw new Error('Withdraw recovery before replacing its baseline.');
     }
@@ -480,6 +492,120 @@ export function resourceStatus(state: ResourceHistory) {
     };
 }
 
+export function recoveryException(state: ResourceHistory) {
+    const status = resourceStatus(state);
+    const funding = state.approval?.funding;
+
+    if (
+        !status?.execution ||
+        !funding ||
+        state.escalation ||
+        (status.current.feasible && status.execution.balance >= 0)
+    ) {
+        return null;
+    }
+
+    const { current, latest, execution } = status;
+    const due = Math.min(latest.period + 1, state.plan.deadline);
+    const unused = Math.max(0, execution.allowance - execution.extraWorked);
+    const fmt = (value: number) => Number(value.toFixed(3));
+    const gaps = status.comparison
+        .filter((row) => row.variance < -epsilon)
+        .map(
+            (row) =>
+                'T' +
+                row.task +
+                ' used ' +
+                fmt(row.actual) +
+                ' of ' +
+                fmt(row.approved) +
+                ' planned ' +
+                state.plan.unit +
+                '.',
+        );
+    const allocation =
+        current.allocation[0]?.amounts.flatMap((amount, i) =>
+            amount > epsilon
+                ? [
+                      'T' +
+                          (state.plan.tasks[i].index + 1) +
+                          ' (' +
+                          state.plan.unit +
+                          ') · ' +
+                          fmt(amount),
+                  ]
+                : [],
+        ) ?? [];
+    const next = allocation.length
+        ? 'Reserve P' + due + ' capacity for ' + allocation.join(', ') + '.'
+        : 'Review the remaining scope and agree a new checkpoint.';
+    const cost =
+        execution.balance < 0
+            ? 'Review the cost overrun before adding work.'
+            : 'Verify cost against the remaining funding.';
+    const action = [
+        unused > epsilon
+            ? 'Confirm why approved staffing went unused.'
+            : 'Review delivery constraints.',
+        next,
+        cost,
+        current.forecast > state.plan.deadline
+            ? 'Check dependencies and confirm whether P' +
+              state.plan.deadline +
+              ' is still achievable.'
+            : 'Confirm the delivery date.',
+    ].join(' ');
+
+    return {
+        gaps,
+        unused: fmt(unused),
+        period: latest.period,
+        due,
+        action:
+            action.length <= 600
+                ? action
+                : 'Review the task allocation, outstanding work and costs. Confirm owners and the next delivery date.',
+    };
+}
+
+export function escalateRecovery(
+    state: ResourceHistory,
+    request: RecoveryEscalation,
+): ResourceHistory {
+    requireShape(request, [
+        'period',
+        'due',
+        'responsible',
+        'accountable',
+        'action',
+    ]);
+    const issue = recoveryException(state);
+    const funding = state.approval?.funding;
+
+    if (
+        !issue ||
+        !funding ||
+        request.period !== issue.period ||
+        request.responsible !== funding.responsible ||
+        request.accountable !== funding.accountable ||
+        !Number.isInteger(request.due) ||
+        request.due < issue.period ||
+        request.due > state.plan.deadline ||
+        typeof request.action !== 'string' ||
+        !request.action.trim() ||
+        request.action.length > 600
+    ) {
+        throw new Error(
+            'Check the latest exception, owners, action and review period.',
+        );
+    }
+
+    return {
+        ...state,
+        escalation: { ...request, action: request.action.trim() },
+    };
+}
+
 // The first YAML document remains the original Studio export. The second uses
 // YAML's JSON-compatible flow syntax and is handled only by the browser.
 const resourceSeparator = '\n--- # studio-resources-v1\n';
@@ -496,13 +622,24 @@ function requireShape(value: unknown, keys: string[]) {
     }
 }
 export function validateHistory(value: ResourceHistory): ResourceHistory {
-    requireShape(
-        value,
-        value?.approval !== undefined
-            ? ['plan', 'reports', 'approval']
-            : ['plan', 'reports'],
-    );
-    const { plan, reports, approval } = value;
+    requireShape(value, [
+        'plan',
+        'reports',
+        ...(value?.approval !== undefined ? ['approval'] : []),
+        ...(value?.escalation !== undefined ? ['escalation'] : []),
+    ]);
+    const { plan, reports, approval, escalation } = value;
+
+    if (escalation !== undefined) {
+        requireShape(escalation, [
+            'period',
+            'due',
+            'responsible',
+            'accountable',
+            'action',
+        ]);
+    }
+
     requireShape(plan, ['unit', 'capacity', 'deadline', 'tasks']);
 
     if (
@@ -596,6 +733,14 @@ export function validateHistory(value: ResourceHistory): ResourceHistory {
         if (approval?.period === report.period) {
             state = approveResourcePlan(state, approval);
         }
+
+        if (escalation?.period === report.period) {
+            state = escalateRecovery(state, escalation);
+        }
+    }
+
+    if (escalation && !state.escalation) {
+        throw new Error('Escalation report is missing.');
     }
 
     if (approval && !state.approval) {
