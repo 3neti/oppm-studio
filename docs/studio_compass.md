@@ -154,3 +154,7 @@ Keep the approved split and accountable roles with the saved browser report, sep
 ### PS4.13 · Recovery presentation
 
 Use only approved recovery and saved reports on the live sheet. Keep original references, timeline marks and RACI independent of resource estimates. Add the same annotations locally to the standalone TCPDF preview and download. Preserve all four dashboard measures. No recovery basis or report history is sent to the PDF service.
+
+### PS4.14 · Recovery-aware board presentation
+
+Build recovery talking points from saved engineering reports even without two weekly reviews. Keep verification notes private. Distinguish forecast changes, reported completion and actual permission to demonstrate. Keep open risks and the board decision visible.

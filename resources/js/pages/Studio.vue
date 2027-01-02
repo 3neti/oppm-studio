@@ -48,6 +48,7 @@ import PlanComparison from '@/components/PlanComparison.vue';
 import type { ComparisonRow } from '@/components/PlanComparison.vue';
 import PlanHealth from '@/components/PlanHealth.vue';
 import PresentationTrends from '@/components/PresentationTrends.vue';
+import RecoveryMarks from '@/components/RecoveryMarks.vue';
 import type { Recovery } from '@/components/RecoveryPlan.vue';
 import RecoveryPlan from '@/components/RecoveryPlan.vue';
 import RiskInspector from '@/components/RiskInspector.vue';
@@ -76,6 +77,7 @@ import { linkedBriefing } from '@/composables/linkedBriefing';
 import { meetingReport } from '@/composables/meetingReport';
 import { planHealth } from '@/composables/planHealth';
 import type { HealthFinding } from '@/composables/planHealth';
+import { recoveryBriefing } from '@/composables/recoveryBriefing';
 import { recoverySheet } from '@/composables/recoverySheet';
 import { grid, regions, orderEvidence } from '@/composables/sheetGeometry';
 import { useGridInspection } from '@/composables/useGridInspection';
@@ -193,15 +195,15 @@ onUnmounted(() => {
     window.removeEventListener('storage', refreshReports);
     window.removeEventListener('engineering-change', refreshReports);
 });
-const recoveryMarks = computed(() => {
+const recoveryTracking = computed(() => {
     if (!engineeringVersion.value) {
-        return [];
+        return null;
     }
 
     const allocation = engineeringPlan(props.rows);
 
     if (!allocation) {
-        return [];
+        return null;
     }
 
     try {
@@ -209,15 +211,18 @@ const recoveryMarks = computed(() => {
             JSON.stringify([engineeringIdentity.value, allocation]),
         );
 
-        return recoverySheet(
-            trackRecovery(reports),
-            props.rows.length,
-            props.summary.length,
-        );
+        return trackRecovery(reports);
     } catch {
-        return [];
+        return null;
     }
 });
+const recoveryMarks = computed(() =>
+    recoverySheet(
+        recoveryTracking.value,
+        props.rows.length,
+        props.summary.length,
+    ),
+);
 const startDialog = ref<InstanceType<typeof StudioStart>>();
 const yamlDialog = ref<InstanceType<typeof StudioYaml>>();
 const localDialog = ref<InstanceType<typeof LocalDraft>>();
@@ -258,17 +263,31 @@ function editMap() {
 }
 const mapOpen = ref(false);
 const discipline = ref(0);
-const guide = computed(() =>
+const baseGuide = computed(() =>
     props.executionMap ? null : executionGuide(props),
 );
 const mapDay = ref<ReviewDay>(1);
 const presentationStop = ref<number | null>(null);
-const boardNotes = computed(() =>
+const weeklyNotes = computed(() =>
     boardBriefing(
         props,
-        guide.value,
+        baseGuide.value,
         boardFollowUp(props.boardDecisions, props.weeklyReviews),
     ),
+);
+const recoveryBrief = computed(() =>
+    baseGuide.value && recoveryTracking.value
+        ? recoveryBriefing(
+              baseGuide.value,
+              recoveryTracking.value,
+              props.risks,
+              weeklyNotes.value,
+          )
+        : null,
+);
+const guide = computed(() => recoveryBrief.value?.guide ?? baseGuide.value);
+const boardNotes = computed(
+    () => recoveryBrief.value?.notes ?? weeklyNotes.value,
 );
 const change = ref<ReturnType<typeof executiveChange> | null>(null);
 const comparisonFailed = ref(false);
@@ -1180,13 +1199,20 @@ const highlights = computed(() => {
                 ? guide.value.lessons[discipline.value]
                 : guide.value.stops[presentationStop.value];
 
-        return stop.regions.map(({ kind, index }) =>
+        const boxes = stop.regions.map(({ kind, index }) =>
             kind === 'header'
                 ? [93.375, 65, 621, 20]
                 : kind === 'task'
                   ? task(index + 1)
                   : { risk, metric, summary }[kind](index),
         );
+        if (recoveryBrief.value) {
+            const step =
+                presentationStop.value ?? [0, 2, 1, 5][discipline.value];
+            if (step === 1) boxes.push([265, 462, 83, 16]);
+            if (step === 6 && props.summary.length < 4) boxes.push(summary(3));
+        }
+        return boxes;
     }
 
     if (presentationStop.value !== null) {
@@ -2046,33 +2072,7 @@ function onScroll() {
                     >
                         {{ item.text }}
                     </component>
-                    <g
-                        v-if="!mapPreview && recoveryMarks.length"
-                        aria-label="Engineering recovery"
-                        pointer-events="none"
-                    >
-                        <template v-for="(mark, i) in recoveryMarks" :key="i">
-                            <text
-                                v-if="mark.text"
-                                :x="mark.x"
-                                :y="mark.y"
-                                :font-size="mark.size"
-                                font-family="Arimo, Arial, sans-serif"
-                                font-weight="700"
-                                :fill="mark.fill"
-                            >
-                                {{ mark.text }}
-                            </text>
-                            <rect
-                                v-else
-                                :x="mark.x"
-                                :y="mark.y"
-                                :width="mark.w"
-                                :height="mark.h"
-                                :fill="mark.fill"
-                            />
-                        </template>
-                    </g>
+                    <RecoveryMarks v-if="!mapPreview" :marks="recoveryMarks" />
                     <g
                         v-if="timelineColumn"
                         pointer-events="none"
@@ -2954,6 +2954,7 @@ function onScroll() {
                 :guide="guide"
                 :history="boardHistory"
                 :notes="boardNotes"
+                :recovery-audience="recoveryBrief?.audience"
                 :linked="linkedNotes"
                 :linked-failed="childFlags === -1"
                 :change="change"
@@ -2998,6 +2999,10 @@ function onScroll() {
                         >
                             {{ item.text }}
                         </component>
+                        <RecoveryMarks
+                            v-if="!mapPreview"
+                            :marks="recoveryMarks"
+                        />
                         <ExecutionEvidence
                             :paper="paper"
                             :highlights="highlights"

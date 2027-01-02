@@ -204,3 +204,7 @@ From the saved M14 report, trial two engineer-months of evidence savings. Assign
 ### PS4.13 · Live recovery sheet and standalone PDF
 
 Review Tasks 7 and 8 for approved versus actual monthly effort, Task 14 for the demonstration outlook and the gauge beside Dashboard for effort against 15 engineer-months. The fourth Summary & Forecast row carries the latest report when free. If occupied, remaining effort appears alongside rehearsal. Compare Paper and Focus exports with the M16 completed and delayed cases.
+
+### PS4.14 · Recovery-aware Executive Briefing and Execution Map
+
+Open Execution Map after approving the recovery. Compare the M14 baseline and M16 forecast, then present all seven steps in Paper and Focus. The audience sees the saved report, highlighted tasks, owners and decision. The presenter can open Board briefing and review the private verification cue at step four.

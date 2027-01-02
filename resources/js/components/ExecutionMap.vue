@@ -52,6 +52,7 @@ const props = defineProps<{
     linked?: ReturnType<typeof linkedBriefing> | null;
     linkedFailed?: boolean;
     notes: ReturnType<typeof boardBriefing>;
+    recoveryAudience?: string[];
     history: PresentationHistory | null;
     guide: ReturnType<typeof executionGuide> | null;
     reviews: Record<ReviewDay, ReviewData> | null;
@@ -213,7 +214,7 @@ const lesson = computed(() => {
     if (props.guide) {
         const original = props.guide.lessons[step.value];
 
-        if (step.value !== 2) {
+        if (step.value !== 2 || props.recoveryAudience) {
             return original;
         }
 
@@ -403,7 +404,7 @@ const currentStop = computed(() => {
     const index = stop.value ?? 0;
     const item = briefing.value[index];
 
-    if (!trends.value || !props.history) {
+    if (props.recoveryAudience || !trends.value || !props.history) {
         return item;
     }
 
@@ -567,6 +568,7 @@ const currentStop = computed(() => {
                         stop === 0 && change?.audience
                             ? change.period + ' · ' + change.audience
                             : '',
+                        recoveryAudience?.[stop],
                         linked?.audience[stop],
                     ]
                         .filter(Boolean)
@@ -641,7 +643,10 @@ const currentStop = computed(() => {
             >
                 <template v-if="notes">
                     <p class="text-xs font-bold text-teal-700">
-                        Reviews · {{ notes.recorded }}
+                        {{
+                            recoveryAudience ? 'Engineering reports' : 'Reviews'
+                        }}
+                        · {{ notes.recorded }}
                     </p>
                     <div>
                         <strong>Opening</strong>
@@ -654,6 +659,10 @@ const currentStop = computed(() => {
                         </p>
                     </div>
                     <div>
+                        <template v-if="recoveryAudience"
+                            ><strong>Approved recovery</strong>
+                            <p>{{ notes.notes[2].script }}</p></template
+                        >
                         <strong>Delivery</strong>
                         <p>{{ notes.notes[3].script }}</p>
                     </div>

@@ -254,3 +254,57 @@ test('renders approved and reported effort from the latest report without exposi
         recoverySheet(trackRecovery(finish), 15, 4).every((m) => m.y < 529),
     );
 });
+
+import { recoveryBriefing } from '../../resources/js/composables/recoveryBriefing.ts';
+test('recovery briefing separates seven public headlines from the private verification cue and follows latest actuals', () => {
+    const guide = {
+        stops: Array.from({ length: 7 }, (_, i) => ({
+            regions: [],
+            label: String(i),
+        })),
+    };
+    const approved = approveRecovery(
+        recordEffort(plan, [], 14, report14),
+        14,
+        report14,
+        [0, 2],
+        ['Design lead (EN)', 'Reviewer (QA)'],
+        'Private verification note',
+    );
+    const brief = (history) =>
+        recoveryBriefing(
+            guide,
+            trackRecovery(history),
+            draft.risks.map((r) => r.item),
+            null,
+        );
+    assert.match(brief(approved).notes.takeaway, /Awaiting first/);
+    const follow = recordEffort(plan, approved, 15, [
+        { actual: 9, remaining: 0 },
+        { actual: 2, remaining: 2 },
+    ]);
+    assert.match(brief(follow).audience[3], /Estimated/);
+    const finish = (remaining) =>
+        brief(
+            recordEffort(plan, follow, 16, [
+                { actual: 9, remaining: 0 },
+                { actual: 4, remaining },
+            ]),
+        );
+    const recovered = finish(0);
+    assert.equal(recovered.guide.lessons.length, 4);
+    assert.equal(recovered.audience.length, 7);
+    assert.match(recovered.guide.stops[1].headline, /M25 → M24/);
+    assert.match(recovered.audience[3], /Reported savings of 2/);
+    assert.match(recovered.audience[5], /Design lead.*Reviewer/);
+    assert.match(recovered.guide.stops[3].cue, /Private verification/);
+    assert.doesNotMatch(
+        JSON.stringify([
+            recovered.audience,
+            recovered.guide.stops.map((s) => s.headline),
+        ]),
+        /Private verification/,
+    );
+    assert.match(finish(2).notes.decision, /move.*M25/);
+    assert.equal(guide.stops[0].headline, undefined);
+});
