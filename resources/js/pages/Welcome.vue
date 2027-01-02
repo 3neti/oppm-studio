@@ -23,6 +23,7 @@ import {
     ZoomOut,
 } from '@lucide/vue';
 import { computed, nextTick, onUnmounted, ref } from 'vue';
+import DayZeroWalkthrough from '@/components/DayZeroWalkthrough.vue';
 import ExampleSchedule from '@/components/ExampleSchedule.vue';
 import ExampleSheet from '@/components/ExampleSheet.vue';
 import GuestPrivacy from '@/components/GuestPrivacy.vue';
@@ -71,6 +72,7 @@ const props = defineProps<{
     missingPlan: boolean;
     currencies: string[];
 }>();
+const tour = ref<InstanceType<typeof DayZeroWalkthrough>>();
 const index = ref(0);
 const choices = ref<HTMLDivElement>();
 function scrollChoices(direction: number) {
@@ -87,6 +89,9 @@ function scrollChoices(direction: number) {
     }
 }
 const current = computed(() => props.examples[index.value]);
+const orders = computed(() =>
+    props.examples.find((example) => example.key === 'orders'),
+);
 const featured = computed(() => current.value.key === 'orders');
 const reviewDay = ref<1 | 14 | 21>(1);
 const sheet = computed(
@@ -318,6 +323,16 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
         <div class="wrap">
             <ReturningPlan :active="activePlan" :missing="missingPlan" />
         </div>
+        <DayZeroWalkthrough
+            ref="tour"
+            :has-work="hasWork"
+            :elements="orders.elements"
+            v-if="orders"
+            @start="
+                reviewDay = 1;
+                openExample('explore');
+            "
+        />
         <main class="wrap stage">
             <section>
                 <h1 v-if="featured">On schedule. <em>Off target.</em></h1>
@@ -327,6 +342,12 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                         class="mb-2 block font-semibold text-balance text-[#183d37]"
                         >One page. One goal. Everyone accountable.</span
                     >
+                    <button
+                        class="mb-2 block rounded-lg bg-teal-900 px-4 py-2 font-semibold text-white"
+                        @click="tour?.open()"
+                    >
+                        ▶ Watch a project take shape
+                    </button>
                     <LaunchFilm cut="executive" />
                     <a
                         class="inline-block font-semibold text-teal-800 underline underline-offset-4"
