@@ -100,6 +100,9 @@ for j,(a,b,v) in enumerate([('Launch tasks','8 of 8',1),('Paid orders at the che
  t=504+j*62;txt(L,t,a,'R',14,white);txt(W-L,t,b,'B',14,white,'right');box(L,t+10,D,10,'#43655E');box(L,t+10,D*v,10,mint if j==0 else orange)
 txt(L,688,'On schedule.','G',32,white);txt(257,688,'Off target.','GI',32,mint)
 txt(L,727,'One page. One goal. Everyone accountable.','B',14,white)
+txt(L,757,'Rehearse the Day 14 board presentation online','B',13,mint)
+rule(L,761,L+286,761,mint)
+c.linkURL(home+'publications/day-14',(L,H-765,L+310,H-739),relative=0)
 rule(L,776,W-L,776,teal);txt(L,800,'3neti R&D OPC','B',11,white);txt(W-L,800,'Includes the OPPM Presentation Protocol','R',11,mint,'right')
 # 2
 page('Executive abstract','One sheet for three conversations','The page a team works from can also be the page its leader hands to the board. That only works if the page can explain both the work and the result.')

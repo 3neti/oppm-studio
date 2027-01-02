@@ -64,6 +64,7 @@ import { executiveChange } from '@/composables/executiveChange';
 import { meetingReport } from '@/composables/meetingReport';
 import { planHealth } from '@/composables/planHealth';
 import type { HealthFinding } from '@/composables/planHealth';
+import { grid, regions, orderEvidence } from '@/composables/sheetGeometry';
 import { useGridInspection } from '@/composables/useGridInspection';
 import type { GridData } from '@/composables/useGridInspection';
 import { home, myProjects } from '@/routes';
@@ -662,7 +663,7 @@ const available = ref({ width: 0, height: 0 });
 const zoom = ref(1);
 
 // End below the grid border at 569.25 pt, before the page footer.
-const grid = [31, 41, 690, 531];
+
 const box = computed(() => (focus.value ? grid : props.paper));
 const width = computed(() => {
     const { width: w, height: h } = available.value;
@@ -935,32 +936,8 @@ const dropX = computed(() => {
 
 // Store review evidence, using the same PDF-point geometry as grid inspection.
 const highlights = computed(() => {
-    const task = (number: number, count = 1) => [
-        93.375,
-        top + (number - 1) * pitch.value,
-        621,
-        count * pitch.value,
-    ];
-
     const day = visibleDay.value;
-    const summary = (index: number) => [
-        36.375,
-        summaryTop + index * riskPitch,
-        678,
-        riskPitch,
-    ];
-    const metric = (index: number, count = 1) => [
-        350.25,
-        dashboardTop + index * dashboardPitch,
-        364.125,
-        count * dashboardPitch,
-    ];
-    const risk = (index: number) => [
-        36.375,
-        riskTop + index * riskPitch,
-        678,
-        riskPitch,
-    ];
+    const { task, metric, risk, summary } = regions(pitch.value);
 
     if (reviewing.value) {
         return props.dashboard.map((_, i) => metric(i));
@@ -1019,15 +996,7 @@ const highlights = computed(() => {
     }
 
     if (presentationStop.value !== null) {
-        return [
-            [[93.375, 65, 621, 20]],
-            [metric(2), summary(0)],
-            [task(9), metric(1), summary(1)],
-            [task(1, 8), task(11), summary(0)],
-            [[36.375, riskTop, 678, 3 * riskPitch], summary(1)],
-            [task(12, 2), risk(0), summary(2)],
-            [metric(2), summary(2), summary(3)],
-        ][presentationStop.value];
+        return orderEvidence(presentationStop.value, pitch.value);
     }
 
     return [

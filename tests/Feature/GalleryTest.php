@@ -326,3 +326,15 @@ it('serves a shareable publications page in production without a guest plan', fu
         ->assertSee('rel="canonical" href="'.route('publications').'"', false)
         ->assertInertia(fn ($page) => $page->component('Publications')->missing('activePlan')->missing('elements'));
 });
+
+it('opens only the public Day 14 rehearsal without replacing a workspace', function (): void {
+    $this->withoutVite();
+    $this->post(route('studio.startExample', 'library'))->assertRedirect(route('studio'));
+    $draft = session('studio.guest.v1');
+    expect($draft)->toBeArray();
+    $response = $this->get(route('rehearsal'))->assertOk()->assertSessionHas('studio.guest.v1', $draft);
+    expect($response->inertiaProps('reviews')[14]['metrics'][2]['current'])->toEqual(24)
+        ->and($response->inertiaProps('elements'))->not->toBeEmpty();
+    $this->flushSession();
+    $this->get(route('rehearsal'))->assertOk()->assertSessionMissing('studio.guest.v1')->assertDontSee('FASTrAC');
+});

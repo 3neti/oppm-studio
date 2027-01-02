@@ -1,5 +1,14 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import type { Ref } from 'vue';
+import {
+    top,
+    height,
+    riskTop,
+    riskPitch,
+    dashboardTop,
+    dashboardPitch,
+    summaryTop,
+} from './sheetGeometry';
 
 type Task = {
     title: string;
@@ -62,8 +71,7 @@ const meanings: Record<string, string> = {
 };
 
 // Coordinates match the approved A4 work plan in PDF points.
-const top = 96.375;
-const height = 214.5;
+
 function columns(start: number, width: number, count: number) {
     return Array.from({ length: count }, (_, i) => ({
         x: start + (i * width) / count,
@@ -100,18 +108,16 @@ export function useGridInspection(
     const roleColumn = computed(() =>
         active.value?.row === -2 ? cols.value[active.value.col] : undefined,
     );
-    const riskTop = 322.125;
-    const riskPitch = 9.75;
+
     const riskIndex = computed(() =>
         active.value ? active.value.row - data.rows.length : -1,
     );
-    const dashboardTop = 473.625;
-    const dashboardPitch = (529 - dashboardTop) / 4;
+
     const dashboardIndex = computed(() => riskIndex.value - data.risks.length);
     const summaryIndex = computed(
         () => dashboardIndex.value - data.dashboard.length,
     );
-    const summaryTop = 529.5;
+
     const summaryY = computed(() =>
         summaryIndex.value >= 0
             ? summaryTop + summaryIndex.value * riskPitch

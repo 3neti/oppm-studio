@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { publication } from '@/routes';
+import { publication, rehearsal } from '@/routes';
 
 defineProps<{ slug: string; title: string }>();
 </script>
@@ -18,6 +18,12 @@ defineProps<{ slug: string; title: string }>();
             :aria-label="'Download PDF — ' + title"
             class="rounded-full border border-teal-800 px-3 py-3 text-teal-900 hover:bg-teal-50"
             >Download PDF ↓</a
+        >
+        <a
+            v-if="slug === 'execution-map'"
+            :href="rehearsal.url()"
+            class="w-full py-2 text-teal-900 underline underline-offset-4"
+            >Rehearse the Day 14 board presentation →</a
         >
     </div>
 </template>

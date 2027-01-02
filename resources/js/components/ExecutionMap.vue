@@ -37,6 +37,7 @@ export type ReviewData = {
 };
 import { pdf } from '@/routes/studio';
 const props = defineProps<{
+    rehearsalOnly?: boolean;
     revision: string;
     activeDay: number;
     wig: string;
@@ -438,6 +439,7 @@ const currentStop = computed(() => {
             </button>
         </div>
         <div
+            v-if="!rehearsalOnly"
             role="group"
             aria-label="Execution Map mode"
             class="my-2 grid grid-cols-2 gap-1 rounded-lg bg-teal-900/10 p-1"
@@ -474,7 +476,7 @@ const currentStop = computed(() => {
                 Weekly review
             </button>
             <button
-                v-if="stop === null || stop === 6"
+                v-if="!rehearsalOnly && (stop === null || stop === 6)"
                 class="mt-2 w-full cursor-pointer rounded-lg border border-teal-700 p-2 font-semibold"
                 @click="$emit('decide')"
             >
@@ -749,7 +751,12 @@ const currentStop = computed(() => {
                 <button
                     class="min-h-11 flex-1 cursor-pointer rounded-lg bg-teal-800 font-semibold text-white hover:bg-teal-900"
                     @click="
-                        stop = stop === briefing.length - 1 ? null : stop + 1
+                        stop === briefing.length - 1 && rehearsalOnly
+                            ? $emit('close')
+                            : (stop =
+                                  stop === briefing.length - 1
+                                      ? null
+                                      : stop + 1)
                     "
                 >
                     {{ stop === briefing.length - 1 ? 'Finish' : 'Next' }}

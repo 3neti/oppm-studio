@@ -31,6 +31,7 @@ createInertiaApp({
     layout: (name) => {
         switch (true) {
             case name === 'MyProjects':
+            case name === 'Rehearsal':
             case name === 'Studio':
             case name === 'Article':
             case name === 'Publications':

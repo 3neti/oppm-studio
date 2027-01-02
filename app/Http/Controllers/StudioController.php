@@ -184,7 +184,7 @@ class StudioController extends Controller
     }
 
     /** @return array<int, array<string, mixed>> */
-    private function executionReviews(StudioExamples $examples, string $snapshot, array $draft): array
+    private function executionReviews(StudioExamples $examples, string $snapshot, array $draft, bool $includeOtherSheets = true): array
     {
         $reviews = [];
         foreach (['orders' => 1] + StudioExamples::REVIEWS as $key => $day) {
@@ -192,7 +192,7 @@ class StudioController extends Controller
             $review = $current ? $draft : $examples->draft($key);
             $source = $review['source'];
             $reviews[$day] = [
-                'elements' => $current ? null : $this->renderer->canvas($this->builder->guestPlan($review))->elements,
+                'elements' => $current || ! $includeOtherSheets ? null : $this->renderer->canvas($this->builder->guestPlan($review))->elements,
                 'metrics' => $source['dashboard'],
                 'decision' => $source['summary']['Decision'],
                 'reviewDay' => $source['risks'][$day === 21 ? 1 : 0]['review_day'],
@@ -201,6 +201,19 @@ class StudioController extends Controller
         }
 
         return $reviews;
+    }
+
+    public function rehearsal(StudioExamples $examples): InertiaResponse
+    {
+        $draft = $examples->draft('orders-14');
+        $plan = $this->builder->guestPlan($draft);
+
+        return Inertia::render('Rehearsal', [
+            'reviews' => $this->executionReviews($examples, 'orders-14', $draft, false),
+            'elements' => $this->renderer->canvas($plan)->elements,
+            'rowCount' => count($plan->initiatives()),
+            'paper' => [0, 0, ...WorkPlanRenderer::PAGE_SIZE],
+        ]);
     }
 
     public function __invoke(PlanComparison $comparison, StudioExamples $examples): InertiaResponse

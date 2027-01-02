@@ -12,6 +12,7 @@ Route::get('my-projects', [StudioController::class, 'localProjects'])->name('myP
 Route::post('my-projects/{project}', [StudioController::class, 'openLocalProject'])->whereAlphaNumeric('project')->name('openLocalProject');
 Route::get('my-projects/{project}/reference', [StudioController::class, 'localReference'])->whereAlphaNumeric('project')->name('localReference');
 Route::get('the-first-100-orders', [GalleryController::class, 'article'])->middleware('throttle:60,1,gallery')->name('article');
+Route::get('publications/day-14', [StudioController::class, 'rehearsal'])->middleware('throttle:60,1,gallery')->name('rehearsal');
 Route::get('publications', [GalleryController::class, 'publications'])->middleware('throttle:60,1,gallery')->name('publications');
 Route::get('publications/{document}.pdf', [GalleryController::class, 'publication'])
     ->whereIn('document', array_keys(BetaActivity::PUBLICATIONS))->middleware('throttle:30,1,publication')->name('publication');
