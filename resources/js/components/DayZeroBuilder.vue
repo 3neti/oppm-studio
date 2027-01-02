@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { router, useHttp } from '@inertiajs/vue3';
-import { computed, ref, shallowRef, watch } from 'vue';
-import { openingSheet } from '@/composables/dayZero';
+import type { Ref } from 'vue';
+import { nextTick, toRef, computed, ref, shallowRef, watch } from 'vue';
+import { openingSheet, revealStep } from '@/composables/dayZero';
+import { wigSuggestion } from '@/composables/wigSuggestion';
 import { createPlan, previewPlan } from '@/routes/studio';
 type Elements = Parameters<typeof openingSheet>[0];
 const props = defineProps<{ focus: boolean; hasWork: boolean }>();
@@ -43,6 +45,387 @@ const results = computed(() =>
         ? objectives.value.map((o, i) => o.label || 'Objective ' + (i + 1))
         : [measure.value || 'Main goal'],
 );
+const guided = ref(true);
+const index = ref(0);
+const baseline = ref(0);
+const suggestion = computed(() => wigSuggestion(goal.value));
+const acceptedGoal = ref('');
+const recognized = computed(() => {
+    const value = suggestion.value;
+
+    return acceptedGoal.value === goal.value &&
+        value &&
+        value.days === days.value &&
+        value.target === target.value &&
+        value.measure === measure.value
+        ? value
+        : null;
+});
+const proposing = computed(
+    () => step.value === 1 && index.value === 0 && suggestion.value,
+);
+const questionForm = ref<HTMLFormElement>();
+type Question = {
+    prompt: string;
+    hint?: string;
+    field?: Ref<string> | Ref<number | undefined>;
+    limit?: number;
+    min?: number;
+    options?: string[];
+    add?: () => void;
+    optional?: boolean;
+};
+function textQuestion(
+    prompt: string,
+    field: Ref<string>,
+    limit: number,
+    hint?: string,
+): Question {
+    return { prompt, field, limit, hint };
+}
+function countQuestion(
+    prompt: string,
+    field: Ref<number | undefined>,
+    min: number,
+    limit: number,
+    hint?: string,
+): Question {
+    return { prompt, field, min, limit, hint };
+}
+const questions = computed<Question[]>(() => {
+    const unit = measure.value.trim() || 'units';
+
+    switch (step.value) {
+        case 1:
+            return [
+                textQuestion(
+                    'What do you want to accomplish?',
+                    goal,
+                    180,
+                    'Include a number and deadline. Try “I want to sell 100 shirts in 30 days.”',
+                ),
+                recognized.value
+                    ? countQuestion(
+                          recognized.value.question,
+                          baseline,
+                          0,
+                          999999999,
+                          recognized.value.summary +
+                              ' Enter 0 if you’re just starting.',
+                      )
+                    : countQuestion(
+                          'How many days do you have?',
+                          days,
+                          1,
+                          36,
+                          'Choose 1 to 36 days. Day 0 is for planning.',
+                      ),
+                textQuestion(
+                    'What should we call this project?',
+                    project,
+                    64,
+                    'This name appears at the top of your sheet.',
+                ),
+                textQuestion(
+                    'Who will lead ' +
+                        (project.value.trim() || 'this project') +
+                        '?',
+                    leader,
+                    24,
+                    'The lead is accountable for the plan.',
+                ),
+            ];
+        case 2:
+            return [
+                textQuestion(
+                    'What will you count?',
+                    measure,
+                    18,
+                    'Choose one measurable result, such as trees planted or orders paid.',
+                ),
+                countQuestion(
+                    'How many do you have today?',
+                    baseline,
+                    0,
+                    999999999,
+                    unit + ' · Enter 0 if you’re starting from scratch.',
+                ),
+                countQuestion(
+                    'How many by Day ' + days.value + '?',
+                    target,
+                    1,
+                    999999999,
+                    'You’re starting with ' +
+                        baseline.value +
+                        ' (' +
+                        unit +
+                        '). The target is the total you want to reach.',
+                ),
+            ];
+        case 3:
+            return [
+                ...objectives.value.flatMap((o, i) => [
+                    textQuestion(
+                        'What is objective ' + (i + 1) + '?',
+                        toRef(o, 'label'),
+                        24,
+                    ),
+                    textQuestion(
+                        'How will you know you’ve achieved it?',
+                        toRef(o, 'target'),
+                        48,
+                        o.label,
+                    ),
+                ]),
+                {
+                    prompt: objectives.value.length
+                        ? 'Another objective?'
+                        : 'Do you need supporting objectives?',
+                    hint: objectives.value.length
+                        ? 'Each objective gets its own column.'
+                        : 'You can use ' +
+                          unit +
+                          ' as your only objective or break the goal into smaller outcomes.',
+                    add:
+                        objectives.value.length < 6
+                            ? () =>
+                                  objectives.value.push({
+                                      label: '',
+                                      target: '',
+                                  })
+                            : undefined,
+                },
+            ];
+        case 4:
+            return [
+                ...tasks.value.flatMap((t, i): Question[] => [
+                    textQuestion(
+                        i ? 'What else needs doing?' : 'What’s the first task?',
+                        toRef(t, 'title'),
+                        100,
+                        'Start with a verb, like “Prepare the planting sites.”',
+                    ),
+                    ...(results.value.length > 1
+                        ? [
+                              {
+                                  prompt: 'Which objective does this support?',
+                                  field: toRef(t, 'result'),
+                                  options: results.value,
+                                  hint: t.title,
+                              },
+                          ]
+                        : []),
+                ]),
+                {
+                    prompt: 'Add another task?',
+                    hint: tasks.value.map((t) => t.title).join(' · '),
+                    add:
+                        tasks.value.length < 22
+                            ? () => tasks.value.push(task())
+                            : undefined,
+                },
+            ];
+        case 5:
+            return tasks.value.flatMap((t, i) => [
+                countQuestion(
+                    'When does this task start?',
+                    toRef(t, 'start'),
+                    1,
+                    days.value,
+                    (t.title || 'Task ' + (i + 1)) +
+                        ' · Day 1 to ' +
+                        days.value,
+                ),
+                countQuestion(
+                    'When should it finish?',
+                    toRef(t, 'end'),
+                    t.start,
+                    days.value,
+                    (t.title || 'Task ' + (i + 1)) +
+                        ' · Starts on Day ' +
+                        t.start,
+                ),
+            ]);
+        case 6:
+            return [
+                ...people.value.map((_, i) =>
+                    textQuestion(
+                        'Who else is on the team?',
+                        toRef(people.value, i),
+                        24,
+                    ),
+                ),
+                {
+                    prompt: 'Anyone else helping?',
+                    hint: names.value.join(' · '),
+                    add:
+                        people.value.length < 7
+                            ? () => people.value.push('')
+                            : undefined,
+                },
+                ...tasks.value.map((t, i) => ({
+                    prompt: 'Who will do this task?',
+                    hint:
+                        (t.title || 'Task ' + (i + 1)) +
+                        ' · ' +
+                        names.value[0] +
+                        ' remains accountable.',
+                    field: toRef(t, 'owner'),
+                    options: names.value,
+                })),
+            ];
+        case 7:
+            return [
+                ...risks.value.flatMap((r): Question[] => [
+                    textQuestion(
+                        'What could get in the way?',
+                        toRef(r, 'title'),
+                        65,
+                    ),
+                    textQuestion(
+                        'How will you respond?',
+                        toRef(r, 'response'),
+                        110,
+                        r.title,
+                    ),
+                    countQuestion(
+                        'On which day will you check?',
+                        toRef(r, 'day'),
+                        1,
+                        days.value,
+                        r.title,
+                    ),
+                    {
+                        prompt: 'Who will check this risk?',
+                        field: toRef(r, 'owner'),
+                        options: names.value,
+                        hint: r.title,
+                    },
+                    ...(results.value.length > 1
+                        ? [
+                              {
+                                  prompt: 'Which objective is at risk?',
+                                  field: toRef(r, 'result'),
+                                  options: results.value,
+                                  hint: r.title,
+                              },
+                          ]
+                        : []),
+                ]),
+                {
+                    prompt: risks.value.length
+                        ? 'Any other risks?'
+                        : 'Is there a risk worth tracking?',
+                    hint: 'You can come back to this later.',
+                    add:
+                        risks.value.length < 6
+                            ? () =>
+                                  risks.value.push({
+                                      title: '',
+                                      response: '',
+                                      day: 1,
+                                      owner: 0,
+                                      result: 0,
+                                  })
+                            : undefined,
+                },
+            ];
+        case 8:
+            return [
+                {
+                    ...textQuestion(
+                        'What will you check at the first review?',
+                        forecast,
+                        160,
+                        'Optional. Write a short forecast for ' +
+                            (project.value || 'your project') +
+                            '.',
+                    ),
+                    optional: true,
+                },
+            ];
+        default:
+            return [];
+    }
+});
+const current = computed(() => questions.value[index.value]);
+watch(
+    [step, guided],
+    () => {
+        index.value = 0;
+    },
+    { flush: 'sync' },
+);
+function focusAnswer() {
+    nextTick(() =>
+        questionForm.value
+            ?.querySelector<HTMLElement>('input,textarea,select,button')
+            ?.focus({ preventScroll: true }),
+    );
+}
+function advance() {
+    if (!current.value) {
+        return;
+    }
+
+    const q = current.value;
+
+    if (
+        typeof q.field?.value === 'string' &&
+        !q.optional &&
+        !q.field.value.trim()
+    ) {
+        return;
+    }
+
+    if (proposing.value) {
+        const {
+            measure: label,
+            days: duration,
+            target: count,
+        } = proposing.value;
+        measure.value = label;
+        days.value = duration;
+        target.value = count;
+        acceptedGoal.value = goal.value;
+    }
+
+    if (step.value === 5 && index.value % 2 === 0) {
+        const row = tasks.value[Math.floor(index.value / 2)];
+
+        if (row.end < row.start) {
+            row.end = row.start;
+        }
+    }
+
+    if (index.value + 1 < questions.value.length) {
+        index.value++;
+    } else {
+        step.value += step.value === 1 && recognized.value ? 2 : 1;
+    }
+
+    focusAnswer();
+}
+function addAnswer() {
+    current.value?.add?.();
+    focusAnswer();
+}
+async function back() {
+    if (guided.value && index.value > 0) {
+        index.value--;
+    } else if (step.value > 1) {
+        step.value -=
+            guided.value && step.value === 3 && recognized.value ? 2 : 1;
+
+        if (guided.value) {
+            await nextTick();
+            index.value = Math.max(0, questions.value.length - 1);
+        }
+    }
+
+    focusAnswer();
+}
+
 function assign(owner: number) {
     return owner ? { PL: 'A', ['P' + owner]: 'R' } : { PL: 'A/R' };
 }
@@ -64,6 +447,7 @@ const payload = computed(() => ({
     leader: leader.value.trim() || '—',
     objective: goal.value.trim() || '—',
     days: days.value,
+    baseline: baseline.value,
     metric: measure.value.trim() || '—',
     target: target.value || 1,
     ...(objectives.value.length
@@ -106,7 +490,11 @@ const missing = computed(() => [
         !leader.value.trim() ||
         !goal.value.trim() ||
         !(days.value >= 1 && days.value <= 36),
-    !measure.value.trim() || !target.value || target.value < 1,
+    !Number.isInteger(baseline.value) ||
+        baseline.value < 0 ||
+        !measure.value.trim() ||
+        !target.value ||
+        target.value < 1,
     objectives.value.some((o) => !o.label.trim() || !o.target.trim()),
     tasks.value.some((t) => !t.title.trim()),
     tasks.value.some(
@@ -141,7 +529,39 @@ watch(
                 const response = await preview.post(previewPlan.url());
 
                 if (active) {
-                    sheet.value = openingSheet(response.elements);
+                    // A valid preview request needs a task and target before the visitor supplies them.
+                    const noWork = tasks.value.every(
+                        (row) => !row.title.trim(),
+                    );
+                    const noScore = !target.value || !measure.value.trim();
+                    sheet.value = openingSheet(response.elements).filter(
+                        (item) => {
+                            const region = revealStep(item);
+
+                            if (
+                                noScore &&
+                                (region === 2 ||
+                                    (region === 3 && !objectives.value.length))
+                            ) {
+                                return false;
+                            }
+
+                            if (
+                                noWork &&
+                                (region === 4 ||
+                                    (region === 5 && item.tag === 'rect') ||
+                                    (region === 6 &&
+                                        Number(item.attrs.y) < 312))
+                            ) {
+                                return false;
+                            }
+
+                            return !(
+                                noWork &&
+                                item.text?.startsWith('0 of 1 tasks complete')
+                            );
+                        },
+                    );
                 }
             } catch {
                 if (active) {
@@ -211,13 +631,27 @@ const view = computed(() =>
               '595 80 126 390',
               '31 299 690 143',
               '88 481 633 91',
-          ][step.value] || '31 41 690 531'
+          ][
+              guided.value &&
+              step.value === 1 &&
+              index.value === 1 &&
+              recognized.value
+                  ? 2
+                  : step.value
+          ] || '31 41 690 531'
         : '31 41 690 531',
 );
 </script>
 <template>
     <div class="builder">
         <nav aria-label="Plan sections">
+            <button
+                class="mr-auto"
+                :aria-pressed="guided"
+                @click="guided = !guided"
+            >
+                {{ guided ? 'Use form' : 'Guide me' }}
+            </button>
             <button
                 v-for="(chapter, i) in chapters"
                 :key="chapter"
@@ -261,183 +695,296 @@ const view = computed(() =>
                 </p>
             </section>
             <aside :key="step">
-                <h2>{{ chapters[step - 1] }}</h2>
-                <template v-if="step === 1">
-                    <label
-                        >Wildly important goal<textarea
-                            v-model="goal"
-                            maxlength="180"
-                            placeholder="From what, to what, by when?"
-                        />
-                    </label>
-                    <label
-                        >Project name<input v-model="project" maxlength="64"
-                    /></label>
-                    <label
-                        >Project leader<input v-model="leader" maxlength="24"
-                    /></label>
-                    <label
-                        >Duration in days<input
-                            v-model.number="days"
-                            type="number"
-                            min="1"
-                            max="36"
-                    /></label>
-                </template>
-                <template v-else-if="step === 2">
-                    <p>Choose one result to track from zero.</p>
-                    <label
-                        >Measure<input
-                            v-model="measure"
-                            maxlength="18"
-                            placeholder="Trees planted"
-                    /></label>
-                    <label
-                        >Target<input
-                            v-model.number="target"
-                            type="number"
-                            min="1"
-                            max="999999999"
-                    /></label>
-                </template>
-                <template v-else-if="step === 3">
-                    <p>
-                        Your measure doubles as the objective unless you add
-                        supporting objectives.
-                    </p>
-                    <fieldset v-for="(o, i) in objectives" :key="i">
-                        <label
-                            >Objective {{ i + 1
-                            }}<input v-model="o.label" maxlength="24"
-                        /></label>
-                        <label
-                            >Success criterion<input
-                                v-model="o.target"
-                                maxlength="48"
-                        /></label>
-                        <button @click="remove(i, 'result')">
-                            Remove objective
-                        </button>
-                    </fieldset>
-                    <button
-                        :disabled="objectives.length >= 6"
-                        @click="objectives.push({ label: '', target: '' })"
+                <form
+                    v-if="guided && current"
+                    ref="questionForm"
+                    :key="index"
+                    class="guide grid gap-4"
+                    @submit.prevent="advance"
+                >
+                    <p
+                        class="text-xs font-bold tracking-widest text-teal-800 uppercase"
                     >
-                        + Add objective
-                    </button>
-                </template>
-                <template v-else-if="step === 4">
-                    <fieldset v-for="(t, i) in tasks" :key="i">
-                        <label
-                            >Task {{ i + 1
-                            }}<input v-model="t.title" maxlength="100"
-                        /></label>
-                        <label v-if="results.length > 1"
-                            >Supports<select v-model="t.result">
-                                <option
-                                    v-for="(name, j) in results"
-                                    :key="j"
-                                    :value="j"
-                                >
-                                    {{ name }}
-                                </option>
-                            </select></label
+                        {{ chapters[step - 1] }} · {{ index + 1 }} of
+                        {{ questions.length }}
+                    </p>
+                    <h2 id="prompt" aria-live="polite">{{ current.prompt }}</h2>
+                    <p v-if="current.hint" id="hint">{{ current.hint }}</p>
+                    <template v-if="current.field">
+                        <select
+                            v-if="current.options"
+                            aria-labelledby="prompt"
+                            v-model="current.field.value"
                         >
-                        <button
-                            v-if="tasks.length > 1"
-                            @click="tasks.splice(i, 1)"
-                        >
-                            Remove task
-                        </button>
-                    </fieldset>
-                    <button
-                        :disabled="tasks.length >= 22"
-                        @click="tasks.push(task())"
-                    >
-                        + Add task
-                    </button>
-                </template>
-                <template v-else-if="step === 5">
-                    <p>
-                        Schedule work between Day 1 and Day {{ days }}. All
-                        squares stay open.
-                    </p>
-                    <fieldset v-for="(t, i) in tasks" :key="i">
-                        <strong>{{ t.title || 'Task ' + (i + 1) }}</strong>
-                        <div class="grid grid-cols-2 gap-2">
-                            <label
-                                >Start day<input
-                                    v-model.number="t.start"
-                                    type="number"
-                                    min="1"
-                                    :max="days"
-                            /></label>
-                            <label
-                                >End day<input
-                                    v-model.number="t.end"
-                                    type="number"
-                                    :min="t.start"
-                                    :max="days"
-                            /></label>
-                        </div>
-                    </fieldset>
-                </template>
-                <template v-else-if="step === 6">
-                    <p>
-                        The leader stays accountable. Choose who does each task.
-                    </p>
-                    <fieldset v-for="(_, i) in people" :key="i">
-                        <label
-                            >Team member {{ i + 1
-                            }}<input v-model="people[i]" maxlength="24"
-                        /></label>
-                        <button @click="remove(i, 'owner')">
-                            Remove person
-                        </button>
-                    </fieldset>
-                    <button
-                        :disabled="people.length >= 7"
-                        @click="people.push('')"
-                    >
-                        + Add person
-                    </button>
-                    <label v-for="(t, i) in tasks" :key="i"
-                        >{{ t.title || 'Task ' + (i + 1)
-                        }}<select v-model="t.owner">
                             <option
-                                v-for="(name, j) in names"
-                                :key="j"
-                                :value="j"
+                                v-for="(option, i) in current.options"
+                                :key="i"
+                                :value="i"
                             >
-                                {{ name }}
+                                {{ option }}
                             </option>
-                        </select></label
+                        </select>
+                        <input
+                            v-else-if="current.min !== undefined"
+                            type="number"
+                            aria-labelledby="prompt"
+                            aria-describedby="hint"
+                            v-model.number="current.field.value"
+                            :min="current.min"
+                            :max="current.limit"
+                            required
+                        />
+                        <textarea
+                            v-else-if="
+                                (step === 1 && index === 0) || step === 8
+                            "
+                            aria-labelledby="prompt"
+                            aria-describedby="hint"
+                            v-model="current.field.value"
+                            :maxlength="current.limit"
+                            :required="!current.optional"
+                        />
+                        <input
+                            v-else
+                            aria-labelledby="prompt"
+                            aria-describedby="hint"
+                            v-model="current.field.value"
+                            :maxlength="current.limit"
+                            :required="!current.optional"
+                        />
+                    </template>
+                    <section
+                        v-if="proposing"
+                        class="rounded-xl bg-teal-50 p-3 text-teal-950"
+                        aria-live="polite"
                     >
-                </template>
-                <template v-else-if="step === 7">
-                    <p>
-                        What could stop the team? Add a risk and a response, or
-                        continue.
-                    </p>
-                    <fieldset v-for="(r, i) in risks" :key="i">
+                        <strong>Suggested scoreboard</strong>
+                        <dl class="mt-2 grid grid-cols-2 gap-1">
+                            <dt>Measure</dt>
+                            <dd>{{ proposing.measure }}</dd>
+                            <dt>Target</dt>
+                            <dd>
+                                {{ proposing.target.toLocaleString('en-US') }}
+                            </dd>
+                            <dt>Duration</dt>
+                            <dd>
+                                {{ proposing.days }}
+                                {{ proposing.days === 1 ? 'day' : 'days' }}
+                            </dd>
+                        </dl>
+                        <p
+                            v-if="
+                                !recognized &&
+                                (measure || target || days !== 30)
+                            "
+                            class="mt-2 text-xs"
+                        >
+                            Using these details replaces the current measure,
+                            target and duration.
+                        </p>
+                    </section>
+                    <button
+                        v-if="proposing"
+                        type="button"
+                        @click="
+                            acceptedGoal = '';
+                            index = 1;
+                            focusAnswer();
+                        "
+                    >
+                        Enter details separately
+                    </button>
+                    <button v-if="current.add" type="button" @click="addAnswer">
+                        + Add
+                        {{
+                            [
+                                '',
+                                '',
+                                '',
+                                'objective',
+                                'task',
+                                '',
+                                'person',
+                                'risk',
+                            ][step]
+                        }}
+                    </button>
+                    <button
+                        class="primary"
+                        type="submit"
+                        :disabled="
+                            !!current.field &&
+                            !current.optional &&
+                            String(current.field.value ?? '').trim() === ''
+                        "
+                    >
+                        {{
+                            proposing
+                                ? 'Use these details'
+                                : step === 8
+                                  ? 'Review my plan'
+                                  : current.add
+                                    ? 'Continue'
+                                    : 'Next →'
+                        }}
+                    </button>
+                </form>
+                <template v-else
+                    ><h2>{{ chapters[step - 1] }}</h2>
+                    <template v-if="step === 1">
                         <label
-                            >Risk {{ i + 1
-                            }}<input v-model="r.title" maxlength="65"
+                            >Wildly important goal<textarea
+                                v-model="goal"
+                                maxlength="180"
+                                placeholder="From what, to what, by when?"
+                            />
+                        </label>
+                        <label
+                            >Project name<input
+                                v-model="project"
+                                maxlength="64"
                         /></label>
                         <label
-                            >Response<input
-                                v-model="r.response"
-                                maxlength="110"
+                            >Project leader<input
+                                v-model="leader"
+                                maxlength="24"
                         /></label>
                         <label
-                            >Review day<input
-                                v-model.number="r.day"
+                            >Duration in days<input
+                                v-model.number="days"
                                 type="number"
                                 min="1"
-                                :max="days"
+                                max="36"
+                        /></label>
+                    </template>
+                    <template v-else-if="step === 2">
+                        <p>Choose one result to track.</p>
+                        <label
+                            >Measure<input
+                                v-model="measure"
+                                maxlength="18"
+                                placeholder="Trees planted"
                         /></label>
                         <label
-                            >Responsible<select v-model="r.owner">
+                            >Starting value<input
+                                v-model.number="baseline"
+                                type="number"
+                                min="0"
+                                max="999999999"
+                        /></label>
+                        <label
+                            >Target<input
+                                v-model.number="target"
+                                type="number"
+                                min="1"
+                                max="999999999"
+                        /></label>
+                    </template>
+                    <template v-else-if="step === 3">
+                        <p>
+                            Your measure doubles as the objective unless you add
+                            supporting objectives.
+                        </p>
+                        <fieldset v-for="(o, i) in objectives" :key="i">
+                            <label
+                                >Objective {{ i + 1
+                                }}<input v-model="o.label" maxlength="24"
+                            /></label>
+                            <label
+                                >Success criterion<input
+                                    v-model="o.target"
+                                    maxlength="48"
+                            /></label>
+                            <button @click="remove(i, 'result')">
+                                Remove objective
+                            </button>
+                        </fieldset>
+                        <button
+                            :disabled="objectives.length >= 6"
+                            @click="objectives.push({ label: '', target: '' })"
+                        >
+                            + Add objective
+                        </button>
+                    </template>
+                    <template v-else-if="step === 4">
+                        <fieldset v-for="(t, i) in tasks" :key="i">
+                            <label
+                                >Task {{ i + 1
+                                }}<input v-model="t.title" maxlength="100"
+                            /></label>
+                            <label v-if="results.length > 1"
+                                >Supports<select v-model="t.result">
+                                    <option
+                                        v-for="(name, j) in results"
+                                        :key="j"
+                                        :value="j"
+                                    >
+                                        {{ name }}
+                                    </option>
+                                </select></label
+                            >
+                            <button
+                                v-if="tasks.length > 1"
+                                @click="tasks.splice(i, 1)"
+                            >
+                                Remove task
+                            </button>
+                        </fieldset>
+                        <button
+                            :disabled="tasks.length >= 22"
+                            @click="tasks.push(task())"
+                        >
+                            + Add task
+                        </button>
+                    </template>
+                    <template v-else-if="step === 5">
+                        <p>
+                            Schedule work between Day 1 and Day {{ days }}. All
+                            squares stay open.
+                        </p>
+                        <fieldset v-for="(t, i) in tasks" :key="i">
+                            <strong>{{ t.title || 'Task ' + (i + 1) }}</strong>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label
+                                    >Start day<input
+                                        v-model.number="t.start"
+                                        type="number"
+                                        min="1"
+                                        :max="days"
+                                /></label>
+                                <label
+                                    >End day<input
+                                        v-model.number="t.end"
+                                        type="number"
+                                        :min="t.start"
+                                        :max="days"
+                                /></label>
+                            </div>
+                        </fieldset>
+                    </template>
+                    <template v-else-if="step === 6">
+                        <p>
+                            The leader stays accountable. Choose who does each
+                            task.
+                        </p>
+                        <fieldset v-for="(_, i) in people" :key="i">
+                            <label
+                                >Team member {{ i + 1
+                                }}<input v-model="people[i]" maxlength="24"
+                            /></label>
+                            <button @click="remove(i, 'owner')">
+                                Remove person
+                            </button>
+                        </fieldset>
+                        <button
+                            :disabled="people.length >= 7"
+                            @click="people.push('')"
+                        >
+                            + Add person
+                        </button>
+                        <label v-for="(t, i) in tasks" :key="i"
+                            >{{ t.title || 'Task ' + (i + 1)
+                            }}<select v-model="t.owner">
                                 <option
                                     v-for="(name, j) in names"
                                     :key="j"
@@ -447,64 +994,101 @@ const view = computed(() =>
                                 </option>
                             </select></label
                         >
-                        <label
-                            >Affected objective<select v-model="r.result">
-                                <option
-                                    v-for="(name, j) in results"
-                                    :key="j"
-                                    :value="j"
-                                >
-                                    {{ name }}
-                                </option>
-                            </select></label
+                    </template>
+                    <template v-else-if="step === 7">
+                        <p>
+                            What could stop the team? Add a risk and a response,
+                            or continue.
+                        </p>
+                        <fieldset v-for="(r, i) in risks" :key="i">
+                            <label
+                                >Risk {{ i + 1
+                                }}<input v-model="r.title" maxlength="65"
+                            /></label>
+                            <label
+                                >Response<input
+                                    v-model="r.response"
+                                    maxlength="110"
+                            /></label>
+                            <label
+                                >Review day<input
+                                    v-model.number="r.day"
+                                    type="number"
+                                    min="1"
+                                    :max="days"
+                            /></label>
+                            <label
+                                >Responsible<select v-model="r.owner">
+                                    <option
+                                        v-for="(name, j) in names"
+                                        :key="j"
+                                        :value="j"
+                                    >
+                                        {{ name }}
+                                    </option>
+                                </select></label
+                            >
+                            <label
+                                >Affected objective<select v-model="r.result">
+                                    <option
+                                        v-for="(name, j) in results"
+                                        :key="j"
+                                        :value="j"
+                                    >
+                                        {{ name }}
+                                    </option>
+                                </select></label
+                            >
+                            <button @click="risks.splice(i, 1)">
+                                Remove risk
+                            </button>
+                        </fieldset>
+                        <button
+                            :disabled="risks.length >= 6"
+                            @click="
+                                risks.push({
+                                    title: '',
+                                    response: '',
+                                    day: 1,
+                                    owner: 0,
+                                    result: 0,
+                                })
+                            "
                         >
-                        <button @click="risks.splice(i, 1)">Remove risk</button>
-                    </fieldset>
-                    <button
-                        :disabled="risks.length >= 6"
-                        @click="
-                            risks.push({
-                                title: '',
-                                response: '',
-                                day: 1,
-                                owner: 0,
-                                result: 0,
-                            })
-                        "
-                    >
-                        + Add risk
-                    </button>
-                </template>
-                <label v-else-if="step === 8"
-                    >Opening forecast<textarea
-                        v-model="forecast"
-                        maxlength="160"
-                        placeholder="What will you check at the first review?"
-                    />
-                </label>
-                <template v-else>
-                    <p v-if="missing.some(Boolean)">
-                        Complete these sections before printing.
-                    </p>
-                    <template v-for="(incomplete, i) in missing" :key="i"
-                        ><button v-if="incomplete" @click="step = i + 1">
-                            Finish {{ chapters[i] }} →
-                        </button></template
-                    >
-                    <p v-if="ready">
-                        Your plan starts with zero completed tasks. Print a copy
-                        now or begin updating the plan in Studio.
-                    </p>
-                    <button
-                        :disabled="!ready"
-                        class="primary"
-                        @click="printPlan"
-                    >
-                        Print Day 0
-                    </button>
-                    <button :disabled="!ready || saving" @click="create">
-                        Start Day 1 in Studio
-                    </button>
+                            + Add risk
+                        </button>
+                    </template>
+                    <label v-else-if="step === 8"
+                        >Opening forecast<textarea
+                            v-model="forecast"
+                            maxlength="160"
+                            placeholder="What will you check at the first review?"
+                        />
+                    </label>
+                    <template v-else>
+                        <p v-if="missing.some(Boolean)">
+                            Complete these sections before printing.
+                        </p>
+                        <template v-for="(incomplete, i) in missing" :key="i"
+                            ><button v-if="incomplete" @click="step = i + 1">
+                                Finish {{ chapters[i] }} →
+                            </button></template
+                        >
+                        <p v-if="ready">
+                            Your plan starts with zero completed tasks. Print a
+                            copy now or begin updating the plan in Studio.
+                        </p>
+                        <button
+                            :disabled="!ready"
+                            class="primary"
+                            @click="printPlan"
+                        >
+                            Print Day 0
+                        </button>
+                        <button :disabled="!ready || saving" @click="create">
+                            Start Day 1 in Studio
+                        </button>
+                    </template>
                 </template>
                 <p v-if="error" role="alert">
                     {{ error }} <button @click="retry++">Retry</button>
@@ -512,11 +1096,12 @@ const view = computed(() =>
             </aside>
         </div>
         <footer>
-            <button :disabled="step === 1" @click="step--">Back</button
+            <button :disabled="step === 1 && index === 0" @click="back">
+                Back</button
             ><span
                 >Previewed on the server. Keep this page open until you print or
                 start.</span
-            ><button v-if="step < 9" class="primary" @click="step++">
+            ><button v-if="step < 9 && !guided" class="primary" @click="step++">
                 Next
             </button>
         </footer>

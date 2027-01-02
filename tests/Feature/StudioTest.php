@@ -1271,6 +1271,18 @@ it('offers a blank sheet and single page printout without example content', func
     expect(preg_match_all('~/Type\s*/Page\b~', $pdf))->toBe(1);
 })->with(['A4', 'A3']);
 
+it('keeps the guided starting count in the preview and on day one', function (): void {
+    $this->withoutVite();
+    $input = ['project' => 'Garden', 'leader' => 'Mara', 'objective' => 'Grow from 12 to 60 trees', 'days' => 10, 'metric' => 'Trees planted', 'baseline' => 12, 'target' => 60, 'tasks' => [['title' => 'Plant seedlings', 'start' => 1, 'end' => 10]]];
+    foreach ([-1, 1.5, 1000000000] as $invalid) {
+        $this->postJson(route('studio.previewPlan'), ['baseline' => $invalid] + $input)->assertJsonValidationErrors('baseline');
+    }
+    $preview = $this->postJson(route('studio.previewPlan'), $input)->assertOk()->json();
+    $this->post(route('studio.createPlan'), $input)->assertRedirect(route('studio'));
+    $page = $this->get(route('studio'));
+    expect($page->inertiaProps('dashboard.0.current'))->toBe(12)->and($page->inertiaProps('elements'))->toEqual($preview)->and($page->inertiaProps('currentStats.complete'))->toBe(0);
+});
+
 it('previews the same sheet as creation without replacing the session', function (): void {
     $this->withoutVite();
     $before = $this->get(route('studio'))->inertiaProps('revision');

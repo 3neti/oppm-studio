@@ -15,6 +15,7 @@ class StudioCreateRequest extends FormRequest
             'leader' => 'required|string|max:24',
             'objective' => 'required|string|max:180',
             'days' => 'required|integer|min:1|max:'.OppmYamlLoader::MAX_PERIODS,
+            'baseline' => 'sometimes|required|integer|between:0,999999999',
             'metric' => 'required|string|max:18',
             'target' => 'required|integer|between:1,999999999',
             'objectives' => 'sometimes|list|min:1|max:'.OppmYamlLoader::MAX_OBJECTIVES,
@@ -70,7 +71,7 @@ class StudioCreateRequest extends FormRequest
             ], $this->validated('tasks')),
             'summary' => $this->validated('forecast.summary', []),
             'risks' => $this->validated('risks', []),
-            'dashboard' => [['label' => $metric, 'current' => 0, 'target' => $target]],
+            'dashboard' => [['label' => $metric, 'current' => $this->integer('baseline'), 'target' => $target]],
         ]];
     }
 }
