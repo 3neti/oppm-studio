@@ -122,3 +122,11 @@ Confirmed scope and provisional work must remain distinguishable in the app and 
 ### PS4.5 · Proposal review and Day 0 approval
 
 Keep review decisions separate from the active plan until approval. Drop rejected links, flag missing assignments and invalidate the preview after edits. Calendar completion and timeline completion use the same scheduled task and period. A single check cannot imply completion of future periods.
+
+### PS4.6 · Conversational schedule refinement
+
+Schedule refinement is a proposal. Show the prior dates, suggested dates and rationale together. Require explicit application, preserve unrelated edits and keep Studio approval separate. A compressed timetable requires renewed capacity and safety review.
+
+### PS4.7 · Schedule impact review
+
+Separate observed dates from modeled staffing. Show the effort assumptions and leave availability unknown until entered. A team may share a role. Parallel staffing cannot guarantee an external clearance date. Keep feasibility and authorization separate from applying draft dates.

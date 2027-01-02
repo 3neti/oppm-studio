@@ -172,3 +172,11 @@ Preview an external proposal beside confirmed discovery decisions without replac
 ### PS4.5 · Proposal review and Day 0 approval
 
 Review objectives, roles, tasks, risks, measures, checkpoints and notes individually. Choose a leader and start month, preview a dated plan and approve the import into Studio. In Update Progress, use Calendar to mark or reopen one task period. The flying bicycle rehearsal uses a fictional January 2027 start and Demo lead. Check that selecting January leaves February open.
+
+### PS4.6 · Conversational schedule refinement
+
+Under Review proposals, expand Refine the schedule with AI. Preview the prepared Month 24 example or copy the schedule prompt and paste a JSON response. Rehearse discard, apply and undo before continuing item review. Test stale rows, month bounds, clearance order and checkpoint conflicts. The example retains the 36-month horizon and leaves Months 26–36 unallocated.
+
+### PS4.7 · Schedule impact review
+
+Preview Month 24 and inspect seven compressed tasks, the design overlap in Months 13–14, the Month 18 venue decision and the clearance handoff. Enter two available design FTE to rehearse a one-FTE gap. Discard to retain Month 35 or apply to the draft and undo.

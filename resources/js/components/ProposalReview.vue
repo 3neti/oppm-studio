@@ -2,6 +2,7 @@
 import { router } from '@inertiajs/vue3';
 import { computed, ref, watch, nextTick } from 'vue';
 import ExampleSheet from '@/components/ExampleSheet.vue';
+import ScheduleRefinement from '@/components/ScheduleRefinement.vue';
 import { downloadBlob } from '@/composables/organizationProfiles';
 import {
     reviewRows,
@@ -13,6 +14,7 @@ import type {
     Section,
     ReviewRow,
 } from '@/composables/proposalReview';
+import { setSchedule } from '@/composables/scheduleRefinement';
 import { preview } from '@/routes/planning';
 import { importYaml } from '@/routes/studio';
 const props = defineProps<{
@@ -223,6 +225,13 @@ function download() {
             modified) · {{ rejected.length }} rejected
         </p>
         <fieldset :disabled="busy" class="min-w-0">
+            <ScheduleRefinement
+                :rows="rows"
+                :months="source.months"
+                @apply="
+                    (changes, reverse) => setSchedule(rows, changes, reverse)
+                "
+            />
             <div class="flex flex-wrap gap-2">
                 <button
                     v-for="(label, key) in sections"

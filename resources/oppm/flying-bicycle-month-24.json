@@ -1,0 +1,187 @@
+[
+  {
+    "id": "T6",
+    "label": "Review the concept against the agreed criteria",
+    "before": [
+      7,
+      9
+    ],
+    "after": [
+      7,
+      8
+    ],
+    "reason": "Keep the first six months unchanged. Confirm that the concept review can finish in two months."
+  },
+  {
+    "id": "T7",
+    "label": "Develop a prototype within the approved scope",
+    "before": [
+      10,
+      18
+    ],
+    "after": [
+      9,
+      14
+    ],
+    "reason": "Reduce development from nine months to six. Verify staffing and funding before accepting this estimate."
+  },
+  {
+    "id": "T8",
+    "label": "Document demonstrated capabilities and limits",
+    "before": [
+      16,
+      21
+    ],
+    "after": [
+      13,
+      16
+    ],
+    "reason": "Document capabilities alongside development. Identify evidence gaps before independent review."
+  },
+  {
+    "id": "T9",
+    "label": "Independently review evidence and unresolved issues",
+    "before": [
+      22,
+      24
+    ],
+    "after": [
+      17,
+      18
+    ],
+    "reason": "Reserve independent reviewers early. They have two months to assess the evidence."
+  },
+  {
+    "id": "T10",
+    "label": "Address review findings and update the evidence file",
+    "before": [
+      25,
+      28
+    ],
+    "after": [
+      19,
+      20
+    ],
+    "reason": "Allow two months for corrections. If issues remain, postpone the demonstration."
+  },
+  {
+    "id": "T11",
+    "label": "Confirm demo format with investors and venue",
+    "before": [
+      27,
+      29
+    ],
+    "after": [
+      18,
+      20
+    ],
+    "reason": "Confirm investor expectations and venue constraints while findings are addressed."
+  },
+  {
+    "id": "T12",
+    "label": "Obtain required clearances and record go or no-go",
+    "before": [
+      29,
+      32
+    ],
+    "after": [
+      21,
+      22
+    ],
+    "reason": "Require clearances and an explicit go or no-go decision before rehearsal."
+  },
+  {
+    "id": "T13",
+    "label": "Rehearse the approved presentation and evidence review",
+    "before": [
+      33,
+      34
+    ],
+    "after": [
+      23,
+      23
+    ],
+    "reason": "Rehearse only after clearance. One month remains for preparation."
+  },
+  {
+    "id": "T14",
+    "label": "Demonstrate the prototype only if cleared",
+    "before": [
+      35,
+      35
+    ],
+    "after": [
+      24,
+      24
+    ],
+    "reason": "Target the investor demonstration in Month 24 only if cleared. No live flight is assumed."
+  },
+  {
+    "id": "T15",
+    "label": "Record investor feedback and next decisions",
+    "before": [
+      35,
+      36
+    ],
+    "after": [
+      24,
+      25
+    ],
+    "reason": "Capture investor feedback immediately. Leave Months 26–36 unallocated."
+  },
+  {
+    "id": "R3",
+    "label": "Evidence falls short of acceptance criteria",
+    "before": [
+      24
+    ],
+    "after": [
+      18
+    ],
+    "reason": "Review evidence gaps when the independent assessment ends."
+  },
+  {
+    "id": "R4",
+    "label": "Safety review or venue clearance remains open",
+    "before": [
+      32
+    ],
+    "after": [
+      22
+    ],
+    "reason": "Escalate missing permissions at the go or no-go decision."
+  },
+  {
+    "id": "C3",
+    "label": "Evidence reviews · 3",
+    "before": [
+      32
+    ],
+    "after": [
+      22
+    ],
+    "reason": "Review all three evidence checks before rehearsal."
+  },
+  {
+    "id": "C4",
+    "label": "Decision gates · 4",
+    "before": [
+      32
+    ],
+    "after": [
+      22
+    ],
+    "reason": "Bring the fourth decision gate forward with the clearance review."
+  },
+  {
+    "id": "C5",
+    "label": "Investor demos · 1",
+    "before": [
+      35
+    ],
+    "after": [
+      24
+    ],
+    "reason": "Keep the scoreboard aligned with the requested demonstration month."
+  }
+]
