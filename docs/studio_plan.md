@@ -1,6 +1,6 @@
 # Interactive OPPM implementation plan
 
-[Compass](studio_compass.md) · [Product direction and rendering commands](interactive_oppm.md) · [Marketing plan](marketing_plan.md)
+[Planning Service inputs and outputs](#planning-service-inputs-and-outputs) · [Compass](studio_compass.md) · [Product direction and rendering commands](interactive_oppm.md) · [Marketing plan](marketing_plan.md)
 
 ## 1. Visual fidelity
 
@@ -65,15 +65,13 @@ The single-sheet workflow passed acceptance in Paper and Focus in the local envi
 
 The Studio and rendering suites passed 118 PHP tests with 3,918 assertions. Three JavaScript review tests passed.
 
-## 7. Guest beta — proposed for discussion
+## 7. Guest beta and release checks
 
-Test whether a first-time visitor can print a useful plan within a minute and return later to update it without help. No public deployment is authorized by this plan.
+The guest beta launched in 7D.2. Subsequent work added aggregate adoption reporting, browser draft recovery, publications and guided examples. Verify each newer planning change on staging before treating it as public.
 
-1. **Separate public and local data.** Keep the existing environment restriction until a guest surface is ready. Start blank and offer Community Library. Verify initial load, reset, expired sessions, prompts, YAML and PDF exports cannot fall back to Task 7. Keep private fixtures out of the public build.
-2. **Rehearse on staging.** Verify font availability and embedding, review naming and template permissions, explain server processing and retention, and test session isolation, upload and rendering limits, recovery and rollback. Check physical phones and tablets, keyboard access and a screen reader.
-3. **Invite a small pilot group.** Observe time to first useful PDF, where people get stuck and whether they can reopen their plan and report progress a week later. Collect feedback without recording plan contents. Decide on wider access after reviewing the results.
-
-Keep Projects, billing, collaboration and hosted AI outside the proposed pilot. Decide whether to add accounts and history based on return use and requests for cross-device access.
+1. **Separate public and local data.** Check initial load, reset, expired sessions and return visits. Public guests must never fall back to private projects.
+2. **Rehearse on staging.** Check embedded fonts, plan retention notices, session isolation, request limits, mobile controls and rendering time. Verify recovery and rollback.
+3. **Observe the guest journey.** Measure first useful PDF and return use without collecting plan contents. Keep private projects, billing, multi-user collaboration and hosted AI separate from the guest journey.
 
 ## Hybrid AI roadmap
 
@@ -103,17 +101,69 @@ The implementation sequence below supersedes the original eight-stage sketch. EM
 
 Board reporting is feature-complete for this phase. The original EM7 print and EM8 discovery goals remain open below. See the [compass](studio_compass.md#execution-map) and [remaining work](../TODO.md).
 
-### Next sequence
+### Execution Map through EM54
 
 - **EM33 · Enhanced scoreboard, verified locally.** Show actual, expected at cutoff, signed variance and final target in Learn. Rehearse Task 7 Day 21 and The First 100 Orders Days 1, 14 and 21 in Paper and Focus. A missing checkpoint must stay visible. Keep the selected snapshot separate from the active plan.
 - **EM34 · Implemented locally.** The scoreboard compares observed and required pace, projects completion and models recovery separately from the deadline. Verified with Task 7 and The First 100 Orders in Paper and Focus.
-- **EM35–37 · Proposed.** Measure definitions and direction, exception handling, then a scoreboard-led weekly meeting.
-- **EM38–41 · Proposed.** Printable overlay, paired board and presenter copies, timed rehearsal and full acceptance.
-- **EM42–44 · Proposed.** Publications invitation, guided onboarding, responsive and accessible public release verification. Explore parent and child OPPMs separately after these checks.
+- **EM35–40** · Measure definitions, exception handling, scoreboard-led meetings, weekly summaries and branded review packets.
+- **EM41–45** · Executive scoreboard, annotated A3 sheet, paired board and presenter copies, timed rehearsal and Publications entry.
+- **EM46–54** · Local FASTrAC and Task 7 links, escalations, evidence, verified closure and historical consolidated board reporting. General portfolio support remains open.
+- **UX1–UX2.15** · Animated Day 0 walkthrough, guided setup and live landing conversation. The shirt example connects a WIG to pace, lead measures, scheduled tasks, risks, forecast, printing and Day 1.
 
 ## PS · Planning Service
 
 [Planning compass](studio_compass.md#planning-service-compass) · [Plan schema](../public/schemas/v1/oppm.schema.json) · [AI Agent Guide](../public/agents/OPPM_AGENT_GUIDE.md)
+
+### Planning Service inputs and outputs
+
+**Current scope.** A person can start with one sentence. The browser turns it into a [Planning Brief](../public/schemas/v1/brief.schema.json). An agent can submit that same document directly. The service can assess an incomplete brief, build an editable Day 0 plan or render a separate provisional proposal. The caller decides whether to import the result. These requests do not update a saved Studio project.
+
+| POST endpoint | Request | Successful response |
+| --- | --- | --- |
+| `/api/v1/planning/assess` | Raw `application/yaml` with a top-level `brief` containing at least `goal`. Resubmit the brief with new answers. | JSON with normalized `brief`, `readiness`, `questions`, `missing`, `next_question`, `dependencies`, `remaining`, `required_pace` and `feasibility`. Discovery can add `research_guidance`. |
+| `/api/v1/planning/draft` | Raw `application/yaml`. After assessment, the brief needs a project leader, start date, duration, completion rule, measure, baseline and target. | JSON with `yaml` (the portable `oppm` document), `elements` (sheet drawing instructions), `timeline`, `forecast`, `open` warnings, `tasks` and `research_tasks`. Open the YAML in Studio for editing and normal PDF export. |
+| `/api/v1/planning/preview` | JSON with `brief` and `proposal` as separate YAML **strings** plus `format`. This path requires a discovery brief, confirmed completion and a 1–36 month horizon. | `sheet` returns normalized proposal and drawing elements. `pdf` returns a provisional A3 PDF. `day0` also needs `month` (YYYY-MM) and `leader`, checks the reviewed proposal and returns YAML and elements. |
+
+Send `Accept: application/json` for validation diagnostics. Briefs are limited to 16 KiB. Quote ISO dates and avoid YAML aliases. Assessment and draft reject the wrong media type with 415. Validation errors return 422. The [routes](../routes/api.php) throttle assessment at 90 requests per minute and each rendering route at 15. Responses carry private, no-store headers. See the [assessment](../app/Services/PlanningService.php), [draft builder](../app/Services/GoalPlan.php) and [preview controller](../app/Http/Controllers/PlanningPreviewController.php).
+
+#### Start with a goal
+
+```yaml
+brief:
+  goal: "I want to build 100 housing units in 18 months"
+```
+
+The [goal alone](../public/agents/examples/v1/briefs/housing-goal.yaml) supplies a target and horizon. The assessment reports 11 missing inputs, starts with the completion rule and leaves required pace unknown until the baseline is supplied. The [capacity example](../public/agents/examples/v1/briefs/housing-capacity.yaml) adds signed handover, a zero baseline, two crews and two units per crew per month. Required pace is 5.56 units per month. The modeled 72 handovers leave a 28-unit gap. Partial approvals remain a dependency. Add a project leader before drafting. This capacity model applies to recognized housing goals.
+
+#### Build a Day 0 draft
+
+```yaml
+brief:
+  goal: "Demonstrate a flying bicycle in 3 years"
+  project_leader: "Ana"
+  start_date: "2027-01-01"
+  duration: {value: 3, unit: year}
+  outcome:
+    completion: "Demonstrate the prototype to investors"
+    measure: "Demos"
+    baseline: 0
+    target: 1
+```
+
+This is a draft request without research. It produces a 36-month starter plan. The builder has starter tasks for housing, sales and software and a general evidence-review sequence. Other domains use discovery questions. A forecast can remain unverified even when a sheet renders.
+
+For domain-specific work, compare the [investor brief with cited tasks](../public/agents/examples/v1/briefs/flying-bicycle-investors.yaml) and the [separate proposal](../public/agents/examples/v1/briefs/flying-bicycle-proposal.yaml). For `draft`, complete the investor brief with the missing leader, date and outcome fields. For `preview`, send the brief and proposal together. The earlier provisional proposal flow and the direct draft flow are alternatives.
+
+#### What runs in Studio
+
+- **Visitor and external AI.** The visitor chooses what to share, copies a prompt to their own assistant and returns research as YAML. Studio checks the structure and source references. The visitor verifies evidence, assumptions and suitability.
+- **Task review.** Accept, edit or reject individual tasks. Adjust dates and objective circles directly on the sheet. The browser submits retained tasks for the final draft. The server has no record of the approval clicks.
+- **Staffing.** Manage up to eight people including the leader. Assign RACI manually or review optional AI suggestions returned as JSON. The browser checks conflicts, shows defaults, calculates monthly demand and offers owner or schedule alternatives. The visitor previews and saves each correction.
+- **Portability.** Brief `discovery.team` becomes plan `stakeholders`. Task owner names map to RACI codes. Task `estimated_hours` and each profile’s `capacity` carry into the OPPM YAML. The interactive workload analysis and AI rankings are browser features. They are not separate web services or stored approvals.
+
+### Roadmap and delivery status
+
+PS1–4 are implemented for the flows above. Parts of PS5–7 shipped in the codebase out of sequence. The draft builder tries one-day, three-day, weekly, fortnightly and calendar-month intervals to fit 36 columns. Research tasks use monthly periods beginning on the first day of a month. Weekend policy, checkpoint parity, broader API coverage, MCP and more domain models remain separate work. Local acceptance does not establish production availability.
 
 | Stage | Deliverable and acceptance gate |
 | --- | --- |
@@ -133,7 +183,7 @@ PS1–2 use static files and existing import routes. Track the following regress
 - [Construction](../public/agents/examples/v1/housing.yaml) · 100 accepted units in 90 calendar days. Preserve all 30 three-day periods and distinguish inspections from handovers.
 - [Software](../public/agents/examples/v1/web-app.yaml) · deliver a web application in six calendar months. Track acceptance criteria and launch readiness across six monthly periods.
 
-These are import fixtures. Natural-language support for longer projects belongs to PS4–7. Keep UX2.15 follow-ups visible. Make printing discoverable when readiness first appears and transfer the guide's agreed checkpoint into the executive scoreboard.
+These are import fixtures. Use the brief examples above for longer planning horizons. Keep UX2.15 follow-ups visible. Make printing discoverable when readiness first appears and transfer the guide's agreed checkpoint into the executive scoreboard.
 
 ### PS1–2 acceptance
 
@@ -143,9 +193,9 @@ Run `node --experimental-strip-types --test tests/Unit/planningContract.test.mjs
 
 ### PS3 · Planning Brief v1
 
-The [brief schema](../public/schemas/v1/brief.schema.json) accepts a goal alone. The landing page recognizes a housing delivery target and duration, asks ten questions and adds an eleventh for incomplete approvals. Rehearse with “I want to build 100 housing units in 18 months”. Choose signed handover, confirm zero, enter a start date, select partial approvals and leave funding open. Pause and resume in the same tab. Download the YAML and compare with the [partial example](../public/agents/examples/v1/briefs/housing-partial.yaml). Run `node --experimental-strip-types --test tests/Unit/planningBrief.test.mjs`.
+The [brief schema](../public/schemas/v1/brief.schema.json) accepts a goal alone. The landing page recognizes a housing delivery target and duration, asks for the missing inputs and adds an approval follow-up when needed. Rehearse with “I want to build 100 housing units in 18 months”. Choose signed handover, confirm zero, enter a start date, select partial approvals and leave funding open. Pause and resume in the same tab. Download the YAML and compare with the [partial example](../public/agents/examples/v1/briefs/housing-partial.yaml). Run `node --experimental-strip-types --test tests/Unit/planningBrief.test.mjs`.
 
-PS3 derives the open list from answers. Assumptions stay outside the brief. Shared service evaluation, brief import and conversion to a dated OPPM remain future work.
+PS3 derives the open list from answers. Assumptions stay outside the brief. The shared assessment and draft routes now handle assessment and conversion to a dated OPPM.
 
 ### PS4 · Shared assessment rehearsal
 
@@ -224,3 +274,26 @@ Keep task completion and business results independent of reporting. The flying b
 ### PS4.16 · YAML resource history
 
 Export the PS4.15 simulations from Paper and Focus. Import into a clean browser on the same Studio installation, reload and re-export. Compare the OPPM, selected tasks, capacity, task allowances, owners, chronological actuals, remaining estimates, approval baseline, savings and verification note. Recompute allocations, forecast and variance from the saved inputs. Turn off resource inclusion to export only the signed plan. Earlier flying bicycle engineering records still use separate local storage.
+
+### PS4.17–21 · Recovery and corrective action
+
+- **PS4.17–18** · [Resource history](../public/schemas/v1/resources.schema.json), [recovery proposals](../public/schemas/v1/recovery.schema.json) and [alternatives](../public/schemas/v1/alternatives.schema.json) support outside agents. Compare staffing, cost, schedule and risk for housing, shirt sales and software.
+- **PS4.19–20** · Approve an alternative, record owners, capacity and funding, then compare the next period’s actuals with the recovery forecast.
+- **PS4.21** · Diagnose a failed software recovery, propose a second intervention and escalate it to the accountable owner. Keep the original decision and actuals intact.
+
+### Day 0 acceptance · Flying bicycle
+
+The subsequent landing-page workflow covers discovery through estimated effort. Use seven simulated tasks, a 36-month schedule and 3,290 person-hours. The three layouts must produce equivalent Day 0 YAML.
+
+| Check | Expected result |
+| --- | --- |
+| Month 3 before balancing | Task 1 needs 210 hours over three months. Task 2 needs 440 over four. Lina has two tasks within her count limit but 180 hours against 160 available. |
+| Alternatives | Sam can take the 70 hours. Marco starts in Month 4 and Ana in Month 7. Verify availability over every affected month and recompute hours if duration changes. |
+| After saving | Lina has 110 of 160 hours and Sam has 70 of 80. Neither dates nor total effort change. Missing estimates remain visible. |
+| Round-trip | Verify team codes, roles, availability, monthly hours, task estimates, dates and assignments after import and export. Execution actuals remain separate. |
+
+### Next delivery gates
+
+1. Define labor rates, currency and rounding, then compare costs before and after reassignment. Unknown rates must produce an incomplete estimate.
+2. Add non-labor expenses and reconcile projected cost, available funding and funding gaps. Keep cash timing separate from the approved budget.
+3. Repeat the full journey on housing, sales and software, including older files without profiles. Rehearse touch, keyboard, PDF and YAML before any public rollout. Track remaining work in [TODO](../TODO.md).

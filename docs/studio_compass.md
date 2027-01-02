@@ -84,10 +84,14 @@ Check both examples after changes. The store can finish its launch and still be 
 
 ## Planning Service compass
 
+[Current service contract and examples](studio_plan.md#planning-service-inputs-and-outputs) · [Delivery priorities](../TODO.md#planning-service-and-day-0)
+
+**The first useful result can be a question.** Accept a goal alone. Ask what success means, what is already complete and what evidence supports a forecast. When enough information exists, give the user an editable one-page proposal with assumptions visible. A useful sheet can still contain unresolved feasibility questions.
+
 A visitor should be able to describe a goal in ordinary language, refine a plan with the guide or their own AI, and carry the same document into execution. Keep the one-page layout, human approval and an AI-free path available throughout.
 
 - **One portable plan.** The [v1 schema](../public/schemas/v1/oppm.schema.json) describes independent unsigned YAML. [Authoring guidance](../public/agents/OPPM_AGENT_GUIDE.md) explains judgment and assumptions. Studio owns reference checks, execution rules and rendering. Keep signed recovery exports separate.
-- **Two documents with different jobs.** A future brief can preserve unanswered questions. A plan must resolve the required fields. Never silently turn unknown progress, costs, dates, owners or capacity into facts.
+- **Two documents with different jobs.** The Planning Brief preserves unanswered questions. A plan must resolve the required fields. Never silently turn unknown progress, costs, dates, owners or capacity into facts.
 - **One planning service.** Share interpretation, calendar selection, tasks, measures, risks, forecasts and validation across guided setup and future agent interfaces. Keep responsibilities explicit. An LLM may propose work. The user confirms commitments. Deterministic code computes dates, progress and geometry.
 - **Measure time honestly.** Separate elapsed days from the maximum 36 reporting columns. Preserve deadlines and baseline counts. Store checkpoints as data as well as prose.
 - **Open specification, private work.** Publish only the contract and fictional examples. Let visitors bring their own AI. No provider credentials, silent transmissions or automatic application of generated plans. Keep private fixtures and session data out of public materials.
@@ -166,3 +170,26 @@ Use the project's own tasks, periods and roles with one shared pool of divisible
 ### PS4.16 · Portable resource history
 
 Keep the original signed Studio document intact. Append the optional studio-resources-v1 document in JSON-compatible YAML flow syntax. Treat that second document as unsigned user data. Validate and replay reports and approval in order, verify the project, tasks and owners, and confirm replacement of conflicting local history. Do not send the resource document with the plan import. Only export trusted copies if they include private verification notes.
+
+### PS4.17–21 · Decisions and recovery
+
+Compare alternatives on the same scope, deadline, capacity and budget. Show who owns a decision and what remains uncertain. Preserve the original forecast and the approved change. If a funded recovery fails, record actual performance and escalate the unresolved gap before proposing a second intervention.
+
+### From discovery to an approved sheet
+
+The API assesses the brief and constructs the draft. The browser manages task decisions, checks workload and stages changes. The visitor controls the external AI exchange. Show exactly what will be copied, allow manual planning, and treat returned research and recommendations as proposals. A citation is a lead to inspect. It cannot establish that a prototype will work.
+
+Keep each decision reversible until the user saves it. Leaving a role suggestion unapproved preserves the current assignment. Show project-leader defaults separately from explicit assignments. Only Responsible and Accountable may share a person on one task. Organizational titles describe expertise. RACI describes responsibility for a specific task.
+
+### Capacity and effort
+
+Ask two independent questions. Can the person cover these tasks concurrently? Do the estimated hours fit in every affected month? Check both before suggesting a correction. A person outside their availability window has no capacity for that month.
+
+- Full-time starts at two concurrent Responsible tasks and 160 project hours per month. Part-time starts at one and 80. These are editable planning assumptions. An unset hours budget remains unknown.
+- Spread estimated task hours evenly over inclusive scheduled months and charge them to the Responsible person. A shorter schedule raises monthly demand. Show missing estimates explicitly. Accountable, Consulted and Informed assignments carry no separate hour estimates in this model.
+- Verify corrections against other scheduled work. An external agent may rank the alternatives Studio computes. Preserve the total estimate when moving work and require a human decision before saving.
+- Keep Day 0 estimates, actual effort, business outcomes and financial commitments distinct. Timeline completion cannot establish hours spent or money paid.
+
+### Financial planning direction
+
+Start with the cost of approved effort. Make currency, rates and missing inputs visible. Then add non-labor costs and compare the monthly cash requirement with available funds. A projected cost, an authorized budget and cash on hand answer different questions. Keep financial setup optional for someone who only needs a printable sheet.

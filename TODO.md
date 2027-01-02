@@ -1,5 +1,31 @@
 # OPPM Studio TODO
 
+## Planning Service and Day 0
+
+[Inputs, outputs and examples](docs/studio_plan.md#planning-service-inputs-and-outputs) · [Decision principles](docs/studio_compass.md#planning-service-compass)
+
+### Implemented and rehearsed locally
+
+- [x] PS1–4.16 · Versioned schemas, agent guidance, assessment, iterative discovery, provisional plans, resource reporting, recovery and portable history.
+- [x] PS4.17–21 · Compare recovery alternatives, record approvals, track funded work and escalate a failed intervention.
+- [x] Landing workflow · Turn answers into Day 0 YAML. Review research tasks, edit schedules and assign objectives on the sheet.
+- [x] Team and RACI · Reuse team members, review outside AI suggestions individually, detect conflicts and preview workload corrections.
+- [x] Effort · Check monthly hours alongside concurrent tasks and availability. Rehearse seven flying bicycle tasks on desktop, tablet and mobile. Preserve assignment and effort data in YAML.
+
+### Next planning work in order
+
+1. [ ] Labor costs · Confirm the currency, person-specific hourly rates and rounding. Show missing rates. Compare task, person, monthly and project totals before and after reassignment. Moving 210 hours from Lina to Sam should change total cost by 210 times the difference in hourly rates.
+2. [ ] Non-labor costs · Capture equipment, materials, subscriptions and other expenses. Separate one-time and recurring costs and prevent double counting.
+3. [ ] Funding · Compare estimated cost, approved budget, available cash and expected contributions by month. Show the first funding gap and the amount needed.
+4. [ ] Acceptance · Rehearse housing, shirts and software from goal through questions, individual review, staffing, effort, Day 0, PDF, YAML round-trip and Day 1. Include missing estimates, old YAML, small screens and keyboard operation.
+5. [ ] Release · Verify API limits and error messages, privacy disclosures, handoff data, CI, staging and rollback before publishing. Keep production status separate from local acceptance.
+
+### Remaining service work
+
+- [ ] PS5–7 · Check weekend policy and checkpoint transfer across entry points. Finish browser and agent parity tests and document remaining API gaps. Make printing easy to find as soon as a plan is ready.
+- [ ] PS8–9 · Evaluate read-only MCP discovery first. Add tested domain models only when assumptions and evidence are explicit.
+- [ ] Decide how approved task-hour estimates should feed actuals and recovery history. Keep effort forecasts separate from reported work.
+
 ## One-page execution and management reporting
 
 See the [implementation record](docs/studio_plan.md#implementation-record-through-em32). The method must remain usable with a printed sheet.
@@ -18,9 +44,10 @@ See the [implementation record](docs/studio_plan.md#implementation-record-throug
 - [x] EM46–51 · Local FASTrAC and Task 7 navigation, progress, escalation, recovery plans and evidence review.
 - [x] EM52–54 · Consolidated briefings, current PDFs and historical packet comparison for the linked local projects.
 
-### Current UX discussion
+### First-use experience
 
-- [ ] Prototype an optional animated walkthrough from a blank sheet to a printable Day 0 plan. Start with the WIG, connect it to the scoreboard, and leave planned work unmarked. Keep direct editing and blank printing available. Explore pause, replay, skip and reduced motion.
+- [x] UX1–UX2.15 · Animated walkthrough, Build my own, guided setup, live landing preview and first-time rehearsal through printing and Day 1.
+- [ ] Recheck pause, replay, skip and reduced motion alongside direct editing and blank printing after the planning changes.
 
 ### Deferred reporting and release work
 
@@ -29,7 +56,7 @@ See the [implementation record](docs/studio_plan.md#implementation-record-throug
 - [ ] Support multiple child OPPMs per parent and a portfolio scoreboard.
 - [ ] Design multi-user collaboration, roles and permissions.
 - [ ] Complete structured WIG starting values, units and actuals cutoff. Keep the four-line board summary editable and distinguish the decision requested from the recorded response.
-- [ ] Reconcile the plan and compass with delivered milestones before the next release. Rehearse end to end, including keyboard, touch, responsive layouts, older plans, storage controls, private notes and PDF metadata.
+- [ ] Rehearse end to end, including keyboard, touch, responsive layouts, older plans, storage controls, private notes and PDF metadata.
 - [ ] Review public release of the newer Execution Map features while keeping private projects isolated. Revisit the Publications path to personal plan creation.
 - [ ] Resume 7D.7 database backups and disaster recovery. Verify restoration.
 
