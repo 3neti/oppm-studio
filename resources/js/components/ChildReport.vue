@@ -2,15 +2,21 @@
 import { watch, onMounted, onBeforeUnmount, ref, computed } from 'vue';
 import CorrectiveAction from '@/components/CorrectiveAction.vue';
 import type { Escalation } from '@/components/CorrectiveAction.vue';
+import type { Recovery } from '@/components/RecoveryPlan.vue';
 import { childReport } from '@/routes';
 const props = defineProps<{
     title: string;
     open: boolean;
+    presenting: boolean;
     revision: string;
     escalations: Escalation[];
     editable: boolean;
 }>();
-const emit = defineEmits<{ close: []; flags: [number] }>();
+const emit = defineEmits<{
+    close: [];
+    flags: [number];
+    snapshot: [Report | null];
+}>();
 type Metric = {
     label: string;
     current: number;
@@ -18,7 +24,11 @@ type Metric = {
     currency: boolean;
     currency_code?: string;
 };
-type Report = {
+export type Report = {
+    digest: string;
+    revision: string;
+    parentStatus: string;
+    recoveries: Recovery[];
     childKey: string;
     flags: {
         issue: string;
@@ -107,6 +117,7 @@ async function refresh() {
         return;
     }
 
+    emit('snapshot', null);
     loading.value = true;
     error.value = '';
 
@@ -122,7 +133,17 @@ async function refresh() {
         }
 
         const data: Report = await response.json();
+
+        if (controller.signal.aborted) {
+            return;
+        }
+
+        if (data.revision !== props.revision) {
+            throw new Error();
+        }
+
         report.value = data;
+        emit('snapshot', data);
         emit('flags', data.flags.length);
     } catch {
         error.value =
@@ -152,6 +173,14 @@ watch(
         }
     },
     { flush: 'post' },
+);
+watch(
+    () => props.presenting,
+    (active) => {
+        if (active) {
+            void refresh();
+        }
+    },
 );
 onBeforeUnmount(() => controller.abort());
 </script>

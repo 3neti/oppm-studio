@@ -10,7 +10,7 @@ final class BoardMeetingPdf
 
     /** @param list<array<string,mixed>> $items
      * @param list<array<string,mixed>> $reviews */
-    public function __construct(private string $date, private array $items, private array $reviews, private ?string $origin = null, private ?ExecutiveNarrative $narrative = null) {}
+    public function __construct(private string $date, private array $items, private array $reviews, private ?string $origin = null, private ?ExecutiveNarrative $narrative = null, private ?array $linked = null) {}
 
     public function draw(SheetPdf $pdf, string $font, string $project, bool $book = false, ?BoardBrand $brand = null): void
     {
@@ -53,7 +53,7 @@ final class BoardMeetingPdf
             $pdf->Text(654, 41, $next > $this->date ? $next : 'Not scheduled');
             $pdf->SetTextColor(...self::MUTED);
             $pdf->SetFont($font, '', 9);
-            $pdf->Text(34, $book ? 550 : 566, 'Status at close of meeting    /    '.$this->date);
+            $pdf->Text(34, $book ? 550 : 566, ($this->linked ? 'Current plans at export    /    ' : 'Status at close of meeting    /    ').$this->date);
             if ($this->origin) {
                 $pdf->Text(340, $book ? 550 : 566, $this->origin.' OPPM snapshot    /    '.$this->date);
             }
@@ -64,6 +64,36 @@ final class BoardMeetingPdf
             return 126;
         };
         $y = $start();
+        if ($this->linked) {
+            foreach ($this->briefingRows($this->linked) as [$label, $text, $color]) {
+                $pdf->SetFont($font, '', 11);
+                $height = max(26, $pdf->getStringHeight(592, $text) + 11);
+                if ($y + $height > 548) {
+                    $y = $start();
+                }
+                $pdf->SetFillColor(...match ($color) {
+                    'alert' => [255, 244, 219],
+                    'closed' => [222, 245, 235],
+                    default => [240, 246, 245],
+                });
+                $pdf->Rect(34, $y, 774, $height, 'F');
+                $pdf->SetTextColor(...match ($color) {
+                    'alert' => [134, 65, 4],
+                    'closed' => [0, 99, 72],
+                    default => self::INK,
+                });
+                $pdf->SetFont($font, 'B', 10);
+                $pdf->Text(44, $y + 6, $label);
+                $pdf->SetTextColor(...self::INK);
+                $pdf->SetFont($font, '', 11);
+                $pdf->MultiCell(592, 0, $text, 0, 'L', false, 1, 204, $y + 5);
+                $y += $height + 3;
+            }
+            $y += 8;
+            if (! array_filter($groups)) {
+                return;
+            }
+        }
         if ($this->narrative) {
             $pdf->SetFont($font, '', 12);
             $height = $pdf->getStringHeight(742, $this->narrative->text);
@@ -135,6 +165,56 @@ final class BoardMeetingPdf
                 $y += $height;
             }
             $y += 9;
+        }
+    }
+
+    /**
+     * @param  array<string,mixed>  $report
+     * @return iterable<array{string,string,string}>
+     */
+    private function briefingRows(array $report): iterable
+    {
+        $grid = $report['grid'];
+        $metric = $report['dashboard'];
+        $parent = "{$grid['complete']} of {$grid['tasks']} tasks complete in the grid";
+        $conflict = $metric && $metric['target'] == $grid['tasks'] && $metric['current'] != $grid['complete'];
+        yield ['Parent progress', $parent.($conflict ? ". Dashboard shows {$metric['current']}. Reconcile before reporting." : '.'), $conflict ? 'alert' : ''];
+        $counts = $report['counts'];
+        yield ['Linked project', $report['title'].'   /   '.$report['leader'].'   /   '.$report['date'].'   /   Parent task '.str_replace('_', ' ', $report['parentStatus']), ''];
+        yield ['Work completed', ($counts['complete'] ?? 0).' of '.$report['total'].' tasks complete   ·   '.($counts['in_progress'] ?? 0).' underway', ''];
+        $metrics = [];
+        foreach ($report['metrics'] as $item) {
+            $prefix = ($item['currency'] ?? false) ? (($item['currency_code'] ?? 'USD').' ') : '';
+            $metrics[] = $item['label'].'   '.$prefix.number_format($item['current']).' of '.number_format($item['target']);
+        }
+        if ($metrics) {
+            yield ['Scoreboard', implode("\n", array_map(fn ($pair) => implode('     /     ', $pair), array_chunk($metrics, 2))), ''];
+        }
+        foreach (['Mismatch' => 'Plan discrepancies', 'Escalate' => 'Escalations'] as $kind => $label) {
+            $flags = collect($report['flags'])->where('kind', $kind);
+            if ($flags->isNotEmpty()) {
+                yield [$label.'   /   '.$flags->count(), $flags->pluck('title')->implode('   ·   '), 'alert'];
+            }
+        }
+        $risks = collect($report['risks'])->where('status', 'immediate');
+        if ($risks->isNotEmpty()) {
+            yield ['Immediate risks', $risks->pluck('title')->implode('   ·   '), 'alert'];
+        }
+        $actions = collect($report['recoveries']);
+        $open = $actions->whereNull('closedOn');
+        $verified = $actions->filter(fn ($t) => $t['status'] === 'Closed' && $t['closedOn'] && ! empty(last($t['history'])['review']) && collect($t['history'])->contains(fn ($e) => ! empty($e['evidence'])));
+        yield ['Corrective actions', 'Open   '.$open->count().'     /     Accepted plans   '.$open->whereIn('status', ['Accepted', 'Evidence submitted', 'Evidence returned'])->count().'     /     Verified closures   '.$verified->count(), ''];
+        foreach ($open->concat($verified) as $item) {
+            $plan = collect($item['history'])->last(fn ($e) => ! empty($e['plan']));
+            $closed = $item['closedOn'];
+            $text = $item['owner'].'   /   '.($closed ? 'Closed '.$closed : 'Due '.$item['due']).'   /   '.$item['action'];
+            if ($plan) {
+                $text .= "\nRecovery plan (".$plan['finish'].')   '.$plan['plan'];
+            }
+            yield [$closed ? 'Verified closure' : $item['status'], $text, $closed ? 'closed' : ''];
+        }
+        if ($report['flags']) {
+            yield ['Board follow-up', collect($report['flags'])->groupBy('owner')->map(fn ($flags, $owner) => $owner.' — '.$flags->map(fn ($flag) => $flag['code'] === 'risks' ? 'Review urgent risks.' : $flag['action'])->unique()->implode(' '))->implode("\n"), ''];
         }
     }
 }

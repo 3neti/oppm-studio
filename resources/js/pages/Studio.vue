@@ -28,6 +28,7 @@ import {
 } from 'vue';
 import BoardDecisions from '@/components/BoardDecisions.vue';
 import type { BoardDecision } from '@/components/BoardDecisions.vue';
+import type { Report } from '@/components/ChildReport.vue';
 import ChildReport from '@/components/ChildReport.vue';
 import type { Escalation } from '@/components/CorrectiveAction.vue';
 import DashboardInspector from '@/components/DashboardInspector.vue';
@@ -65,6 +66,7 @@ import { executionGuide } from '@/composables/executionGuide';
 import type { ExecutionMapping } from '@/composables/executionGuide';
 import { presentationHistory } from '@/composables/executionTrends';
 import { executiveChange } from '@/composables/executiveChange';
+import { linkedBriefing } from '@/composables/linkedBriefing';
 import { meetingReport } from '@/composables/meetingReport';
 import { planHealth } from '@/composables/planHealth';
 import type { HealthFinding } from '@/composables/planHealth';
@@ -718,6 +720,14 @@ function toggleRecovery() {
     recoveryOpen.value = !recoveryOpen.value;
 }
 const childOpen = ref(false);
+const reportSnapshot = ref<Report | null>(null);
+const linkedNotes = computed(() =>
+    reportSnapshot.value &&
+    reportSnapshot.value.revision === props.revision &&
+    props.projectLink?.direction === 'child'
+        ? linkedBriefing(reportSnapshot.value, props.projectLink.title, props)
+        : null,
+);
 const childFlags = ref<number | null>(null);
 watch(
     () => [props.revision, props.projectLink?.target],
@@ -2763,6 +2773,8 @@ function onScroll() {
                 :revision="revision"
                 :escalations="escalations"
                 :editable="!preview && !saving && !moving"
+                :presenting="presentationStop !== null"
+                @snapshot="reportSnapshot = $event"
                 @flags="childFlags = $event"
                 :title="projectLink.title"
                 @close="toggleChild"
@@ -2818,6 +2830,8 @@ function onScroll() {
                 :guide="guide"
                 :history="boardHistory"
                 :notes="boardNotes"
+                :linked="linkedNotes"
+                :linked-failed="childFlags === -1"
                 :change="change"
                 :comparison-failed="comparisonFailed"
                 v-model:trends="showTrends"

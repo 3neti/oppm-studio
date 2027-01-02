@@ -273,8 +273,17 @@ it('exchanges versioned recovery plans and verifies closure across linked projec
         expect($closed['closedOn'])->not->toBeNull()->and($closed['status'])->toBe('Closed')->and(array_column($closed['history'], 'reference'))->toBe(['QA-01', 'QA-02']);
         $open('fastrac');
         expect($this->get(route('studio'))->inertiaProps('escalations.0.closedOn'))->toBe($closed['closedOn']);
+        $this->getJson(route('childReport'))->assertOk()->assertJsonPath('recoveries.0.status', 'Closed')->assertJsonPath('recoveries.0.closedOn', $closed['closedOn'])->assertJsonPath('revision', $this->get(route('studio'))->inertiaProps('revision'))->assertJsonStructure(['parentStatus', 'counts', 'flags']);
+        $report = $this->getJson(route('childReport'))->json();
+        $query = ['revision' => $report['revision'], 'consolidated' => $report['digest']];
+        foreach ([0, 1] as $packet) {
+            $this->get(route('studio.pdf', $query + ['packet' => $packet]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        }
+        $this->getJson(route('studio.pdf', ['consolidated' => str_repeat('a', 64)] + $query))->assertStatus(409);
+        $this->getJson(route('studio.pdf', $query + ['meeting' => '2026-12-21']))->assertSessionHasErrors('consolidated');
         $post($closed, ['step' => 'reopen', 'feedback' => 'Correct the serial number'])->assertSessionHasNoErrors();
         expect($this->get(route('studio'))->inertiaProps('escalations.0.closedOn'))->toBeNull();
+        $this->getJson(route('childReport'))->assertJsonPath('recoveries.0.status', 'Evidence returned')->assertJsonPath('recoveries.0.closedOn', null);
         expect($open('task7')[0]['status'])->toBe('Evidence returned');
 
         return;

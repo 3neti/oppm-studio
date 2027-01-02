@@ -10,6 +10,7 @@ import ExecutionMeeting from '@/components/ExecutionMeeting.vue';
 import ExecutionPace from '@/components/ExecutionPace.vue';
 import type { WeeklyReview } from '@/components/ExecutionReview.vue';
 import ExecutionScoreboard from '@/components/ExecutionScoreboard.vue';
+import LinkedBriefing from '@/components/LinkedBriefing.vue';
 import PresentationControls from '@/components/PresentationControls.vue';
 import type { boardBriefing } from '@/composables/boardBriefing';
 import { executionExceptions } from '@/composables/executionExceptions';
@@ -27,6 +28,7 @@ import {
 import { trendHeadline } from '@/composables/executionTrends';
 import type { PresentationHistory } from '@/composables/executionTrends';
 import type { executiveChange } from '@/composables/executiveChange';
+import type { linkedBriefing } from '@/composables/linkedBriefing';
 
 export type ReviewDay = 1 | 14 | 21;
 export type ReviewData = {
@@ -47,6 +49,8 @@ const props = defineProps<{
     hasReviews: boolean;
     change: ReturnType<typeof executiveChange> | null;
     comparisonFailed: boolean;
+    linked?: ReturnType<typeof linkedBriefing> | null;
+    linkedFailed?: boolean;
     notes: ReturnType<typeof boardBriefing>;
     history: PresentationHistory | null;
     guide: ReturnType<typeof executionGuide> | null;
@@ -559,9 +563,14 @@ const currentStop = computed(() => {
                 :label="currentStop.label"
                 :headline="currentStop.headline"
                 :movement="
-                    stop === 0 && change?.audience
-                        ? change.period + ' · ' + change.audience
-                        : undefined
+                    [
+                        stop === 0 && change?.audience
+                            ? change.period + ' · ' + change.audience
+                            : '',
+                        linked?.audience[stop],
+                    ]
+                        .filter(Boolean)
+                        .join(' ')
                 "
                 @navigate="stop = $event"
                 ><slot
@@ -604,7 +613,7 @@ const currentStop = computed(() => {
                 {{ trends ? 'Hide trends' : 'Show trends' }}
             </button>
             <button
-                v-if="notes"
+                v-if="notes || linked"
                 class="mt-2 flex w-full cursor-pointer justify-between rounded-lg bg-teal-900 p-2 text-sm font-semibold text-white"
                 :aria-expanded="overview"
                 @click="overview = !overview"
@@ -612,6 +621,9 @@ const currentStop = computed(() => {
                 <span>{{ overview ? 'Back to script' : 'Board briefing' }}</span
                 ><span class="font-normal text-teal-100">Private</span>
             </button>
+            <p v-if="linkedFailed" role="alert" class="my-2 text-amber-900">
+                Child report unavailable. This briefing covers the parent only.
+            </p>
             <p v-if="comparisonFailed" role="status" class="my-2 text-xs">
                 Saved meeting comparison unavailable.
             </p>
@@ -623,50 +635,80 @@ const currentStop = computed(() => {
                 reviews.
             </p>
             <section
-                v-if="overview && notes"
+                v-if="overview && (notes || linked)"
                 aria-label="Private board briefing"
                 class="mt-3 space-y-2 text-sm leading-normal"
             >
-                <p class="text-xs font-bold text-teal-700">
-                    Reviews · {{ notes.recorded }}
-                </p>
-                <div>
-                    <strong>Opening</strong>
-                    <p>{{ notes.takeaway }}</p>
-                    <p v-if="change" class="mt-2 rounded-lg bg-teal-100 p-2">
-                        {{ change.script }}
+                <template v-if="notes">
+                    <p class="text-xs font-bold text-teal-700">
+                        Reviews · {{ notes.recorded }}
                     </p>
-                </div>
-                <div>
-                    <strong>Delivery</strong>
-                    <p>{{ notes.notes[3].script }}</p>
-                </div>
-                <div>
-                    <strong>Risk review</strong>
-                    <p>{{ notes.notes[4].script }}</p>
-                    <p>{{ notes.owners }}</p>
-                </div>
-                <div v-if="notes.missed.length">
-                    <strong>Follow up</strong>
-                    <p v-for="(line, i) in notes.missed" :key="i">{{ line }}</p>
-                </div>
-                <BoardFollowUp
-                    v-if="notes?.followUp"
-                    :summary="notes.followUp"
-                    expanded
-                />
-                <div class="rounded-lg bg-teal-100 p-3">
-                    <strong>{{
-                        notes.original === notes.decision
-                            ? 'Board question'
-                            : 'Suggested board question'
-                    }}</strong>
-                    <p>{{ notes.decision }}</p>
-                </div>
-                <div v-if="notes.original && notes.original !== notes.decision">
-                    <strong>Original question</strong>
-                    <p>{{ notes.original }}</p>
-                </div>
+                    <div>
+                        <strong>Opening</strong>
+                        <p>{{ notes.takeaway }}</p>
+                        <p
+                            v-if="change"
+                            class="mt-2 rounded-lg bg-teal-100 p-2"
+                        >
+                            {{ change.script }}
+                        </p>
+                    </div>
+                    <div>
+                        <strong>Delivery</strong>
+                        <p>{{ notes.notes[3].script }}</p>
+                    </div>
+                    <div>
+                        <strong>Risk review</strong>
+                        <p>{{ notes.notes[4].script }}</p>
+                        <p>{{ notes.owners }}</p>
+                    </div>
+                    <div v-if="notes.missed.length">
+                        <strong>Follow up</strong>
+                        <p v-for="(line, i) in notes.missed" :key="i">
+                            {{ line }}
+                        </p>
+                    </div>
+                    <BoardFollowUp
+                        v-if="notes?.followUp"
+                        :summary="notes.followUp"
+                        expanded
+                    />
+                </template>
+                <template v-else>
+                    <p class="text-xs font-bold text-teal-700">
+                        Current parent plan · {{ guide?.cutoff }}
+                    </p>
+                    <strong>Parent goal · {{ wig }}</strong>
+                    <p>Task grid · {{ briefing[3].script }}</p>
+                </template>
+                <p
+                    v-if="linked?.warning"
+                    class="rounded-lg bg-amber-100 p-2 text-sm text-amber-950"
+                >
+                    {{ linked.warning }}
+                </p>
+                <LinkedBriefing v-if="linked" :brief="linked" />
+                <template v-if="notes">
+                    <div class="rounded-lg bg-teal-100 p-3">
+                        <strong>{{
+                            notes.original === notes.decision
+                                ? 'Board question'
+                                : 'Suggested board question'
+                        }}</strong>
+                        <p>{{ notes.decision }}</p>
+                    </div>
+                    <div
+                        v-if="
+                            notes.original && notes.original !== notes.decision
+                        "
+                    >
+                        <strong>Original question</strong>
+                        <p>{{ notes.original }}</p>
+                    </div>
+                </template>
+                <p v-else class="rounded-lg bg-teal-100 p-3">
+                    {{ briefing[6].script }}
+                </p>
             </section>
             <section v-else aria-live="polite" aria-atomic="true" class="mt-4">
                 <div
@@ -688,6 +730,12 @@ const currentStop = computed(() => {
                 />
                 <p class="text-sm leading-relaxed">
                     “{{ currentStop.script }}”
+                </p>
+                <p
+                    v-if="linked?.audience[stop]"
+                    class="mt-2 rounded-lg bg-teal-100 p-2 text-sm font-semibold"
+                >
+                    {{ linked.audience[stop] }}
                 </p>
                 <section
                     v-if="

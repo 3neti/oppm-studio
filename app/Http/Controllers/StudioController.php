@@ -106,13 +106,15 @@ class StudioController extends Controller
         ]);
     }
 
-    public function childReport(LocalProjects $projects, StudioYaml $yaml, ChildEscalations $checks): JsonResponse
+    public function childReport(LocalProjects $projects, StudioYaml $yaml, ChildEscalations $checks, RecoveryPlans $plans): JsonResponse
     {
-        return response()->json($this->childData($projects, $yaml, $checks))->header('Cache-Control', 'private, no-store');
+        $report = $this->childData($projects, $yaml, $checks, $plans);
+
+        return response()->json($report + ['digest' => hash('sha256', json_encode($report, JSON_THROW_ON_ERROR))])->header('Cache-Control', 'private, no-store');
     }
 
     /** @return array<string,mixed> */
-    private function childData(LocalProjects $projects, StudioYaml $yaml, ChildEscalations $checks): array
+    private function childData(LocalProjects $projects, StudioYaml $yaml, ChildEscalations $checks, ?RecoveryPlans $plans = null): array
     {
         $link = $projects->relationship(request(), $yaml);
         abort_unless(($link['direction'] ?? null) === 'child', 404);
@@ -128,13 +130,17 @@ class StudioController extends Controller
 
         $period = $this->builder->headerFields($child)['day'];
 
-        $flags = $checks->compare($this->sample(), $link['row'], $child, $counts, $period);
+        $parent = $this->sample();
+        $flags = $checks->compare($parent, $link['row'], $child, $counts, $period);
         foreach ($flags as $i => $flag) {
             $flags[$i]['issue'] = hash('sha256', json_encode([$key, $flag, $child->header->project_leader], JSON_THROW_ON_ERROR));
         }
 
         return [
-            'flags' => $flags, 'childKey' => $key,
+            'title' => $link['title'], 'flags' => $flags, 'childKey' => $key,
+            'parentStatus' => $parent->initiatives[$link['row'] - 1]->status(),
+            'recoveries' => $plans?->threads(session(self::DRAFT, []), $draft, $key) ?? [],
+            'revision' => hash('sha256', $this->draftPayload()),
             'savedAt' => $saved['savedAt'] ?? null,
             'project' => $child->project(),
             'leader' => $child->header->project_leader,
@@ -1927,7 +1933,18 @@ class StudioController extends Controller
         }
         $meeting = null;
         $summaryOnly = false;
-        if ($date = $request->validated('meeting')) {
+        if ($digest = $request->validated('consolidated')) {
+            abort_unless(LocalProjects::available($request) && $request->routeIs('studio.pdf'), 404);
+            $report = $this->childData(app(LocalProjects::class), app(StudioYaml::class), app(ChildEscalations::class), app(RecoveryPlans::class));
+            abort_unless(hash_equals(hash('sha256', json_encode($report, JSON_THROW_ON_ERROR)), $digest), 409, 'The linked plan changed. Refresh the briefing before printing.');
+            $draft = session(self::DRAFT, []);
+            $date = now()->toDateString();
+            $report['grid'] = app(PlanComparison::class)->progress($plan);
+            $report['dashboard'] = collect($this->dashboardRows($plan))->firstWhere('label', 'Completed');
+            $meeting = new BoardMeetingPdf($date, $this->decisions($draft), $draft['weeklyReviews'] ?? [], linked: $report);
+            $summaryOnly = ! $request->boolean('packet');
+            $filename = 'consolidated-'.($summaryOnly ? 'summary-' : 'packet-').$date;
+        } elseif ($date = $request->validated('meeting')) {
             $draft = session(self::DRAFT, []);
             $items = $this->decisions($draft);
             $reviews = $draft['weeklyReviews'] ?? [];
