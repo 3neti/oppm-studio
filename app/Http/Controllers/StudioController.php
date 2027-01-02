@@ -1116,7 +1116,7 @@ class StudioController extends Controller
         }
     }
 
-    public function recordReview(StudioReviewRequest $request, StudioYaml $yaml, PlanComparison $comparison, StudioExamples $examples): RedirectResponse
+    public function recordReview(StudioReviewRequest $request, StudioYaml $yaml, PlanComparison $comparison, StudioExamples $examples, LocalProjects $projects, ChildEscalations $checks, RecoveryPlans $plans): RedirectResponse
     {
         $input = $request->validated();
         if ($input['revision'] !== hash('sha256', $this->draftPayload())) {
@@ -1161,7 +1161,7 @@ class StudioController extends Controller
         $header = $this->builder->headerFields($plan);
         $mapping = $draft['execution'] ?? $draft['source']['execution'] ?? [];
         $example = $examples->executionSnapshot(array_diff_key($draft, ['weeklyReviews' => true]));
-        $checks = $mapping['checkpoints'] ?? (isset($mapping['checkpoint']) ? [$mapping['checkpoint']] : []);
+        $checkpoints = $mapping['checkpoints'] ?? (isset($mapping['checkpoint']) ? [$mapping['checkpoint']] : []);
         $review = [
             'meeting' => [
                 'project' => $plan->project(),
@@ -1172,7 +1172,7 @@ class StudioController extends Controller
                 'ends' => array_column($plan->initiatives(), 'end_month'),
                 'outcome' => $mapping['outcome'] ?? null,
                 'leads' => $mapping['leads'] ?? (isset($mapping['lead_metric']) ? [$mapping['lead_metric']] : []),
-                'checks' => $checks,
+                'checks' => $checkpoints,
                 'ordersAt14' => $example === null ? null : $this->executionReviews($examples, $example, $draft)[14]['metrics'][2]['current'],
                 'actions' => array_values(array_map(fn (array $action): array => array_intersect_key($action, array_flip(['id', 'owner', 'due', 'action'])), $actions)),
             ],
@@ -1190,6 +1190,16 @@ class StudioController extends Controller
         }
         $index = count($reviews);
         $review['boardSnapshot'] = BoardSnapshot::capture($plan, $draft['boardDecisions'] ?? [], $input['date']);
+        if (($projects->relationship($request, $yaml)['direction'] ?? null) === 'child') {
+            $report = $this->childData($projects, $yaml, $checks, $plans);
+            foreach ($report['recoveries'] as &$thread) {
+                if (($followUp[$thread['id']] ?? null) === 'Done') {
+                    $thread['closedOn'] = $input['date'];
+                }
+            }
+            unset($thread);
+            $review['boardSnapshot']['linked'] = $this->boardRows($plan, $report);
+        }
         $draft['weeklyReviews'][] = $review;
         $this->checkHistorySize($yaml, $plan, $draft);
         $this->remember(self::UNDO, 'weeklyReviews.'.$index, 'Record weekly review');
@@ -1789,6 +1799,7 @@ class StudioController extends Controller
         }
 
         return response()->json([
+            'linked' => [$reviews[$earlier]['boardSnapshot']['linked'] ?? null, $reviews[$later]['boardSnapshot']['linked'] ?? null],
             'script' => ExecutiveNarrative::generate($end, $this->dashboardRows($end), $reviews[$earlier], $start)->text,
             'resolvedRisks' => collect($end->risks->all())->filter(fn ($risk): bool => $risk->status === 'resolved' && collect($start->risks->all())->contains(fn ($prior): bool => $prior->id === $risk->id && $prior->title === $risk->title && $prior->status !== 'resolved'))->pluck('title')->values()->all(),
             'immediateRisks' => collect($end->risks->all())->filter(fn ($risk): bool => $risk->status === 'immediate')->pluck('title')->values()->all(),
@@ -1800,7 +1811,7 @@ class StudioController extends Controller
     }
 
     /** @param list<array<string,mixed>> $reviews
-     * @return array{OppmData,list<array<string,mixed>>,string,ExecutiveNarrative}
+     * @return array{OppmData,list<array<string,mixed>>,string,ExecutiveNarrative,?array}
      */
     private function historicalMeeting(array $reviews, string $date): array
     {
@@ -1812,7 +1823,7 @@ class StudioController extends Controller
         $start = isset($previous['boardSnapshot']) ? BoardSnapshot::restore($previous['boardSnapshot'])[0] : null;
         $narrative = ExecutiveNarrative::generate($plan, $this->dashboardRows($plan), $previous, $start);
 
-        return [$plan, $items, $snapshot['origin'], $narrative];
+        return [$plan, $items, $snapshot['origin'], $narrative, $snapshot['linked'] ?? null];
     }
 
     public function archiveMeeting(string $date): JsonResponse
@@ -1853,6 +1864,18 @@ class StudioController extends Controller
     private function archiveResponse(string $pdf, string $filename, array $facts): JsonResponse
     {
         return response()->json(['pdf' => base64_encode($pdf), 'filename' => $filename, 'facts' => $facts], 200, ['Cache-Control' => 'private, no-store']);
+    }
+
+    /**
+     * @param  array<string,mixed>  $report
+     * @return list<array{string,string,string}>
+     */
+    private function boardRows(OppmData $plan, array $report): array
+    {
+        $report['grid'] = app(PlanComparison::class)->progress($plan);
+        $report['dashboard'] = collect($this->dashboardRows($plan))->firstWhere('label', 'Completed');
+
+        return iterator_to_array(BoardMeetingPdf::briefingRows($report));
     }
 
     public function pdf(StudioPdfRequest $request, StudioExamples $examples, ExecutionCopies $copies): Response|JsonResponse
@@ -1898,8 +1921,8 @@ class StudioController extends Controller
             abort_if(count($dates) > 12, 422, 'Choose up to 12 historical packets.');
             $packets = [];
             foreach ($dates as $date) {
-                [$plan,$items,$origin,$narrative] = $this->historicalMeeting($reviews, $date);
-                $packets[] = ['date' => $date, 'plan' => $plan, 'items' => $items, 'origin' => $origin, 'metrics' => $this->dashboardRows($plan), 'meeting' => new BoardMeetingPdf($date, $items, $reviews, $origin, $narrative)];
+                [$plan,$items,$origin,$narrative,$linked] = $this->historicalMeeting($reviews, $date);
+                $packets[] = ['date' => $date, 'plan' => $plan, 'items' => $items, 'origin' => $origin, 'metrics' => $this->dashboardRows($plan), 'meeting' => new BoardMeetingPdf($date, $items, $reviews, $origin, $narrative, $linked)];
             }
 
             $pdf = $this->renderer->boardBook($packets, $brand);
@@ -1939,9 +1962,7 @@ class StudioController extends Controller
             abort_unless(hash_equals(hash('sha256', json_encode($report, JSON_THROW_ON_ERROR)), $digest), 409, 'The linked plan changed. Refresh the briefing before printing.');
             $draft = session(self::DRAFT, []);
             $date = now()->toDateString();
-            $report['grid'] = app(PlanComparison::class)->progress($plan);
-            $report['dashboard'] = collect($this->dashboardRows($plan))->firstWhere('label', 'Completed');
-            $meeting = new BoardMeetingPdf($date, $this->decisions($draft), $draft['weeklyReviews'] ?? [], linked: $report);
+            $meeting = new BoardMeetingPdf($date, $this->decisions($draft), $draft['weeklyReviews'] ?? [], linked: $this->boardRows($plan, $report));
             $summaryOnly = ! $request->boolean('packet');
             $filename = 'consolidated-'.($summaryOnly ? 'summary-' : 'packet-').$date;
         } elseif ($date = $request->validated('meeting')) {
@@ -1950,16 +1971,17 @@ class StudioController extends Controller
             $reviews = $draft['weeklyReviews'] ?? [];
             abort_unless($size === 'A4' && $appearance === 'color', 422);
             $origin = null;
+            $linked = null;
             $narrative = null;
             if ($request->boolean('historical')) {
-                [$plan,$items,$origin,$narrative] = $this->historicalMeeting($reviews, $date);
+                [$plan,$items,$origin,$narrative,$linked] = $this->historicalMeeting($reviews, $date);
                 if (! $request->boolean('packet')) {
                     $narrative = null;
                 }
             } else {
                 abort_unless($items && in_array($date, array_column([...$items, ...$reviews], 'date'), true), 404);
             }
-            $meeting = new BoardMeetingPdf($date, $items, $reviews, $origin, $narrative);
+            $meeting = new BoardMeetingPdf($date, $items, $reviews, $origin, $narrative, $linked);
             $summaryOnly = ! $request->boolean('packet');
             $filename = ($origin ? 'historical-' : '').($summaryOnly ? 'board-summary-' : 'board-packet-').$date;
         }

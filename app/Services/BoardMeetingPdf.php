@@ -53,7 +53,7 @@ final class BoardMeetingPdf
             $pdf->Text(654, 41, $next > $this->date ? $next : 'Not scheduled');
             $pdf->SetTextColor(...self::MUTED);
             $pdf->SetFont($font, '', 9);
-            $pdf->Text(34, $book ? 550 : 566, ($this->linked ? 'Current plans at export    /    ' : 'Status at close of meeting    /    ').$this->date);
+            $pdf->Text(34, $book ? 550 : 566, ($this->origin && $this->linked ? 'Linked plans frozen at review    /    ' : ($this->linked ? 'Current plans at export    /    ' : 'Status at close of meeting    /    ')).$this->date);
             if ($this->origin) {
                 $pdf->Text(340, $book ? 550 : 566, $this->origin.' OPPM snapshot    /    '.$this->date);
             }
@@ -65,7 +65,11 @@ final class BoardMeetingPdf
         };
         $y = $start();
         if ($this->linked) {
-            foreach ($this->briefingRows($this->linked) as [$label, $text, $color]) {
+            $rows = $this->linked;
+            if ($this->narrative) {
+                $rows[] = ['Parent update', $this->narrative->heading.'   /   '.$this->narrative->text, ''];
+            }
+            foreach ($rows as [$label, $text, $color]) {
                 $pdf->SetFont($font, '', 11);
                 $height = max(26, $pdf->getStringHeight(592, $text) + 11);
                 if ($y + $height > 548) {
@@ -90,13 +94,13 @@ final class BoardMeetingPdf
                 $y += $height + 3;
             }
             $y += 8;
-            if (! array_filter($groups)) {
-                return;
-            }
         }
-        if ($this->narrative) {
+        if ($this->narrative && ! $this->linked) {
             $pdf->SetFont($font, '', 12);
             $height = $pdf->getStringHeight(742, $this->narrative->text);
+            if ($y + $height + 39 > 548) {
+                $y = $start();
+            }
             $pdf->SetFillColor(...($brand?->tint ?? [241, 247, 245]));
             $pdf->Rect(34, $y, 774, $height + 39, 'F');
             $pdf->SetFillColor(...($brand?->accent ?? [10, 115, 98]));
@@ -108,6 +112,9 @@ final class BoardMeetingPdf
             $pdf->SetFont($font, '', 12);
             $pdf->MultiCell(742, 0, $this->narrative->text, 0, 'L', false, 1, 48, $y + 25);
             $y += $height + 51;
+        }
+        if ($this->linked && ! array_filter($groups)) {
+            return;
         }
         foreach ($groups as $title => $rows) {
             $heading = true;
@@ -172,7 +179,7 @@ final class BoardMeetingPdf
      * @param  array<string,mixed>  $report
      * @return iterable<array{string,string,string}>
      */
-    private function briefingRows(array $report): iterable
+    public static function briefingRows(array $report): iterable
     {
         $grid = $report['grid'];
         $metric = $report['dashboard'];

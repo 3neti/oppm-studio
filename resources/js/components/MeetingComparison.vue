@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import type { WeeklyReview } from '@/components/ExecutionReview.vue';
 import { meetingReport } from '@/composables/meetingReport';
 import type { Metric, Comparison } from '@/composables/meetingReport';
+import { pdf } from '@/routes/studio';
 const props = defineProps<{
     meetings: WeeklyReview[];
     selected: string;
@@ -114,6 +115,65 @@ watch(
         </p>
         <p v-else-if="!report" role="status">Comparing saved meetings…</p>
         <template v-else>
+            <section
+                v-if="report.linked?.some(Boolean)"
+                aria-label="Consolidated board packets"
+                class="my-3"
+            >
+                <h3 class="mb-2 font-bold">Consolidated board packets</h3>
+                <div class="grid gap-3 md:grid-cols-2">
+                    <article
+                        v-for="(date, index) in [earlier, later]"
+                        :key="date"
+                        class="min-w-0 overflow-hidden rounded-lg border border-teal-900/15 bg-white text-xs wrap-anywhere"
+                    >
+                        <header
+                            class="flex flex-wrap justify-between gap-2 bg-teal-950 p-3 font-bold text-white"
+                        >
+                            {{ date }}
+                            <a
+                                class="underline"
+                                :href="
+                                    pdf.url({
+                                        query: {
+                                            revision,
+                                            meeting: date,
+                                            historical: 1,
+                                            packet: 1,
+                                            download: 1,
+                                        },
+                                    })
+                                "
+                                :aria-label="'Download packet ' + date"
+                                >Download packet</a
+                            >
+                        </header>
+                        <p v-if="!report.linked[index]" class="p-3">
+                            No linked project was captured. This packet covers
+                            the parent only.
+                        </p>
+                        <div
+                            v-for="([label, text, tone], i) in report.linked[
+                                index
+                            ] ?? []"
+                            :key="i"
+                            class="border-b border-teal-900/10 px-3 py-2"
+                            :class="
+                                tone === 'alert'
+                                    ? 'bg-amber-50'
+                                    : tone === 'closed'
+                                      ? 'bg-emerald-50'
+                                      : ''
+                            "
+                        >
+                            <strong class="block text-teal-900">{{
+                                label
+                            }}</strong>
+                            <span class="whitespace-pre-line">{{ text }}</span>
+                        </div>
+                    </article>
+                </div>
+            </section>
             <div class="my-3 flex flex-wrap gap-2">
                 <button
                     v-for="label in [

@@ -204,6 +204,16 @@ it('acknowledges and assigns once then requires a result until a later review cl
     $send('recordReview', $next + ['escalationResults' => [$entry['id'] => 'Done']])->assertSessionHasNoErrors();
     $page = $this->get(route('studio'));
     expect($page->inertiaProps('escalations.0.closedOn'))->toBe('2027-01-10')->and($page->inertiaProps('weeklyReviews.0.escalationResults')[$entry['id']])->toBe('Carry forward');
+    $revision = $page->inertiaProps('revision');
+    $comparison = route('studio.compareMeetings', ['earlier' => '2027-01-03', 'later' => '2027-01-10', 'revision' => $revision]);
+    $disk->delete('projects/catalog.enc');
+    $pair = $this->getJson($comparison)->assertOk()->json('linked');
+    expect(json_encode($pair[0]))->toContain('Propose a recovery schedule')->toContain('Open   1')->not->toContain('history');
+    expect(json_encode($pair[1]))->toContain('Open   0')->toContain('Verified closures   0');
+    foreach (['2027-01-03', '2027-01-10'] as $meeting) {
+        $this->get(route('studio.pdf', ['revision' => $revision, 'meeting' => $meeting, 'historical' => 1, 'packet' => 1]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+    $disk->put('projects/catalog.enc', Crypt::encryptString(json_encode(['fastrac' => $item, 'task7' => $child], JSON_THROW_ON_ERROR)));
     $send('recordReview', ['date' => '2027-01-17', 'next' => '2027-01-24'] + $review)->assertSessionHasNoErrors();
 });
 
