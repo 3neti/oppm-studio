@@ -24,7 +24,19 @@ final class PlanningService
         $text = ['sometimes', 'required', 'string', 'max:240'];
         $validated = Validator::make(['document' => $document], [
             'document' => 'required|array:brief',
-            'document.brief' => 'required|array:goal,outcome,duration,start_date,project_leader,constraints,checkpoint,risk_response,research,evidence,recovery',
+            'document.brief' => 'required|array:goal,outcome,duration,start_date,project_leader,constraints,checkpoint,risk_response,research,evidence,recovery,discovery',
+            'document.brief.discovery' => 'sometimes|required|array:sources,questions,uncertainty,reviewer,focus',
+            'document.brief.discovery.focus' => 'sometimes|string|in:completion,evidence,research,checkpoint',
+            'document.brief.discovery.sources' => 'required_with:document.brief.discovery|array|list|min:1|max:4',
+            'document.brief.discovery.sources.*' => 'required|array:title,url,checked,finding',
+            'document.brief.discovery.sources.*.title' => 'required|string|max:240',
+            'document.brief.discovery.sources.*.url' => 'required|string|max:512|starts_with:https://|url:https',
+            'document.brief.discovery.sources.*.checked' => 'required|string|date_format:Y-m-d',
+            'document.brief.discovery.sources.*.finding' => 'required|string|max:240',
+            'document.brief.discovery.questions' => 'required_with:document.brief.discovery|array|list|min:1|max:4',
+            'document.brief.discovery.questions.*' => 'required|string|max:240',
+            'document.brief.discovery.uncertainty' => 'required_with:document.brief.discovery|string|max:240',
+            'document.brief.discovery.reviewer' => 'required_with:document.brief.discovery|string|max:240',
             'document.brief.goal' => 'required|string|max:180',
             'document.brief.outcome' => 'sometimes|required|array:measure,target,baseline,completion',
             'document.brief.outcome.measure' => 'sometimes|required|string|max:64',
@@ -55,6 +67,9 @@ final class PlanningService
         $rules = json_decode(file_get_contents(resource_path('oppm/housing-goal.json')), true, flags: JSON_THROW_ON_ERROR);
         if (! preg_match('/'.$rules['pattern'].'/i', $goal, $match)) {
             return $this->discovery($brief);
+        }
+        if (isset($brief['discovery'])) {
+            throw ValidationException::withMessages(['brief.discovery' => 'Research handoff is available in discovery mode.']);
         }
         $duration = ['value' => (int) $match[3] ?: 1, 'unit' => strtolower($match[4])];
         $target = (int) $match[1];
@@ -167,10 +182,16 @@ final class PlanningService
             ['key' => 'research', 'label' => 'Research', 'prompt' => 'Which assumption needs checking first, and by whom?', 'hint' => 'Identify the question, relevant sources and qualified reviewer.'],
             ['key' => 'checkpoint', 'label' => 'First review', 'prompt' => 'When will you review the evidence and decide whether to proceed?', 'hint' => 'Choose a review point before committing to a delivery date.'],
         ];
+        $report = $brief['discovery'] ?? null;
+        if ($report) {
+            $position = array_search($report['focus'] ?? 'completion', array_column($questions, 'key'), true);
+            $questions[$position]['prompt'] = $report['questions'][0];
+            $questions[$position]['hint'] = 'Agent suggestion. '.$questions[$position]['hint'];
+        }
         $known = $brief + ($brief['outcome'] ?? []);
         $open = array_values(array_filter($questions, fn (array $q): bool => ! isset($known[$q['key']])));
 
-        return ['brief' => $brief, 'readiness' => 'research_required', 'feasibility' => null, 'required_pace' => null, 'remaining' => null, 'dependencies' => ['evidence_review'], 'questions' => $questions, 'missing' => array_column($open, 'key'), 'next_question' => $open[0] ?? null,
-            'research_guidance' => 'Ask an agent to check the key assumption against primary sources, cite dates and flag uncertainty. Seek qualified review for health or safety decisions. No research has been performed.'];
+        return ['brief' => $brief, 'readiness' => $report ? 'review_required' : 'research_required', 'feasibility' => null, 'required_pace' => null, 'remaining' => null, 'dependencies' => ['evidence_review'], 'questions' => $questions, 'missing' => array_column($open, 'key'), 'next_question' => $open[0] ?? null,
+            'research_guidance' => $report ? 'Research attached. Check the sources and assumptions with a qualified reviewer. Feasibility remains open.' : 'Ask an agent to check the key assumption against primary sources, cite dates and flag uncertainty. Seek qualified review for health or safety decisions. No research has been performed.'];
     }
 }

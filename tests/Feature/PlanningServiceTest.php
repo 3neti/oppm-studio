@@ -71,3 +71,31 @@ it('requests evidence for unfamiliar domains without guessing feasibility', func
     assessHousing(Yaml::dump(['brief' => compact('goal')], 8))->assertOk()->assertJsonPath('readiness', 'research_required')
         ->assertJsonPath('next_question.key', 'completion')->assertJsonPath('feasibility', null)->assertJsonPath('required_pace', null);
 })->with(['I want to launch a flying bicycle in 3 years', 'I want to do a seaweed experiment', 'I want to lose 50 pounds in 6 months']);
+
+it('returns a cited research brief for review without claiming feasibility', function (): void {
+    $yaml = file_get_contents(public_path('agents/examples/v1/briefs/flying-bicycle.yaml'));
+    $brief = Yaml::parse($yaml)['brief'];
+    assessHousing($yaml)->assertOk()->assertJsonPath('brief', $brief)->assertJsonPath('readiness', 'review_required')
+        ->assertJsonPath('next_question.prompt', $brief['discovery']['questions'][0])->assertJsonPath('feasibility', null);
+    $brief['outcome']['completion'] = 'Prototype demonstration';
+    assessHousing(Yaml::dump(compact('brief'), 8))->assertJsonPath('next_question.key', 'evidence');
+});
+
+it('rejects incomplete or unsafe research', function (string $path, mixed $value): void {
+    $document = Yaml::parseFile(public_path('agents/examples/v1/briefs/flying-bicycle.yaml'));
+    data_set($document, 'brief.discovery.'.$path, $value);
+    assessHousing(Yaml::dump($document, 8))->assertUnprocessable();
+})->with([['sources', []], ['questions', []], ['sources.0.url', 'javascript:alert(1)'], ['sources.0.checked', '2027-02-29'], ['reviewer', ''], ['approved', true]]);
+
+it('keeps the launch outcome and moves the investor conversation to evidence', function (): void {
+    $document = Yaml::parseFile(public_path('agents/examples/v1/briefs/flying-bicycle-investors.yaml'));
+    $brief = $document['brief'];
+    assessHousing(Yaml::dump($document, 8))->assertOk()->assertJsonPath('brief', $brief)
+        ->assertJsonPath('next_question.key', 'evidence')
+        ->assertJsonPath('next_question.prompt', $brief['discovery']['questions'][0])
+        ->assertJsonPath('feasibility', null);
+    $document['brief']['evidence'] = 'No independent review yet.';
+    assessHousing(Yaml::dump($document, 8))->assertJsonPath('next_question.key', 'research');
+    $document['brief']['discovery']['focus'] = 'approval';
+    assessHousing(Yaml::dump($document, 8))->assertUnprocessable();
+});

@@ -7,6 +7,10 @@ import {
     briefYaml,
     housingGoal,
     prepareBrief,
+    researchPrompt,
+    followUpPrompt,
+    matchesResearchContext,
+    nextFocus,
 } from '../../resources/js/composables/planningBrief.ts';
 
 const read = (path) =>
@@ -95,4 +99,52 @@ test('capacity inputs are typed and discovery preserves unanswered fields', () =
     );
     assert(valid(parse(briefYaml(open))));
     assert.equal(open.constraints, undefined);
+});
+
+test('agent report preserves source lists and leaves human decisions open', () => {
+    const sample = parse(read('agents/examples/v1/briefs/flying-bicycle.yaml'));
+    assert(valid(sample));
+    const prompt = researchPrompt(sample.brief.goal);
+    assert(prompt.includes(sample.brief.goal));
+    assert(!prompt.includes(sample.brief.discovery.sources[0].url));
+    const result = parse(
+        briefYaml(prepareBrief(sample.brief, { completion: 'Prototype' })),
+    );
+    assert(valid(result));
+    assert.deepEqual(result.brief.discovery, sample.brief.discovery);
+    assert.equal(result.brief.outcome.completion, 'Prototype');
+});
+
+test('follow-up preserves confirmed answers and filters unrelated fields', () => {
+    const first = parse(
+        read('agents/examples/v1/briefs/flying-bicycle.yaml'),
+    ).brief;
+    const sample = parse(
+        read('agents/examples/v1/briefs/flying-bicycle-investors.yaml'),
+    );
+    assert(valid(sample));
+    const next = sample.brief;
+    const saved = {
+        ...first,
+        outcome: next.outcome,
+        project_leader: 'Private leader',
+    };
+    const prompt = followUpPrompt(saved);
+    assert(prompt.includes(next.outcome.completion));
+    assert(prompt.includes(first.discovery.sources[0].url));
+    assert(!prompt.includes('Private leader'));
+    assert.equal(nextFocus(saved), 'evidence');
+    assert(matchesResearchContext(saved, next));
+
+    for (const change of [
+        { outcome: { completion: 'First sale' } },
+        { duration: { value: 2, unit: 'year' } },
+        { evidence: 'Invented' },
+        { discovery: first.discovery },
+        { project_leader: 'Other' },
+    ]) {
+        assert(!matchesResearchContext(saved, { ...next, ...change }));
+    }
+
+    assert.equal(nextFocus({ ...next, evidence: 'Reviewed' }), 'research');
 });

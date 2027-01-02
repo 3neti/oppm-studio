@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
+import ResearchHandoff from '@/components/ResearchHandoff.vue';
 import { downloadBlob } from '@/composables/organizationProfiles';
 import {
     briefYaml,
@@ -45,7 +46,11 @@ const brief = computed(
 );
 const yaml = computed(() => briefYaml(brief.value));
 const missing = computed(() => assessment.value?.missing ?? []);
-async function update(next: BriefAnswers, position: number) {
+async function update(
+    next: BriefAnswers,
+    position: number,
+    revised?: PlanningBrief,
+) {
     if (busy.value) {
         return;
     }
@@ -61,7 +66,15 @@ async function update(next: BriefAnswers, position: number) {
                 'Content-Type': 'application/yaml',
                 Accept: 'application/json',
             },
-            body: briefYaml(prepareBrief({ goal: props.seed.goal }, next)),
+            body: briefYaml(
+                revised ??
+                    prepareBrief(
+                        assessment.value?.brief.discovery
+                            ? assessment.value.brief
+                            : { goal: props.seed.goal },
+                        next,
+                    ),
+            ),
             signal: AbortSignal.timeout(12000),
         });
 
@@ -71,7 +84,12 @@ async function update(next: BriefAnswers, position: number) {
 
         assessment.value = await response.json();
         answers.value = next;
-        go(position);
+        const focus = assessment.value?.next_question?.key;
+        go(
+            revised && focus
+                ? questions.value.findIndex((q) => q.key === focus)
+                : position,
+        );
     } catch {
         error.value =
             'Assessment unavailable. Your recorded answers are unchanged.';
@@ -128,6 +146,15 @@ function advance(skip = false) {
     }
 
     go(index.value + 1);
+}
+function attachResearch(incoming: PlanningBrief) {
+    const merged = { ...brief.value, discovery: incoming.discovery };
+
+    if (incoming.duration) {
+        merged.duration = incoming.duration;
+    }
+
+    void update(answers.value, index.value, merged);
 }
 function download() {
     downloadBlob(
@@ -393,6 +420,11 @@ function download() {
                 :inert="busy"
                 class="min-w-0 rounded-xl border border-teal-900/15 bg-white p-4"
             >
+                <ResearchHandoff
+                    v-if="assessment.research_guidance"
+                    :brief="brief"
+                    @attach="attachResearch"
+                />
                 <h2 class="mb-2 text-lg font-semibold">What we still need</h2>
                 <p class="mb-3 text-xs text-slate-600">
                     Select any item to answer or revise it.

@@ -156,3 +156,11 @@ Remaining PS4 work includes other project types and constructing finished plans 
 ### PS4.1 · Readiness and feasibility
 
 Assess monthly housing capacity from explicit crew inputs. Compare the browser with the YAML agent client. Use discovery for unfamiliar goals. Future work includes source tracking, evidence review and scenario comparison.
+
+### PS4.2 · Research handoff
+
+Rehearse the three-year flying bicycle goal in discovery. Copy the research prompt, preview the [sample YAML](../public/agents/examples/v1/briefs/flying-bicycle.yaml), reject a changed goal, attach the report and verify citations survive an answer, export and reassessment. Follow up with per-question response tracking and explicit evidence review.
+
+### PS4.3 · Iterative discovery
+
+Rehearse [the investor demonstration](../public/agents/examples/v1/briefs/flying-bicycle-investors.yaml) after the first research round. Reject changes to the audience and confirmed timeline. Preview the new evidence question and changed citations. Verify that the downloaded brief restores the current assessment through the API.

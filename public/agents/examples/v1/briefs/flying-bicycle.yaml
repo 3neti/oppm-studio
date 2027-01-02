@@ -1,0 +1,19 @@
+brief:
+  goal: "I want to launch a flying bicycle in 3 years"
+  duration: {value: 3, unit: year}
+  discovery:
+    sources:
+      - title: "AHS International · Human Powered Helicopter Competition winner"
+        url: "https://legacy.vtol.org/news/hph-competition-winner"
+        checked: "2027-01-02"
+        finding: "The competition committee verified AeroVelo Atlas's June 2013 human-powered helicopter flight. This demonstrates a flight milestone for a different vehicle."
+      - title: "FAA · How It Works: Aircraft Certification"
+        url: "https://www.faa.gov/newsroom/how-it-works-aircraft-certification"
+        checked: "2027-01-02"
+        finding: "The FAA describes separate design, testing, certification and production phases. This US example does not determine the classification or jurisdiction for this project."
+    uncertainty: "The vehicle concept, intended market and launch milestone are undefined. Neither source establishes that a commercial launch is possible within three years."
+    questions:
+      - "Does launch mean a prototype demonstration, regulatory approval or first sale?"
+      - "Where would the vehicle be operated and who would use it?"
+      - "Must it work as a road bicycle as well as fly?"
+    reviewer: "Ask an independent aviation specialist to review the concept and identify the relevant authority before setting a schedule."

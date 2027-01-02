@@ -40,6 +40,25 @@
             "funding":{"$ref":"#/definitions/answer"}
           }
         },
+        "discovery":{
+          "type":"object","additionalProperties":false,
+          "required":["sources","uncertainty","questions","reviewer"],
+          "properties":{
+            "focus":{"enum":["completion","evidence","research","checkpoint"]},
+            "sources":{"type":"array","minItems":1,"maxItems":4,"items":{
+              "type":"object","additionalProperties":false,"required":["title","url","checked","finding"],
+              "properties":{
+                "title":{"$ref":"#/definitions/answer"},
+                "url":{"type":"string","format":"uri","pattern":"^https://","maxLength":512},
+                "checked":{"type":"string","format":"date"},
+                "finding":{"$ref":"#/definitions/answer"}
+              }
+            }},
+            "uncertainty":{"$ref":"#/definitions/answer"},
+            "questions":{"type":"array","minItems":1,"maxItems":4,"items":{"$ref":"#/definitions/answer"}},
+            "reviewer":{"$ref":"#/definitions/answer"}
+          }
+        },
         "recovery":{"$ref":"#/definitions/answer"},
         "research":{"$ref":"#/definitions/answer"},
         "evidence":{"$ref":"#/definitions/answer"},

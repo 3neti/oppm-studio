@@ -106,3 +106,11 @@ The landing preview may detect intent locally. On explicit start, send the goal 
 ### PS4.1 · Readiness and feasibility
 
 Calculate only from confirmed inputs and state assumptions. A recovery choice records an option to investigate. Preserve the original goal. When no supported model applies, ask for evidence and keep feasibility open.
+
+### PS4.2 · Research handoff
+
+The user chooses the external agent. Share only the goal in the prompt. Preview sourced claims separately from decisions and require explicit attachment. A structurally valid citation leaves both evidence review and feasibility open.
+
+### PS4.3 · Iterative discovery
+
+Let the user define success. Carry confirmed answers and the prior report into a reviewable follow-up prompt. Keep new findings provisional until the user attaches them. A prototype demonstration leaves commercial readiness and safety review open.

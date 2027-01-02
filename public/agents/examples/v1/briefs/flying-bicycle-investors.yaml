@@ -1,0 +1,22 @@
+brief:
+  goal: "I want to launch a flying bicycle in 3 years"
+  duration: {value: 3, unit: year}
+  outcome:
+    completion: "A working prototype demonstrated to potential investors."
+  discovery:
+    focus: evidence
+    sources:
+      - title: "NASA Earth Science Technology Office · Technology Readiness Levels"
+        url: "https://esto.nasa.gov/trl/"
+        checked: "2027-01-02"
+        finding: "NASA distinguishes the environment of a prototype demonstration and calls for documented results. Use this as a framework for deciding what the demonstration must prove."
+      - title: "AHS International · Human Powered Helicopter Competition winner"
+        url: "https://legacy.vtol.org/news/hph-competition-winner"
+        checked: "2027-01-02"
+        finding: "A committee reviewed design and flight data for AeroVelo Atlas against defined competition criteria. That precedent supports documenting evidence for review. It does not establish this bicycle's performance."
+    uncertainty: "Investor expectations, current prototype maturity, venue and applicable permissions remain open. The three-year horizon is a goal. Neither source establishes a delivery date or authorizes a demonstration."
+    questions:
+      - "What must investors see the prototype do, and what evidence of that capability exists today?"
+      - "Would independently reviewed results and a prototype presentation suffice, or do investors expect to witness operation?"
+      - "Who will review the proposed demonstration and confirm the permissions needed for the chosen location?"
+    reviewer: "Ask an investor representative to confirm acceptance criteria and an independent aviation specialist to review evidence, safety and applicable permissions before agreeing to a demonstration."
