@@ -1,6 +1,12 @@
 <?php
 
 return [
+    'openai' => ['key' => env('OPENAI_API_KEY')],
+    'planning_llm' => [
+        'url' => env('PLANNING_LLM_URL'),
+        'model' => env('PLANNING_LLM_MODEL'),
+        'key' => env('PLANNING_LLM_KEY'),
+    ],
 
     /*
     |--------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\GoalInterpretationController;
 use App\Http\Controllers\GoalPlanController;
 use App\Http\Controllers\PlanningAssessmentController;
 use App\Http\Controllers\PlanningPreviewController;
@@ -13,3 +14,6 @@ Route::post('v1/planning/preview', PlanningPreviewController::class)->middleware
 
 Route::post('v1/planning/draft', GoalPlanController::class)
     ->middleware('throttle:15,1,goaldraft')->name('planning.draft');
+
+Route::post('v1/planning/interpret', GoalInterpretationController::class)
+    ->middleware('throttle:15,1,goalinterpret')->name('planning.interpret');

@@ -32,6 +32,7 @@ import {
 import DayZeroWalkthrough from '@/components/DayZeroWalkthrough.vue';
 import ExampleSchedule from '@/components/ExampleSchedule.vue';
 import ExampleSheet from '@/components/ExampleSheet.vue';
+import GoalInterpretation from '@/components/GoalInterpretation.vue';
 import GuestPrivacy from '@/components/GuestPrivacy.vue';
 import LaunchFilm from '@/components/LaunchFilm.vue';
 import MagnifiedSheet from '@/components/MagnifiedSheet.vue';
@@ -66,6 +67,7 @@ type Example = {
     elements: InstanceType<typeof ExampleSheet>['$props']['elements'];
 };
 const props = defineProps<{
+    goalAI: { instructions: string; model: string | null };
     localProjects: boolean;
     orderReviews: {
         key: string;
@@ -108,7 +110,10 @@ function resumeConversation() {
             ?.focus({ preventScroll: true });
     });
 }
-function startConversation(discovery = false) {
+function startConversation(
+    discovery = false,
+    approved?: NonNullable<typeof briefSeed.value>,
+) {
     const goal = openingGoal.value.trim();
 
     if (!goal) {
@@ -116,6 +121,7 @@ function startConversation(discovery = false) {
     }
 
     if (
+        approved ||
         !setupVersion.value ||
         goal !== setupGoal.value.trim() ||
         (discovery && !briefSeed.value)
@@ -131,7 +137,8 @@ function startConversation(discovery = false) {
 
         setupVersion.value++;
         setupGoal.value = goal;
-        briefSeed.value = discovery ? { goal } : housingGoal(goal);
+        briefSeed.value =
+            approved ?? (discovery ? { goal } : housingGoal(goal));
         setupStep.value = 1;
         focused.value = window.matchMedia('(max-width: 820px)').matches;
     }
@@ -543,6 +550,12 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                             'Start with one sentence. We’ll build your printable plan one question at a time.'
                 }}
             </p>
+            <GoalInterpretation
+                v-if="openingGoal.trim() && goalAI"
+                :goal="openingGoal.trim()"
+                :config="goalAI"
+                @accept="(brief) => startConversation(true, brief)"
+            />
             <button
                 v-if="openingGoal.trim() && !housing && !useBrief"
                 type="button"

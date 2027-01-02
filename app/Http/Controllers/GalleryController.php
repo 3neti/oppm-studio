@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Data\DashboardItemData;
 use App\Data\OppmData;
 use App\Http\Middleware\RequireStudioPlan;
+use App\Services\GoalInterpreter;
 use App\Services\LocalProjects;
 use App\Services\PlanComparison;
 use App\Services\StudioExamples;
@@ -32,6 +33,7 @@ class GalleryController extends Controller
         }
 
         return Inertia::render('Welcome', [
+            'goalAI' => ['instructions' => GoalInterpreter::INSTRUCTIONS, 'model' => GoalInterpreter::modelName()],
             'localProjects' => LocalProjects::available(request()),
             'missingPlan' => session('missingPlan', false),
             'currencies' => DashboardItemData::CURRENCIES,
