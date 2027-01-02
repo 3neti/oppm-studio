@@ -1271,6 +1271,23 @@ it('offers a blank sheet and single page printout without example content', func
     expect(preg_match_all('~/Type\s*/Page\b~', $pdf))->toBe(1);
 })->with(['A4', 'A3']);
 
+it('maps daily lead commitments into the preview and execution scoreboard', function (): void {
+    $this->withoutVite();
+    $input = ['project' => 'Shirt shop', 'leader' => 'Ana', 'objective' => 'Sell 100 shirts', 'days' => 30, 'metric' => 'Shirts sold', 'baseline' => 20, 'target' => 100, 'tasks' => [['title' => 'List shirts', 'start' => 1, 'end' => 3]], 'leads' => [['label' => 'Follow-ups', 'daily' => 5], ['label' => 'Posts', 'daily' => 1]]];
+    foreach ([0, -1, 1.5, 999999999] as $daily) {
+        $this->postJson(route('studio.previewPlan'), ['leads' => [['label' => 'Posts', 'daily' => $daily]]] + $input)->assertJsonValidationErrors('leads.0.daily');
+    }
+    $this->postJson(route('studio.previewPlan'), ['leads' => array_fill(0, 4, $input['leads'][0])] + $input)->assertJsonValidationErrors('leads');
+    $preview = $this->postJson(route('studio.previewPlan'), $input)->assertOk()->json();
+    $this->post(route('studio.createPlan'), $input)->assertRedirect(route('studio'));
+    $page = $this->get(route('studio'));
+    expect($page->inertiaProps('elements'))->toEqual($preview)
+        ->and(array_column($page->inertiaProps('dashboard'), 'target'))->toBe([100, 150, 30])
+        ->and(array_column($page->inertiaProps('dashboard'), 'current'))->toBe([20, 0, 0])
+        ->and($page->inertiaProps('execution.outcome'))->toBe('Shirts sold')
+        ->and($page->inertiaProps('execution.leads'))->toBe(['Follow-ups', 'Posts']);
+});
+
 it('keeps the guided starting count in the preview and on day one', function (): void {
     $this->withoutVite();
     $input = ['project' => 'Garden', 'leader' => 'Mara', 'objective' => 'Grow from 12 to 60 trees', 'days' => 10, 'metric' => 'Trees planted', 'baseline' => 12, 'target' => 60, 'tasks' => [['title' => 'Plant seedlings', 'start' => 1, 'end' => 10]]];

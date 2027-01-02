@@ -15,6 +15,10 @@ class StudioCreateRequest extends FormRequest
             'leader' => 'required|string|max:24',
             'objective' => 'required|string|max:180',
             'days' => 'required|integer|min:1|max:'.OppmYamlLoader::MAX_PERIODS,
+            'leads' => 'sometimes|list|max:3',
+            'leads.*' => 'array:label,daily',
+            'leads.*.label' => 'required|string|max:18|distinct:ignore_case|different:metric',
+            'leads.*.daily' => 'required|integer|between:1,'.intdiv(999999999, max(1, min(36, $this->integer('days')))),
             'baseline' => 'sometimes|required|integer|between:0,999999999',
             'metric' => 'required|string|max:18',
             'target' => 'required|integer|between:1,999999999',
@@ -52,6 +56,12 @@ class StudioCreateRequest extends FormRequest
         $target = $this->integer('target');
         $leader = $this->validated('leader');
 
+        $leads = $this->validated('leads', []);
+        $dashboard = [['label' => $metric, 'current' => $this->integer('baseline'), 'target' => $target]];
+        foreach ($leads as $lead) {
+            $dashboard[] = ['label' => $lead['label'], 'current' => 0, 'target' => $days * (int) $lead['daily']];
+        }
+
         $roles = $this->validated('roles', [['code' => 'PL', 'name' => $leader]]);
         $objectives = $this->validated('objectives', [['label' => $metric, 'target' => (string) $target]]);
         $results = [];
@@ -71,7 +81,8 @@ class StudioCreateRequest extends FormRequest
             ], $this->validated('tasks')),
             'summary' => $this->validated('forecast.summary', []),
             'risks' => $this->validated('risks', []),
-            'dashboard' => [['label' => $metric, 'current' => $this->integer('baseline'), 'target' => $target]],
+            'dashboard' => $dashboard,
+            ...($leads ? ['execution' => ['wig' => $this->validated('objective'), 'outcome' => $metric, 'leads' => array_column($leads, 'label')]] : []),
         ]];
     }
 }

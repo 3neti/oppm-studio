@@ -2,7 +2,11 @@
 import { router, useHttp } from '@inertiajs/vue3';
 import type { Ref } from 'vue';
 import { nextTick, toRef, computed, ref, shallowRef, watch } from 'vue';
+import DayZeroLeads from '@/components/DayZeroLeads.vue';
+import DayZeroTasks from '@/components/DayZeroTasks.vue';
 import { openingSheet, revealStep } from '@/composables/dayZero';
+import { activityTitle } from '@/composables/leadTasks';
+import type { SetupTask } from '@/composables/leadTasks';
 import { wigSuggestion } from '@/composables/wigSuggestion';
 import { createPlan, previewPlan } from '@/routes/studio';
 type Elements = Parameters<typeof openingSheet>[0];
@@ -28,7 +32,7 @@ const project = ref(''),
     forecast = ref('');
 const objectives = ref<{ label: string; target: string }[]>([]);
 const task = () => ({ title: '', start: 1, end: 1, result: 0, owner: 0 });
-const tasks = ref([task()]);
+const tasks = ref<SetupTask[]>([task()]);
 const people = ref<string[]>([]);
 const risks = ref<
     {
@@ -48,6 +52,44 @@ const results = computed(() =>
 const guided = ref(true);
 const index = ref(0);
 const baseline = ref(0);
+const leads = ref<{ label: string; daily: number }[]>([]);
+// Keep untouched suggestions aligned without overwriting a custom title or schedule.
+watch(
+    () => ({ days: days.value, leads: leads.value.map((l) => ({ ...l })) }),
+    (now, prior) => {
+        for (const row of tasks.value) {
+            if (!row.lead) {
+                continue;
+            }
+
+            const before = prior.leads.find(
+                (l) => l.label.trim().toLowerCase() === row.lead,
+            );
+            const after = now.leads.find(
+                (l) => l.label.trim().toLowerCase() === row.lead,
+            );
+
+            if (!after) {
+                delete row.lead;
+                continue;
+            }
+
+            if (before && row.title === activityTitle(before)) {
+                row.title = activityTitle(after);
+            }
+
+            if (
+                row.start === 1 &&
+                row.end === prior.days &&
+                now.days >= 1 &&
+                now.days <= 36
+            ) {
+                row.end = now.days;
+            }
+        }
+    },
+);
+const leadQuestion = { prompt: 'What can you do each day?', activities: true };
 const suggestion = computed(() => wigSuggestion(goal.value));
 const acceptedGoal = ref('');
 const recognized = computed(() => {
@@ -73,6 +115,8 @@ type Question = {
     min?: number;
     options?: string[];
     add?: () => void;
+    activities?: boolean;
+    suggestions?: boolean;
     optional?: boolean;
 };
 function textQuestion(
@@ -120,6 +164,7 @@ const questions = computed<Question[]>(() => {
                           36,
                           'Choose 1 to 36 days. Day 0 is for planning.',
                       ),
+                ...(recognized.value ? [leadQuestion] : []),
                 textQuestion(
                     'What should we call this project?',
                     project,
@@ -161,6 +206,7 @@ const questions = computed<Question[]>(() => {
                         unit +
                         '). The target is the total you want to reach.',
                 ),
+                leadQuestion,
             ];
         case 3:
             return [
@@ -198,24 +244,38 @@ const questions = computed<Question[]>(() => {
             ];
         case 4:
             return [
-                ...tasks.value.flatMap((t, i): Question[] => [
-                    textQuestion(
-                        i ? 'What else needs doing?' : 'What’s the first task?',
-                        toRef(t, 'title'),
-                        100,
-                        'Start with a verb, like “Prepare the planting sites.”',
-                    ),
-                    ...(results.value.length > 1
-                        ? [
-                              {
-                                  prompt: 'Which objective does this support?',
-                                  field: toRef(t, 'result'),
-                                  options: results.value,
-                                  hint: t.title,
-                              },
-                          ]
-                        : []),
-                ]),
+                ...(leads.value.length
+                    ? [
+                          {
+                              prompt: 'Which daily activities belong on the plan?',
+                              suggestions: true,
+                          },
+                      ]
+                    : []),
+                ...tasks.value.flatMap((t, i): Question[] =>
+                    t.lead
+                        ? []
+                        : [
+                              textQuestion(
+                                  i
+                                      ? 'What else needs doing?'
+                                      : 'What’s the first task?',
+                                  toRef(t, 'title'),
+                                  100,
+                                  'Start with a verb, like “Prepare the planting sites.”',
+                              ),
+                              ...(results.value.length > 1
+                                  ? [
+                                        {
+                                            prompt: 'Which objective does this support?',
+                                            field: toRef(t, 'result'),
+                                            options: results.value,
+                                            hint: t.title,
+                                        },
+                                    ]
+                                  : []),
+                          ],
+                ),
                 {
                     prompt: 'Add another task?',
                     hint: tasks.value.map((t) => t.title).join(' · '),
@@ -398,7 +458,14 @@ function advance() {
         }
     }
 
-    if (index.value + 1 < questions.value.length) {
+    if (
+        step.value === 4 &&
+        !q.suggestions &&
+        index.value === questions.value.length - 1 &&
+        tasks.value.every((t) => t.lead)
+    ) {
+        step.value = 7;
+    } else if (index.value + 1 < questions.value.length) {
         index.value++;
     } else {
         step.value += step.value === 1 && recognized.value ? 2 : 1;
@@ -414,8 +481,16 @@ async function back() {
     if (guided.value && index.value > 0) {
         index.value--;
     } else if (step.value > 1) {
-        step.value -=
-            guided.value && step.value === 3 && recognized.value ? 2 : 1;
+        if (
+            guided.value &&
+            step.value === 7 &&
+            tasks.value.every((t) => t.lead)
+        ) {
+            step.value = 4;
+        } else {
+            step.value -=
+                guided.value && step.value === 3 && recognized.value ? 2 : 1;
+        }
 
         if (guided.value) {
             await nextTick();
@@ -448,6 +523,7 @@ const payload = computed(() => ({
     objective: goal.value.trim() || '—',
     days: days.value,
     baseline: baseline.value,
+    leads: leads.value.map((l) => ({ ...l, label: l.label.trim() })),
     metric: measure.value.trim() || '—',
     target: target.value || 1,
     ...(objectives.value.length
@@ -626,7 +702,9 @@ const view = computed(() =>
               '90 40 631 90',
               '341 437 380 135',
               '31 353 264 219',
-              '31 82 347 234',
+              guided.value && current.value?.suggestions
+                  ? '34 84 684 241'
+                  : '31 82 347 234',
               '94 79 533 379',
               '595 80 126 390',
               '31 299 690 143',
@@ -634,7 +712,7 @@ const view = computed(() =>
           ][
               guided.value &&
               step.value === 1 &&
-              index.value === 1 &&
+              (index.value === 1 || current.value?.activities) &&
               recognized.value
                   ? 2
                   : step.value
@@ -710,6 +788,23 @@ const view = computed(() =>
                     </p>
                     <h2 id="prompt" aria-live="polite">{{ current.prompt }}</h2>
                     <p v-if="current.hint" id="hint">{{ current.hint }}</p>
+                    <DayZeroTasks
+                        v-if="current.suggestions"
+                        v-model:tasks="tasks"
+                        v-model:people="people"
+                        :leads="leads"
+                        :leader="leader"
+                        :days="days"
+                        :results="results"
+                    />
+                    <DayZeroLeads
+                        v-if="current.activities"
+                        v-model="leads"
+                        :measure="measure"
+                        :baseline="baseline"
+                        :target="target"
+                        :days="days"
+                    />
                     <template v-if="current.field">
                         <select
                             v-if="current.options"
@@ -879,6 +974,13 @@ const view = computed(() =>
                                 min="1"
                                 max="999999999"
                         /></label>
+                        <DayZeroLeads
+                            v-model="leads"
+                            :measure="measure"
+                            :baseline="baseline"
+                            :target="target"
+                            :days="days"
+                        />
                     </template>
                     <template v-else-if="step === 3">
                         <p>
@@ -907,6 +1009,15 @@ const view = computed(() =>
                         </button>
                     </template>
                     <template v-else-if="step === 4">
+                        <DayZeroTasks
+                            v-if="leads.length"
+                            v-model:tasks="tasks"
+                            v-model:people="people"
+                            :leads="leads"
+                            :leader="leader"
+                            :days="days"
+                            :results="results"
+                        />
                         <fieldset v-for="(t, i) in tasks" :key="i">
                             <label
                                 >Task {{ i + 1
