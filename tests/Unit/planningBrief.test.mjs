@@ -248,7 +248,12 @@ test('live research grid reflects edits, cancellation, rejection and reset witho
     const task = {
         ...tasks[2],
         title: 'Updated review',
-        owners: { R: 'Marco Reyes', A: 'Lina Cruz', C: 'Ana Lim', I: 'Sam Lee' },
+        owners: {
+            R: 'Marco Reyes',
+            A: 'Lina Cruz',
+            C: 'Ana Lim',
+            I: 'Sam Lee',
+        },
         objective: 'outcome',
         start_month: 4,
         end_month: 10,
@@ -278,7 +283,11 @@ test('live research grid reflects edits, cancellation, rejection and reset witho
     assert.deepEqual(rows[2].owners, task.owners);
     assert.deepEqual(saved[2].owners, task.owners);
     assert.deepEqual(
-        reviewedResearch(tasks, { ...decisions, 2: { status: 'modified', task } }, 36).kept[1].owners,
+        reviewedResearch(
+            tasks,
+            { ...decisions, 2: { status: 'modified', task } },
+            36,
+        ).kept[1].owners,
         task.owners,
     );
     assert.deepEqual(saved[2].periods, rows[2].periods);
@@ -307,10 +316,13 @@ test('sheet dragging resizes, moves and redraws bounded inclusive schedules', ()
 });
 
 test('project team keeps leader first and reuses names across roles without mixing projects', () => {
-    assert.deepEqual(researchRoster('Lina Cruz', [
-        { owners: { R: ' Marco Reyes ', A: 'lina cruz', I: '' } },
-        { owners: { C: 'marco reyes', R: 'Ana Lim' } },
-    ]), ['Lina Cruz', 'Marco Reyes', 'Ana Lim']);
+    assert.deepEqual(
+        researchRoster('Lina Cruz', [
+            { owners: { R: ' Marco Reyes ', A: 'lina cruz', I: '' } },
+            { owners: { C: 'marco reyes', R: 'Ana Lim' } },
+        ]),
+        ['Lina Cruz', 'Marco Reyes', 'Ana Lim'],
+    );
     assert.deepEqual(researchRoster('Sam Lee', []), ['Sam Lee']);
 });
 
@@ -319,6 +331,33 @@ test('defined team members can be selected before assigning any tasks', () => {
         { name: 'Lina Cruz', code: 'LC', role: 'Project Leader' },
         { name: 'Ana Lim', code: 'AML', role: 'Test Lead' },
     ];
-    assert.deepEqual(researchRoster('Lina Cruz', [], team), ['Lina Cruz', 'Ana Lim']);
-    assert.deepEqual(researchRoster('Lina Cruz', [{ owners: { R: 'ana lim', C: 'Sam Lee' } }], team), ['Lina Cruz', 'Ana Lim', 'Sam Lee']);
+    assert.deepEqual(researchRoster('Lina Cruz', [], team), [
+        'Lina Cruz',
+        'Ana Lim',
+    ]);
+    assert.deepEqual(
+        researchRoster(
+            'Lina Cruz',
+            [{ owners: { R: 'ana lim', C: 'Sam Lee' } }],
+            team,
+        ),
+        ['Lina Cruz', 'Ana Lim', 'Sam Lee'],
+    );
+});
+
+test('a follow-up answer retains the interpreted budget, progress and deadline', () => {
+    const facts = {
+        goal: 'Build 100 houses by December 2028',
+        deadline: '2028-12',
+        outcome: { measure: 'housing units', target: 100, baseline: 20 },
+        constraints: { budget: { amount: 150000000, currency: 'PHP' } },
+    };
+    const result = parse(
+        briefYaml(prepareBrief(facts, { completion: 'Signed handover' })),
+    );
+    assert(valid(result));
+    assert.deepEqual(result.brief, {
+        ...facts,
+        outcome: { ...facts.outcome, completion: 'Signed handover' },
+    });
 });

@@ -49,9 +49,7 @@ const unsaved = computed(
         field.value.trim() !== (answers.value[current.value.key] ?? ''),
 );
 const heading = ref<HTMLElement>();
-const brief = computed(
-    () => assessment.value?.brief ?? { goal: props.seed.goal },
-);
+const brief = computed(() => assessment.value?.brief ?? props.seed);
 const months = computed(() => {
     const duration = brief.value.duration;
 
@@ -92,7 +90,7 @@ async function update(
                     prepareBrief(
                         assessment.value?.brief.discovery
                             ? assessment.value.brief
-                            : { goal: props.seed.goal },
+                            : props.seed,
                         next,
                     ),
             ),

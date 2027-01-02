@@ -24,7 +24,7 @@ final class PlanningService
         $text = ['sometimes', 'required', 'string', 'max:240'];
         $validated = Validator::make(['document' => $document], [
             'document' => 'required|array:brief',
-            'document.brief' => 'required|array:goal,outcome,duration,start_date,project_leader,constraints,checkpoint,risk_response,research,evidence,recovery,discovery',
+            'document.brief' => 'required|array:goal,outcome,duration,start_date,deadline,project_leader,constraints,checkpoint,risk_response,research,evidence,recovery,discovery',
             'document.brief.discovery' => 'sometimes|required|array:sources,questions,uncertainty,reviewer,focus,tasks,team',
             'document.brief.discovery.team' => 'sometimes|required|list|min:1|max:8',
             'document.brief.discovery.team.*' => 'array:name,code,role,capacity',
@@ -69,8 +69,12 @@ final class PlanningService
             'document.brief.duration.value' => 'sometimes|integer:strict|between:1,9999',
             'document.brief.duration.unit' => 'sometimes|string|in:day,week,month,year',
             'document.brief.start_date' => 'sometimes|string|date_format:Y-m-d',
+            'document.brief.deadline' => 'sometimes|required|string|date_format:Y-m,Y-m-d',
+            'document.brief.constraints.budget' => 'sometimes|required|array:amount,currency|required_array_keys:amount,currency',
+            'document.brief.constraints.budget.amount' => ['sometimes', 'required', 'numeric:strict', 'min:0', 'max:999999999999999'],
+            'document.brief.constraints.budget.currency' => 'sometimes|required|string|regex:/^[A-Z]{3}$/D',
             'document.brief.project_leader' => 'sometimes|required|string|max:36',
-            'document.brief.constraints' => 'sometimes|required|array:site,approvals,approval_plan,capacity,funding,crews,units_per_crew_month',
+            'document.brief.constraints' => 'sometimes|required|array:site,approvals,approval_plan,capacity,funding,crews,units_per_crew_month,budget',
             'document.brief.constraints.approvals' => 'sometimes|string|in:ready,partial,pending',
             'document.brief.constraints.site' => $text,
             'document.brief.constraints.approval_plan' => $text,
@@ -85,6 +89,9 @@ final class PlanningService
             'document.brief.risk_response' => $text,
         ])->validate();
         $brief = $validated['document']['brief'];
+        if (isset($brief['start_date'],$brief['deadline']) && substr($brief['start_date'], 0, strlen($brief['deadline'])) > $brief['deadline']) {
+            throw ValidationException::withMessages(['brief.deadline' => 'The deadline precedes the start date.']);
+        }
         $goal = preg_replace('/\s+/u', ' ', trim($brief['goal']));
         $rules = json_decode(file_get_contents(resource_path('oppm/housing-goal.json')), true, flags: JSON_THROW_ON_ERROR);
         if (! preg_match('/'.$rules['pattern'].'/i', $goal, $match)) {

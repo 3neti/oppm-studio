@@ -64,3 +64,33 @@ it('scopes the OpenAI credential to its chat endpoint and preserves the fallback
     ['https://model.example/chat/completions', null, 'primary', null],
     ['https://model.example/chat/completions', 'custom', 'primary', 'custom'],
 ]);
+
+it('preserves partial facts and the discovery question through assessment', function (string $goal, array $fields): void {
+    $question = 'What still needs confirmation?';
+    $reply = ['source' => $goal, 'kind' => 'brief', 'fields' => $fields, 'question' => $question];
+    unset($fields['progress_quote']);
+    $response = $this->postJson(route('planning.interpret'), ['goal' => $goal, 'mode' => 'external', 'reply' => json_encode($reply)])->assertOk()->assertJsonPath('question', $question);
+    $expected = ['goal' => $goal] + $fields;
+    expect(Yaml::parse($response->json('yaml'))['brief'])->toEqual($expected);
+    $this->call('POST', route('planning.assess'), [], [], [], ['CONTENT_TYPE' => 'application/yaml'], $response->json('yaml'))->assertOk()->assertJsonPath('brief', $expected);
+})->with([
+    ['Deliver 500 books by December 2028', ['deadline' => '2028-12', 'outcome' => ['measure' => 'books', 'target' => 500]]],
+    ['Build 100 houses in 18 months with a ₱150 million budget', ['duration' => ['value' => 18, 'unit' => 'month'], 'outcome' => ['measure' => 'housing units', 'target' => 100], 'constraints' => ['budget' => ['amount' => 150000000, 'currency' => 'PHP']]]],
+    ['Build 100 houses. Already completed 20.', ['outcome' => ['measure' => 'housing units', 'target' => 100, 'baseline' => 20], 'progress_quote' => '20']],
+    ['Two crews produce two houses each monthly', ['constraints' => ['crews' => 2, 'units_per_crew_month' => 2]]],
+    ['Launch a flying bicycle in three years', ['duration' => ['value' => 3, 'unit' => 'year']]],
+]);
+
+it('rejects unsupported progress, invalid constraints and invented fields', function (array $fields): void {
+    $goal = 'Build 100 houses';
+    $reply = ['source' => $goal, 'kind' => 'brief', 'fields' => $fields, 'question' => 'When?'];
+    $this->postJson(route('planning.interpret'), ['mode' => 'external', 'goal' => $goal, 'reply' => json_encode($reply)])->assertUnprocessable();
+})->with([
+    [['outcome' => ['baseline' => 0]]],
+    [['outcome' => ['baseline' => 0], 'progress_quote' => '100']],
+    [['outcome' => ['completion' => 'December 2028']]],
+    [['deadline' => '2028-13']],
+    [['start_date' => '2029-01-01', 'deadline' => '2028-12']],
+    [['constraints' => ['budget' => ['amount' => -1, 'currency' => 'PHP']]]],
+    [['constraints' => ['budget' => ['amount' => 1, 'currency' => 'pesos']]]],
+]);

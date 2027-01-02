@@ -11,7 +11,7 @@ const emit = defineEmits<{ accept: [brief: PlanningBrief] }>();
 type Review = {
     source: string;
     brief: PlanningBrief;
-    kind: 'housing' | 'discovery';
+    kind: 'housing' | 'discovery' | 'brief';
     question: string;
     yaml: string;
 };
@@ -68,8 +68,8 @@ async function review(mode: 'connected' | 'external') {
         const data = await response.json();
 
         if (goal !== props.goal) {
-return;
-}
+            return;
+        }
 
         if (!response.ok) {
             message.value =
@@ -90,11 +90,11 @@ return;
 }
 function download() {
     if (result.value) {
-downloadBlob(
+        downloadBlob(
             new Blob([result.value.yaml], { type: 'application/yaml' }),
             'planning-brief.yaml',
         );
-}
+    }
 }
 </script>
 <template>

@@ -72,9 +72,11 @@ export type PlanningBrief = {
         baseline?: number;
         completion?: string;
     };
+    deadline?: string;
     start_date?: string;
     project_leader?: string;
     constraints?: {
+        budget?: { amount: number; currency: string };
         crews?: number;
         units_per_crew_month?: number;
         site?: string;
