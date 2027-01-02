@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { leadPace } from '@/composables/leadPace';
+import DayZeroScore from '@/components/DayZeroScore.vue';
 const props = defineProps<{
     measure: string;
     baseline: number;
@@ -10,11 +10,7 @@ const props = defineProps<{
 const leads = defineModel<{ label: string; daily: number }[]>({
     required: true,
 });
-const pace = computed(() => leadPace(props.baseline, props.target, props.days));
 const sales = computed(() => /\bsold$|\bsales\b/i.test(props.measure));
-const unit = computed(() =>
-    sales.value ? props.measure.replace(/ sold$/i, '').toLowerCase() : 'units',
-);
 const options = computed(() =>
     sales.value
         ? [
@@ -42,37 +38,7 @@ function span(n: number) {
 </script>
 <template>
     <div class="grid gap-2">
-        <section v-if="pace" class="rounded-xl bg-teal-950 p-4 text-white">
-            <p class="text-xs text-teal-100">
-                {{ measure }} · {{ baseline }} of {{ target }}
-            </p>
-            <template v-if="pace.remaining">
-                <strong class="mt-1 block text-xl"
-                    >{{ pace.remaining }} {{ unit }} to go</strong
-                >
-                <p>
-                    {{ pace.remaining }} ÷ {{ span(days) }} ≈
-                    {{
-                        pace.average.toLocaleString('en-US', {
-                            maximumFractionDigits: 2,
-                        })
-                    }}
-                    per day
-                </p>
-                <p
-                    v-if="pace.extra"
-                    class="mt-2 border-t border-teal-700 pt-2 text-sm text-teal-100"
-                >
-                    One way to get there &middot; {{ pace.low + 1 }} on
-                    {{ span(pace.extra) }} and {{ pace.low }} on
-                    {{ span(pace.regular) }}.
-                </p>
-            </template>
-            <strong v-else>Target reached. No additional units needed.</strong>
-        </section>
-        <p v-else>
-            Set your starting count, target and duration to see the pace.
-        </p>
+        <DayZeroScore v-bind="props" breakdown />
         <p>
             Choose up to three activities you control. Set a daily target for
             each.

@@ -28,3 +28,12 @@ export function leadPace(
         regular: days - extra,
     };
 }
+
+export const scoreDuration = 1250;
+
+export function scoreFrame(value: number, target: number) {
+    const count = Math.max(0, Math.round(value));
+    const percent = Math.min(100, Math.max(0, (value / target) * 100));
+
+    return { count, remaining: Math.max(0, target - count), percent };
+}

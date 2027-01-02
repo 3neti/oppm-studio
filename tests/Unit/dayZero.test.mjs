@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+    taskReveal,
     landingSheet,
     dayZeroSheet,
     openingSheet,
@@ -76,4 +77,22 @@ test('landing preview replaces demo data and redraws the timeline without mutati
     }
 
     assert.equal(demo[1].text, 'Example');
+});
+
+test('only the changed task is traced, from its objective through scheduled squares in date order', () => {
+    const marks = [
+        { tag: 'circle', attrs: { cx: 45, cy: 150 } },
+        { tag: 'circle', attrs: { cx: 76, cy: 257 } },
+        { tag: 'text', attrs: { x: 110, y: 259.7 }, text: 'Publish a post' },
+        { tag: 'rect', attrs: { x: 365, y: 254.5, width: 5, height: 5 } },
+        { tag: 'rect', attrs: { x: 356, y: 254.5, width: 5, height: 5 } },
+        { tag: 'rect', attrs: { x: 356, y: 147.5, width: 5, height: 5 } },
+        { tag: 'circle', attrs: { cx: 76, cy: 329 } },
+        { tag: 'rect', attrs: { x: 249, y: 254.5, width: 5, height: 5 } },
+    ];
+    assert.deepEqual(taskReveal(marks, [1]), [
+        { center: 257, labels: [2], circles: [1], squares: [4, 3] },
+    ]);
+    assert.deepEqual(taskReveal(marks, [2]), []);
+    assert.deepEqual(taskReveal(marks, []), []);
 });

@@ -181,3 +181,136 @@ export function landingSheet(
 
     return marks;
 }
+
+// The renderer places one objective circle at each Day 0 task's vertical center.
+export function taskReveal(elements: Mark[], rows: number[]) {
+    const centers = Array.from(
+        new Set(
+            elements
+                .filter(
+                    (m) =>
+                        m.tag === 'circle' &&
+                        Number(m.attrs.cx) < 94 &&
+                        Number(m.attrs.cy) > 96 &&
+                        Number(m.attrs.cy) < 311.25,
+                )
+                .map((m) => Number(m.attrs.cy)),
+        ),
+    ).sort((a, b) => a - b);
+
+    return rows.flatMap((row) => {
+        const center = centers[row];
+
+        if (center === undefined) {
+            return [];
+        }
+
+        const labels: number[] = [],
+            circles: number[] = [],
+            squares: number[] = [];
+        elements.forEach(({ tag, attrs }, index) => {
+            const y = Number(attrs.y);
+
+            if (
+                tag === 'circle' &&
+                Number(attrs.cx) < 94 &&
+                Number(attrs.cy) === center
+            ) {
+                circles.push(index);
+            }
+
+            if (tag === 'text' && Math.abs(y - center) < 4) {
+                labels.push(index);
+            }
+
+            if (
+                tag === 'rect' &&
+                Number(attrs.width) === 5 &&
+                Number(attrs.height) === 5 &&
+                Number(attrs.x) > 350 &&
+                Math.abs(y + 2.5 - center) < 0.01
+            ) {
+                squares.push(index);
+            }
+        });
+        squares.sort(
+            (a, b) => Number(elements[a].attrs.x) - Number(elements[b].attrs.x),
+        );
+
+        return [{ center, labels, circles, squares }];
+    });
+}
+
+export function animateTaskRows(
+    svg: SVGSVGElement,
+    reveals: ReturnType<typeof taskReveal>,
+) {
+    const parts = svg.children;
+
+    for (const { center, labels, circles, squares } of reveals) {
+        const band = document.createElementNS(
+            'http://www.w3.org/2000/svg',
+            'rect',
+        );
+
+        for (const [key, value] of Object.entries({
+            x: 37,
+            y: center - 4.5,
+            width: 676,
+            height: 9,
+            fill: '#10b981',
+            opacity: 0,
+        })) {
+            band.setAttribute(key, String(value));
+        }
+
+        svg.append(band);
+        const flash = band.animate(
+            [{ opacity: 0 }, { opacity: 0.19, offset: 0.15 }, { opacity: 0 }],
+            1600,
+        );
+        flash.onfinish = flash.oncancel = () => band.remove();
+
+        for (const index of labels) {
+            parts[index].animate(
+                [
+                    { opacity: 0, transform: 'translateX(-5px)' },
+                    { opacity: 1, transform: 'translateX(0)' },
+                ],
+                { duration: 360, easing: 'ease-out' },
+            );
+        }
+
+        function trace(index: number, delay: number, duration: number) {
+            const mark = parts[index];
+            mark.animate(
+                [
+                    {
+                        opacity: 0,
+                        stroke: '#00835e',
+                        strokeWidth: 2.3,
+                        strokeDasharray: '0 24',
+                    },
+                    {
+                        opacity: 1,
+                        stroke: '#00835e',
+                        strokeWidth: 1.8,
+                        strokeDasharray: '24 0',
+                        offset: 0.6,
+                    },
+                    {
+                        opacity: 1,
+                        stroke: mark.getAttribute('stroke') ?? '#333',
+                        strokeWidth: Number(
+                            mark.getAttribute('stroke-width') ?? 0.85,
+                        ),
+                        strokeDasharray: '24 0',
+                    },
+                ],
+                { duration, delay, fill: 'backwards', easing: 'ease-out' },
+            );
+        }
+        circles.forEach((index) => trace(index, 240, 520));
+        squares.forEach((index, n) => trace(index, 550 + n * 32, 330));
+    }
+}

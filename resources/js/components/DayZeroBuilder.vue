@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { router, useHttp } from '@inertiajs/vue3';
+import { useEventListener, usePreferredReducedMotion } from '@vueuse/core';
 import type { Ref } from 'vue';
 import {
     onMounted,
@@ -12,9 +13,16 @@ import {
 } from 'vue';
 import DayZeroLeads from '@/components/DayZeroLeads.vue';
 import DayZeroRiskSuggestion from '@/components/DayZeroRiskSuggestion.vue';
+import DayZeroScore from '@/components/DayZeroScore.vue';
 import DayZeroTasks from '@/components/DayZeroTasks.vue';
-import { openingSheet, revealStep } from '@/composables/dayZero';
+import {
+    animateTaskRows,
+    openingSheet,
+    revealStep,
+    taskReveal,
+} from '@/composables/dayZero';
 import { openingForecast } from '@/composables/dayZeroForecast';
+import { scoreDuration } from '@/composables/leadPace';
 import { leadRisk } from '@/composables/leadRisks';
 import type { SetupRisk } from '@/composables/leadRisks';
 import { activityTitle } from '@/composables/leadTasks';
@@ -486,6 +494,7 @@ const questions = computed<Question[]>(() => {
     }
 });
 const current = computed(() => questions.value[index.value]);
+const enteringScore = computed(() => Object.is(current.value?.field, baseline));
 watch(
     [step, guided],
     () => {
@@ -683,6 +692,127 @@ const missing = computed(() => [
     false,
 ]);
 const sheet = shallowRef<Elements>([]);
+const drawing = ref<SVGSVGElement>();
+const reducedMotion = usePreferredReducedMotion();
+let previousScore = 0;
+let scoreStarted = 0;
+watch(baseline, () => {
+    scoreStarted = Date.now();
+});
+let previousTasks = new Map<SetupTask, string>();
+function stopReveal() {
+    drawing.value
+        ?.getAnimations?.({ subtree: true })
+        .forEach((animation) => animation.cancel());
+}
+useEventListener('beforeprint', stopReveal);
+watch([step, reducedMotion], stopReveal);
+watch(
+    sheet,
+    (marks) => {
+        stopReveal();
+        const oldScore = previousScore;
+        previousScore = baseline.value;
+        const chart = drawing.value;
+
+        if (
+            chart &&
+            (enteringScore.value ||
+                current.value?.activities ||
+                step.value === 2) &&
+            reducedMotion.value !== 'reduce' &&
+            oldScore !== baseline.value &&
+            baseline.value > 0 &&
+            target.value
+        ) {
+            const index = marks.findIndex(
+                ({ tag, attrs }) =>
+                    tag === 'rect' &&
+                    Number(attrs.x) === 432 &&
+                    Number(attrs.y) > 469 &&
+                    Number(attrs.y) < 485 &&
+                    attrs.fill === '#4ee257',
+            );
+            const bar = chart.children[index];
+
+            if (bar?.animate) {
+                const from =
+                    Math.min(1, oldScore / target.value) /
+                    Math.min(1, baseline.value / target.value);
+                const motion = bar.animate(
+                    [
+                        {
+                            transform: 'scaleX(' + from + ')',
+                            transformOrigin: '432px 0px',
+                        },
+                        {
+                            transform: 'scaleX(1)',
+                            transformOrigin: '432px 0px',
+                        },
+                    ],
+                    {
+                        duration: scoreDuration,
+                        easing: 'cubic-bezier(0.333333,0.666667,0.666667,1)',
+                    },
+                );
+                // The sheet arrives after the local counter has already started.
+                motion.currentTime = Math.max(0, Date.now() - scoreStarted);
+            }
+        }
+
+        const next = new Map<SetupTask, string>();
+        const rows: number[] = [];
+        tasks.value.forEach((task, i) => {
+            if (!task.title.trim()) {
+                return;
+            }
+
+            const signature = [
+                task.start,
+                task.end,
+                task.result,
+                task.owner,
+            ].join('/');
+
+            if (previousTasks.get(task) !== signature) {
+                rows.push(i);
+            }
+
+            next.set(task, signature);
+        });
+        previousTasks = next;
+        const svg = drawing.value;
+
+        if (
+            !svg ||
+            !rows.length ||
+            reducedMotion.value === 'reduce' ||
+            ![4, 5, 6].includes(step.value) ||
+            !svg.getClientRects().length ||
+            typeof svg.animate !== 'function'
+        ) {
+            return;
+        }
+
+        const reveals = taskReveal(marks, rows);
+
+        if (!reveals.length) {
+            return;
+        }
+
+        if (
+            props.inline &&
+            step.value === 4 &&
+            current.value?.suggestions &&
+            svg.getBoundingClientRect().top < 0
+        ) {
+            svg.scrollIntoView({ block: 'start' });
+        }
+
+        animateTaskRows(svg, reveals);
+    },
+    { flush: 'post' },
+);
 const pending = ref(true),
     saving = ref(false),
     error = ref(''),
@@ -839,6 +969,7 @@ const view = computed(() =>
         <div class="workspace">
             <section class="sheet">
                 <svg
+                    ref="drawing"
                     :viewBox="view"
                     role="img"
                     aria-label="Your Day 0 plan"
@@ -997,6 +1128,13 @@ const view = computed(() =>
                             :required="!current.optional"
                         />
                     </template>
+                    <DayZeroScore
+                        v-if="enteringScore && target"
+                        :measure="measure"
+                        :baseline="baseline"
+                        :target="target"
+                        :days="days"
+                    />
                     <section
                         v-if="proposing"
                         class="rounded-xl bg-teal-50 p-3 text-teal-950"
