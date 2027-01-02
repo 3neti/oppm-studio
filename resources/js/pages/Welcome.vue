@@ -31,6 +31,7 @@ import LaunchFilm from '@/components/LaunchFilm.vue';
 import MagnifiedSheet from '@/components/MagnifiedSheet.vue';
 import OrderReview from '@/components/OrderReview.vue';
 import ReturningPlan from '@/components/ReturningPlan.vue';
+import { wigSuggestion } from '@/composables/wigSuggestion';
 import { article, publications, studio, myProjects } from '@/routes';
 import { download } from '@/routes/examples';
 import { startExample } from '@/routes/studio';
@@ -72,6 +73,8 @@ const props = defineProps<{
     missingPlan: boolean;
     currencies: string[];
 }>();
+const openingGoal = ref('');
+const interpretation = computed(() => wigSuggestion(openingGoal.value.trim()));
 const tour = ref<InstanceType<typeof DayZeroWalkthrough>>();
 const index = ref(0);
 const choices = ref<HTMLDivElement>();
@@ -264,7 +267,9 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
     <div class="landing min-h-dvh">
         <Head title="OPPM Studio · One-page project plans" />
         <header class="border-b border-[#dae3df] bg-white">
-            <div class="wrap flex h-17 items-center justify-between gap-3">
+            <div
+                class="wrap flex min-h-17 flex-wrap items-center justify-between gap-3 py-2"
+            >
                 <div
                     class="flex items-center gap-2.5 text-lg font-bold tracking-tight"
                 >
@@ -333,6 +338,46 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                 openExample('explore');
             "
         />
+        <form
+            v-if="orders"
+            class="wrap mt-5 rounded-2xl border border-teal-900/15 bg-[#edf6f1] p-5 sm:p-7"
+            @submit.prevent="tour?.begin(openingGoal.trim())"
+        >
+            <label
+                for="opening-goal"
+                class="block text-2xl font-semibold tracking-tight text-teal-950 sm:text-3xl"
+                >What do you want to accomplish?</label
+            >
+            <div class="mt-4 flex flex-col gap-2 sm:flex-row">
+                <input
+                    id="opening-goal"
+                    v-model="openingGoal"
+                    maxlength="180"
+                    required
+                    aria-describedby="opening-help"
+                    placeholder="I want to sell 100 shirts in 30 days"
+                    class="min-w-0 flex-1 rounded-lg border border-teal-900/35 bg-white p-3 text-base text-teal-950 placeholder:text-slate-500"
+                />
+                <button
+                    type="submit"
+                    :disabled="!openingGoal.trim()"
+                    class="flex items-center justify-center gap-2 rounded-lg bg-teal-900 px-5 py-3 font-semibold text-white hover:bg-teal-800 disabled:opacity-70"
+                >
+                    Let’s build your plan
+                    <ArrowRight :size="18" aria-hidden="true" />
+                </button>
+            </div>
+            <p
+                id="opening-help"
+                aria-live="polite"
+                class="mt-2 text-sm text-teal-900"
+            >
+                {{
+                    interpretation?.summary ||
+                    'Start with one sentence. We’ll build your printable plan one question at a time.'
+                }}
+            </p>
+        </form>
         <main class="wrap stage">
             <section>
                 <h1 v-if="featured">On schedule. <em>Off target.</em></h1>

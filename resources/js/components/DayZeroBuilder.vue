@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { router, useHttp } from '@inertiajs/vue3';
 import type { Ref } from 'vue';
-import { nextTick, toRef, computed, ref, shallowRef, watch } from 'vue';
+import {
+    onMounted,
+    nextTick,
+    toRef,
+    computed,
+    ref,
+    shallowRef,
+    watch,
+} from 'vue';
 import DayZeroLeads from '@/components/DayZeroLeads.vue';
 import DayZeroRiskSuggestion from '@/components/DayZeroRiskSuggestion.vue';
 import DayZeroTasks from '@/components/DayZeroTasks.vue';
@@ -14,8 +22,30 @@ import type { SetupTask } from '@/composables/leadTasks';
 import { wigSuggestion } from '@/composables/wigSuggestion';
 import { createPlan, previewPlan } from '@/routes/studio';
 type Elements = Parameters<typeof openingSheet>[0];
-const props = defineProps<{ focus: boolean; hasWork: boolean }>();
+const props = defineProps<{
+    focus: boolean;
+    hasWork: boolean;
+    initialGoal?: string;
+}>();
 const step = defineModel<number>({ required: true });
+const chaptersNav = ref<HTMLElement>();
+watch(
+    step,
+    () => {
+        const nav = chaptersNav.value;
+        const active = nav?.querySelector<HTMLElement>('[aria-current]');
+
+        if (nav && active && nav.scrollWidth > nav.clientWidth) {
+            nav.scrollLeft =
+                active.getBoundingClientRect().left -
+                nav.getBoundingClientRect().left +
+                nav.scrollLeft -
+                nav.clientWidth / 2 +
+                active.offsetWidth / 2;
+        }
+    },
+    { flush: 'post' },
+);
 const chapters = [
     'Goal',
     'Score',
@@ -29,7 +59,7 @@ const chapters = [
 ];
 const project = ref(''),
     leader = ref(''),
-    goal = ref(''),
+    goal = ref(props.initialGoal ?? ''),
     days = ref(30),
     measure = ref(''),
     target = ref<number>(),
@@ -460,6 +490,17 @@ watch(
     },
     { flush: 'sync' },
 );
+watch(
+    [step, index],
+    () => {
+        const nav = chaptersNav.value;
+
+        if (nav && window.matchMedia('(max-width: 820px)').matches) {
+            nav.closest('dialog')?.scrollTo(0, 0);
+        }
+    },
+    { flush: 'post' },
+);
 function focusAnswer() {
     nextTick(() =>
         questionForm.value
@@ -517,6 +558,11 @@ function advance() {
 
     focusAnswer();
 }
+onMounted(() => {
+    if (props.initialGoal) {
+        advance();
+    }
+});
 function addAnswer() {
     current.value?.add?.();
     focusAnswer();
@@ -766,7 +812,7 @@ const view = computed(() =>
 </script>
 <template>
     <div class="builder">
-        <nav aria-label="Plan sections">
+        <nav aria-label="Plan sections" ref="chaptersNav">
             <button
                 class="mr-auto"
                 :aria-pressed="guided"
@@ -1417,6 +1463,31 @@ fieldset {
     color: #983708;
 }
 @media (max-width: 820px) {
+    nav {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        white-space: nowrap;
+        padding: 6px;
+    }
+    nav button {
+        font-size: 12px;
+        padding: 6px 9px;
+    }
+    input,
+    select,
+    textarea {
+        font-size: 16px;
+    }
+    aside {
+        padding: 14px;
+    }
+    .sheet {
+        padding: 8px;
+    }
+    h2 {
+        font-size: 22px;
+    }
+
     .workspace {
         display: block;
     }

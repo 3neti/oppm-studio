@@ -176,7 +176,37 @@ function open() {
     }
 }
 onBeforeUnmount(pause);
-defineExpose({ open });
+const initialGoal = ref('');
+const generation = ref(0);
+function begin(goal: string) {
+    if (!goal || props.offline) {
+        return;
+    }
+
+    if (!ownStep.value || goal !== initialGoal.value) {
+        if (
+            ownStep.value &&
+            !window.confirm(
+                'Start a new guided plan? This replaces your unfinished setup.',
+            )
+        ) {
+            return;
+        }
+
+        initialGoal.value = goal;
+        generation.value++;
+        ownStep.value = 1;
+    }
+
+    building.value = true;
+    open();
+    focus.value = window.matchMedia('(max-width: 820px)').matches;
+
+    if (modal.value) {
+        modal.value.scrollTop = 0;
+    }
+}
+defineExpose({ open, begin });
 </script>
 <template>
     <Teleport to="body"
@@ -222,6 +252,8 @@ defineExpose({ open });
             </header>
             <DayZeroBuilder
                 v-if="ownStep"
+                :key="generation"
+                :initial-goal="initialGoal"
                 v-show="building"
                 v-model="ownStep"
                 :focus="focus"
