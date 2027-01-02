@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { designTradeoffs, optionB } from '@/composables/designTradeoffs';
 import { proposalImpact } from '@/composables/proposalImpact';
 import type { reviewRows } from '@/composables/proposalReview';
 import type { Change, Slot } from '@/composables/scheduleRefinement';
+import reference from '../../oppm/flying-bicycle-month-24.json';
+import DesignTradeoffs from './DesignTradeoffs.vue';
 const props = defineProps<{
     rows: ReturnType<typeof reviewRows>;
     slots: Slot[];
@@ -13,8 +16,34 @@ const props = defineProps<{
 const impact = computed(() =>
     proposalImpact(props.rows, props.slots, props.changes, props.bicycle),
 );
-const capacity = ref<Record<string, number | string>>({});
+const capacity = ref<Record<string, number | string>>(
+    props.bicycle ? { EN: 2 } : {},
+);
 const format = (value: number) => Number(value.toFixed(2));
+const comparison = computed(() =>
+    props.bicycle && typeof capacity.value.EN === 'number'
+        ? designTradeoffs(
+              props.rows,
+              props.slots,
+              props.changes,
+              capacity.value.EN,
+          )
+        : null,
+);
+const emit = defineEmits<{
+    approveSplit: [draft: ReturnType<typeof reviewRows>];
+}>();
+const allocation = computed(() =>
+    comparison.value
+        ? optionB(
+              props.rows,
+              props.slots,
+              props.changes,
+              Number(capacity.value.EN),
+              reference,
+          )
+        : null,
+);
 </script>
 <template>
     <section
@@ -100,6 +129,38 @@ const format = (value: number) => Number(value.toFixed(2));
                         : 'Unverified'
                 }}</span>
             </div>
+        </div>
+        <DesignTradeoffs
+            v-if="comparison"
+            :model="comparison"
+            :capacity="Number(capacity.EN)"
+        />
+        <div v-if="allocation" class="mt-3 space-y-2 rounded-lg bg-teal-50 p-3">
+            <strong>Option B · Two engineers, same budget</strong>
+            <p>
+                Accept the proposed dates and task allocations. Keep these
+                assumptions open as risks. The investor scope risk stays
+                unchanged.
+            </p>
+            <p v-for="risk in allocation.risks.slice(1)" :key="risk.item.id">
+                <strong
+                    >M{{ risk.item.review_day }} ·
+                    {{
+                        risk.item.raci &&
+                        Object.keys(risk.item.raci).find(
+                            (code) => risk.item.raci?.[code] === 'R',
+                        )
+                    }}</strong
+                >
+                — {{ risk.item.target_or_threshold }}
+            </p>
+            <button
+                type="button"
+                class="rounded-lg bg-teal-900 px-3 py-2 font-semibold text-white"
+                @click="emit('approveSplit', allocation)"
+            >
+                Accept Option B into draft
+            </button>
         </div>
     </section>
 </template>

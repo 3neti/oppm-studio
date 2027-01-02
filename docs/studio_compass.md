@@ -130,3 +130,11 @@ Schedule refinement is a proposal. Show the prior dates, suggested dates and rat
 ### PS4.7 · Schedule impact review
 
 Separate observed dates from modeled staffing. Show the effort assumptions and leave availability unknown until entered. A team may share a role. Parallel staffing cannot guarantee an external clearance date. Keep feasibility and authorization separate from applying draft dates.
+
+### PS4.8 · Conversational trade-offs
+
+Keep design effort constant when redistributing work. Distinguish peak staffing from total effort and budget feasibility. Treat the two-engineer limit and flat budget as scenario inputs. Keep required evidence and clearance intact. Comparing options does not change the plan.
+
+### PS4.9 · Resource-aware approval
+
+Accepting a staffing plan records intended allocations in task references. It does not book people, confirm funding or clear a risk. Keep risk status separate from acceptance of the risk entry. Keep Day 0 approval explicit.

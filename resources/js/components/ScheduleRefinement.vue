@@ -15,7 +15,10 @@ const props = defineProps<{
     rows: ReturnType<typeof reviewRows>;
     months: number;
 }>();
-const emit = defineEmits<{ apply: [changes: Change[], reverse: boolean] }>();
+const emit = defineEmits<{
+    approveSplit: [draft: ReturnType<typeof reviewRows>];
+    apply: [changes: Change[], reverse: boolean];
+}>();
 const slots = computed(() => scheduleSlots(props.rows));
 const bicycle = computed(
     () =>
@@ -180,6 +183,7 @@ function apply(reverse: boolean) {
                 :changes="changes"
                 :months="months"
                 :bicycle="bicycle"
+                @approve-split="emit('approveSplit', $event)"
             />
             <div
                 class="grid grid-cols-[1fr_4rem_4rem] gap-2 bg-teal-50 p-2 font-semibold sm:grid-cols-[2fr_5rem_5rem_3fr]"

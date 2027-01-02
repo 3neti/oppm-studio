@@ -1,5 +1,7 @@
 export type Item = {
     title?: string;
+    tor_references?: string[];
+    status?: string;
     start?: number;
     end?: number;
     key_results?: string[];

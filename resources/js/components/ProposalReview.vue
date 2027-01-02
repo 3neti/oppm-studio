@@ -24,6 +24,30 @@ const props = defineProps<{
 }>();
 const rows = ref(reviewRows(props.source));
 const tab = ref<Section>('initiatives');
+const priorDraft = ref<ReturnType<typeof reviewRows>>();
+function acceptSplit(draft: ReturnType<typeof reviewRows>) {
+    priorDraft.value = rows.value;
+    rows.value = draft;
+    editing.value = undefined;
+    tab.value = 'risks';
+}
+function undoSplit() {
+    if (priorDraft.value) {
+        rows.value = priorDraft.value;
+    }
+
+    priorDraft.value = undefined;
+    editing.value = undefined;
+}
+watch(
+    rows,
+    (_, previous) => {
+        if (rows.value === previous) {
+            priorDraft.value = undefined;
+        }
+    },
+    { deep: true, flush: 'sync' },
+);
 const project = ref(props.source.project);
 const leader = ref('');
 const month = ref('');
@@ -226,12 +250,39 @@ function download() {
         </p>
         <fieldset :disabled="busy" class="min-w-0">
             <ScheduleRefinement
+                @approve-split="acceptSplit"
                 :rows="rows"
                 :months="source.months"
                 @apply="
                     (changes, reverse) => setSchedule(rows, changes, reverse)
                 "
             />
+            <div
+                v-if="priorDraft"
+                role="status"
+                class="mb-3 rounded-lg bg-teal-50 p-3"
+            >
+                <strong>Option B accepted into draft · M24</strong>
+                <p>
+                    Two engineers · No budget increase · Risks remain open.
+                    Review remaining items before Day 0. Undo is available until
+                    the next row edit.
+                </p>
+                <p
+                    v-for="task in rows.initiatives.slice(6, 8)"
+                    :key="task.item.title"
+                >
+                    {{ task.item.title }} ·
+                    {{ task.item.tor_references?.join(' ') }}
+                </p>
+                <button
+                    type="button"
+                    class="font-semibold underline"
+                    @click="undoSplit"
+                >
+                    Undo Option B
+                </button>
+            </div>
             <div class="flex flex-wrap gap-2">
                 <button
                     v-for="(label, key) in sections"
@@ -289,6 +340,15 @@ function download() {
                             <p v-if="r.item.start">
                                 Months {{ r.item.start }}–{{ r.item.end }} ·
                                 {{ r.item.key_results?.join(', ') }}
+                            </p>
+                            <p
+                                v-for="line in r.item.tor_references"
+                                :key="line"
+                            >
+                                {{ line }}
+                            </p>
+                            <p v-if="r.item.status">
+                                Risk status · {{ r.item.status }}
                             </p>
                             <p v-if="r.item.target !== undefined">
                                 Target {{ r.item.target }}

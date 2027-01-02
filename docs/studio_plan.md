@@ -180,3 +180,11 @@ Under Review proposals, expand Refine the schedule with AI. Preview the prepared
 ### PS4.7 · Schedule impact review
 
 Preview Month 24 and inspect seven compressed tasks, the design overlap in Months 13–14, the Month 18 venue decision and the clearance handoff. Enter two available design FTE to rehearse a one-FTE gap. Discard to retain Month 35 or apply to the draft and undo.
+
+### PS4.8 · Conversational trade-offs
+
+Preview Month 24 with two available design engineers. Compare uniform loading, a different staffing split and the original demonstration date. Choose what can move and answer the follow-up to prepare a prompt for an external agent. Test one engineer to expose the shortfall.
+
+### PS4.9 · Resource-aware approval
+
+With the flying bicycle Month 24 example and two design FTE, accept Option B into the draft. Inspect the allocation notes on tasks 7 and 8 and six pending risks. Undo before editing another row to restore Month 35. Complete the remaining review and download the Day 0 YAML.
