@@ -138,3 +138,11 @@ Keep design effort constant when redistributing work. Distinguish peak staffing 
 ### PS4.9 · Resource-aware approval
 
 Accepting a staffing plan records intended allocations in task references. It does not book people, confirm funding or clear a risk. Keep risk status separate from acceptance of the risk entry. Keep Day 0 approval explicit.
+
+### PS4.10 · Engineering effort
+
+Effort spent does not establish completion. Forecast the earliest handoff from remaining work, the evidence start and two available engineers. Preserve the eight months of downstream work. Flag handoff misses, excess effort and open risks separately. A feasible capacity forecast is not authorization to demonstrate.
+
+### PS4.11 · Persistent reports and recovery planning
+
+Save one cumulative snapshot per month in this browser. Keep simulations and proposed savings separate from actuals. Respect two engineers, the original 15 engineer-month allowance and all review gates. A recovery requires evidence of reduced effort and cost confirmation. Clear my data removes report history.

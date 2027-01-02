@@ -188,3 +188,11 @@ Preview Month 24 with two available design engineers. Compare uniform loading, a
 ### PS4.9 · Resource-aware approval
 
 With the flying bicycle Month 24 example and two design FTE, accept Option B into the draft. Inspect the allocation notes on tasks 7 and 8 and six pending risks. Undo before editing another row to restore Month 35. Complete the remaining review and download the Day 0 YAML.
+
+### PS4.10 · Engineering effort
+
+Open Engineering effort in Studio on the approved Option B schedule. Compare the Month 14 on-plan and delayed samples in Paper and Focus. Clear inputs before entering cumulative actuals and remaining estimates for development and evidence. Entries are temporary and do not update the sheet.
+
+### PS4.11 · Monthly engineering history and recovery
+
+Save cumulative monthly reports explicitly in Engineering effort and reopen a month from Forecast history. Test M13 with 7 development and 1 evidence spent, 2 and 4 remaining. At M14 enter 8 and 1 spent, 1 and 5 remaining. Compare M24 with M25. Trial two engineer-months of evidence reuse and confirm the saved M25 forecast remains intact.

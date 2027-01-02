@@ -58,6 +58,7 @@ import StudioStart from '@/components/StudioStart.vue';
 import StudioYaml from '@/components/StudioYaml.vue';
 import SummaryInspector from '@/components/SummaryInspector.vue';
 import TaskCalendar from '@/components/TaskCalendar.vue';
+import EngineeringMonitor from '@/components/EngineeringMonitor.vue';
 import TaskInspector from '@/components/TaskInspector.vue';
 import TimelineInspector from '@/components/TimelineInspector.vue';
 import type { ReviewFinding } from '@/composables/aiReview';
@@ -1578,6 +1579,13 @@ function onScroll() {
                     />{{ mode.name }}
                 </button>
             </div>
+            <EngineeringMonitor
+                v-if="!preview"
+                :key="JSON.stringify([project, header.project_leader, dates?.[0], localProject?.key])"
+                :identity="JSON.stringify([project, header.project_leader, dates?.[0], localProject?.key])"
+                :rows="rows"
+                :risks="risks"
+            />
             <button
                 v-if="!preview"
                 ref="healthButton"
