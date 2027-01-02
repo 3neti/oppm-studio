@@ -28,6 +28,7 @@ import {
 } from 'vue';
 import BoardDecisions from '@/components/BoardDecisions.vue';
 import type { BoardDecision } from '@/components/BoardDecisions.vue';
+import ChildReport from '@/components/ChildReport.vue';
 import DashboardInspector from '@/components/DashboardInspector.vue';
 import ExecutionEvidence from '@/components/ExecutionEvidence.vue';
 import ExecutionInspector from '@/components/ExecutionInspector.vue';
@@ -67,7 +68,7 @@ import type { HealthFinding } from '@/composables/planHealth';
 import { grid, regions, orderEvidence } from '@/composables/sheetGeometry';
 import { useGridInspection } from '@/composables/useGridInspection';
 import type { GridData } from '@/composables/useGridInspection';
-import { home, myProjects } from '@/routes';
+import { home, myProjects, openLocalProject } from '@/routes';
 import {
     reorderObjective,
     reorderRole,
@@ -92,6 +93,14 @@ type Primitive = {
 const props = defineProps<
     GridData & {
         localProjects: boolean;
+        linkedView: 'Paper' | 'Focus' | null;
+        projectLink: {
+            target: string;
+            title: string;
+            direction: 'child' | 'parent';
+            row: number;
+            task: string;
+        } | null;
         localProject: {
             key: string;
             version: string;
@@ -633,6 +642,12 @@ function closeInspector() {
     target?.focus({ preventScroll: true });
 }
 function escapeSelection() {
+    if (childOpen.value) {
+        toggleChild();
+
+        return;
+    }
+
     if (mapOpen.value) {
         toggleMap();
 
@@ -685,6 +700,64 @@ watch(
     },
     { flush: 'post' },
 );
+const childOpen = ref(false);
+const childButton = ref<HTMLButtonElement>();
+watch([mapOpen, inspecting], () => {
+    childOpen.value = false;
+});
+function toggleChild() {
+    if (childOpen.value) {
+        childOpen.value = false;
+        childButton.value?.focus();
+
+        return;
+    }
+
+    clear();
+    childOpen.value = true;
+}
+const switchingProject = ref(false);
+const linkError = ref('');
+function followProject() {
+    const link = props.projectLink;
+
+    if (
+        !link ||
+        switchingProject.value ||
+        saving.value ||
+        inspecting.value ||
+        moving.value ||
+        configuring.value ||
+        (reviewPanel.value && !reviewPanel.value.canClose())
+    ) {
+        return;
+    }
+
+    rememberView();
+    switchingProject.value = true;
+    linkError.value = '';
+    router.post(
+        openLocalProject.url(link.target),
+        {
+            revision: props.revision,
+            replace: true,
+            linkedView: focus.value ? 'Focus' : 'Paper',
+        },
+        {
+            preserveState: (page) =>
+                Boolean(Object.keys(page.props.errors ?? {}).length),
+            replace: true,
+            onError: (errors) => {
+                linkError.value = String(
+                    errors.plan ?? 'Unable to open the linked project.',
+                );
+            },
+            onFinish: () => {
+                switchingProject.value = false;
+            },
+        },
+    );
+}
 function rememberView() {
     if (!props.localProject) {
         return;
@@ -813,7 +886,13 @@ onMounted(() => {
         }
     });
     window.addEventListener('pagehide', rememberView);
-    restoreView();
+
+    if (props.linkedView) {
+        fit(props.linkedView === 'Focus');
+    } else {
+        restoreView();
+    }
+
     const requested = Number(
         new URLSearchParams(window.location.search).get('mapDay'),
     );
@@ -1478,6 +1557,48 @@ function onScroll() {
             />
         </header>
         <nav
+            v-if="projectLink && !configuring"
+            aria-label="Linked OPPMs"
+            class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-teal-900/10 bg-teal-50 px-4 py-1.5 text-teal-950 sm:px-6 print:hidden"
+        >
+            <button
+                v-if="projectLink.direction === 'parent'"
+                :disabled="saving || inspecting || !!moving || switchingProject"
+                class="cursor-pointer rounded-md border border-teal-700 bg-white px-3 py-1.5 font-semibold hover:bg-teal-100 disabled:opacity-50"
+                @click="followProject"
+            >
+                ← Back to {{ projectLink.title }}
+            </button>
+            <strong class="text-teal-800"
+                >{{
+                    projectLink.direction === 'parent' ? 'Parent task' : 'Task'
+                }}
+                {{ projectLink.row }}</strong
+            >
+            <span>{{ projectLink.task }}</span>
+            <button
+                ref="childButton"
+                v-if="projectLink.direction === 'child' && !mapOpen"
+                :disabled="saving || inspecting || !!moving || switchingProject"
+                :aria-expanded="childOpen"
+                class="range-action"
+                @click="toggleChild"
+            >
+                {{ childOpen ? 'Hide report' : 'View progress' }}
+            </button>
+            <button
+                v-if="projectLink.direction === 'child'"
+                :disabled="saving || inspecting || !!moving || switchingProject"
+                class="action"
+                @click="followProject"
+            >
+                Open child OPPM →
+            </button>
+            <span v-if="linkError" role="alert" class="text-red-800">{{
+                linkError
+            }}</span>
+        </nav>
+        <nav
             aria-label="Document view"
             class="flex flex-wrap items-center justify-between border-b border-slate-200 px-2 py-2 sm:px-6"
         >
@@ -1682,7 +1803,7 @@ function onScroll() {
         />
         <div
             class="relative flex min-h-0 flex-1"
-            :class="{ 'max-lg:flex-col': mapOpen }"
+            :class="{ 'max-lg:flex-col': mapOpen || childOpen }"
         >
             <section
                 ref="viewport"
@@ -2241,6 +2362,31 @@ function onScroll() {
                     <h2 class="mt-1.5 text-sm leading-5 font-semibold">
                         {{ detail.title }}
                     </h2>
+                    <button
+                        v-if="
+                            selected &&
+                            projectLink?.direction === 'child' &&
+                            detail.row === projectLink.row &&
+                            !childOpen &&
+                            !mapOpen
+                        "
+                        class="range-action mt-2 w-full"
+                        @click="toggleChild"
+                    >
+                        View progress
+                    </button>
+                    <button
+                        v-if="
+                            selected &&
+                            projectLink?.direction === 'child' &&
+                            detail.row === projectLink.row
+                        "
+                        class="action my-2 w-full"
+                        :disabled="saving || !!moving || switchingProject"
+                        @click="followProject"
+                    >
+                        Open {{ projectLink.title }} →
+                    </button>
                     <p class="mt-1 text-slate-600">{{ detail.description }}</p>
                     <div
                         class="mt-2.5 flex justify-between border-t border-slate-200 pt-2 text-slate-600"
@@ -2514,6 +2660,17 @@ function onScroll() {
                 :groups="groups"
                 :days="days"
                 @close="closeInspector"
+            />
+            <ChildReport
+                v-if="
+                    childOpen &&
+                    projectLink?.direction === 'child' &&
+                    !mapOpen &&
+                    !inspecting &&
+                    !healthOpen
+                "
+                :title="projectLink.title"
+                @close="toggleChild"
             />
             <ExecutionReview
                 v-if="mapOpen && reviewing"

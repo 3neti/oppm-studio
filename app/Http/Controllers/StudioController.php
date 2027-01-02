@@ -102,6 +102,35 @@ class StudioController extends Controller
         ]);
     }
 
+    public function childReport(LocalProjects $projects, StudioYaml $yaml): JsonResponse
+    {
+        $link = $projects->relationship(request(), $yaml);
+        abort_unless(($link['direction'] ?? null) === 'child', 404);
+        $key = $link['target'];
+        $saved = $projects->saved($key);
+        $draft = $saved['draft'] ?? $yaml->import($projects->catalog(request())[$key]['yaml']);
+        $child = $this->builder->guestPlan($draft);
+        $counts = [];
+        foreach ($child->initiatives as $task) {
+            $status = $task->status();
+            $counts[$status] = ($counts[$status] ?? 0) + 1;
+        }
+
+        return response()->json([
+            'savedAt' => $saved['savedAt'] ?? null,
+            'project' => $child->project(),
+            'leader' => $child->header->project_leader,
+            'date' => $child->header->date,
+            'period' => $this->builder->headerFields($child)['day'],
+            'deadline' => $child->timeline->horizon_months,
+            'counts' => $counts,
+            'total' => $child->initiatives->count(),
+            'metrics' => $this->dashboardRows($child),
+            'risks' => array_map(fn (array $risk): array => array_intersect_key($risk, array_flip(['id', 'title', 'status', 'review_day', 'target_or_threshold'])), $child->risks()),
+            'forecast' => WorkPlanContent::forecast($child),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
     public function localReference(string $project, LocalProjects $projects): Response
     {
         $pdf = $projects->catalog(request())[$project]['pdf'] ?? null;
@@ -116,6 +145,15 @@ class StudioController extends Controller
         abort_unless($item, 404);
         if (request()->input('revision') !== hash('sha256', $this->draftPayload()) || (self::hasWork() && ! request()->boolean('replace'))) {
             throw ValidationException::withMessages(['plan' => 'The active plan changed. Refresh My Projects before opening another copy.']);
+        }
+        if (request()->has('linkedView')) {
+            $active = session(LocalProjects::ACTIVE);
+            $link = $projects->relationship(request(), $yaml);
+            if (! $link || $link['target'] !== $project || request()->header('X-Studio-Project') !== $active['key'].':'.$active['version']) {
+                throw ValidationException::withMessages(['plan' => 'The project link changed. Reopen My Projects.']);
+            }
+            $view = request()->validate(['linkedView' => 'required|in:Paper,Focus']);
+            session()->flash('linkedView', $view['linkedView']);
         }
         $saved = $projects->saved($project);
         $draft = $saved['draft'] ?? $yaml->import($item['yaml']);
@@ -216,7 +254,7 @@ class StudioController extends Controller
         ]);
     }
 
-    public function __invoke(PlanComparison $comparison, StudioExamples $examples): InertiaResponse
+    public function __invoke(PlanComparison $comparison, StudioExamples $examples, LocalProjects $projects, StudioYaml $yaml): InertiaResponse
     {
         $plan = $this->sample();
 
@@ -239,6 +277,8 @@ class StudioController extends Controller
 
                 return $review;
             }, $draft['weeklyReviews'] ?? []),
+            'projectLink' => fn () => $projects->relationship(request(), $yaml),
+            'linkedView' => session('linkedView'),
             'taskKeys' => $this->taskOrder($plan),
             'executionMap' => fn () => $snapshot !== null ? $this->executionReviews($examples, $snapshot, $draft) : null,
             'autosaveFrom' => session('studio.autosaveFrom'),

@@ -90,3 +90,43 @@ it('refuses to overwrite a later save from another session', function (): void {
     expect(app(LocalProjects::class)->saved('private1')['draft']['header']['project'])->toBe('Newer title');
     expect($this->get(route('studio'))->inertiaProps('project'))->toBe($page->inertiaProps('project'));
 });
+
+it('follows a stable task key between local plans and keeps their histories separate', function (): void {
+    app()->instance('env', 'local');
+    $disk = Storage::disk('local');
+    $item = json_decode(Crypt::decryptString($disk->get('projects/catalog.enc')), true)['private1'];
+    $disk->put('projects/catalog.enc', Crypt::encryptString(json_encode(['fastrac' => $item, 'task7' => $item], JSON_THROW_ON_ERROR)));
+    $this->post(route('openLocalProject', 'fastrac'), ['revision' => $this->get(route('myProjects'))->inertiaProps('revision')])->assertRedirect(route('studio'));
+    $page = $this->get(route('studio'));
+    expect($page->inertiaProps('projectLink.row'))->toBe(7);
+    $this->withHeader('X-Studio-Project', 'fastrac:initial')->patch(route('studio.reorderTask'), ['from' => 7, 'to' => 3])->assertRedirect(route('studio'));
+    foreach (['task7' => 'Focus', 'fastrac' => 'Paper'] as $key => $mode) {
+        $page = $this->get(route('studio'));
+        expect($page->inertiaProps('projectLink.target'))->toBe($key)
+            ->and($page->inertiaProps('projectLink.row'))->toBe(3);
+        $meta = $page->inertiaProps('localProject');
+        $body = ['revision' => $page->inertiaProps('revision'), 'replace' => true, 'linkedView' => $mode];
+        $this->withHeader('X-Studio-Project', 'stale')->post(route('openLocalProject', $key), $body)->assertSessionHasErrors('plan');
+        $this->withHeader('X-Studio-Project', $meta['key'].':'.$meta['version'])->post(route('openLocalProject', $key), $body)->assertRedirect(route('studio'));
+        $result = $this->get(route('studio'));
+        expect($result->inertiaProps('linkedView'))->toBe($mode)->and($result->inertiaProps('taskKeys.2'))->toBe($key === 'fastrac' ? 6 : 2);
+    }
+});
+
+it('reports the latest child without changing the active parent or exposing a draft', function (): void {
+    app()->instance('env', 'local');
+    $disk = Storage::disk('local');
+    $item = json_decode(Crypt::decryptString($disk->get('projects/catalog.enc')), true)['private1'];
+    $disk->put('projects/catalog.enc', Crypt::encryptString(json_encode(['fastrac' => $item, 'task7' => $item], JSON_THROW_ON_ERROR)));
+    $url = route('childReport');
+    $this->get($url)->assertNotFound();
+    $this->post(route('openLocalProject', 'fastrac'), ['revision' => $this->get(route('myProjects'))->inertiaProps('revision')])->assertRedirect(route('studio'));
+    $parent = session(RequireStudioPlan::DRAFT);
+    $this->getJson($url)->assertOk()->assertJsonPath('savedAt', null)->assertJsonPath('period', 14)->assertJsonPath('deadline', 30)->assertJsonPath('metrics.2.current', 24)->assertJsonPath('risks.0.status', 'immediate')->assertJsonMissingPath('draft')->assertJsonMissingPath('undo')->assertJsonStructure(['forecast', 'counts', 'total']);
+    $draft = $parent;
+    $draft['source']['dashboard'][2]['current'] = 29;
+    $meta = app(LocalProjects::class)->save(['key' => 'task7', 'version' => 'initial', 'savedAt' => null], ['draft' => $draft, 'undo' => [], 'redo' => []]);
+    $this->getJson($url)->assertOk()->assertJsonPath('metrics.2.current', 29)->assertJsonPath('savedAt', $meta['savedAt'])->assertSessionHas(RequireStudioPlan::DRAFT, $parent)->assertSessionHas(LocalProjects::ACTIVE.'.key', 'fastrac');
+    app()->instance('env', 'production');
+    $this->get($url)->assertNotFound();
+});

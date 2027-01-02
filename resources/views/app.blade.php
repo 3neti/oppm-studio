@@ -44,6 +44,7 @@
             <link rel="canonical" href="{{ route('publications') }}">
         @endif
 
+        <link rel="stylesheet" href="{{ asset('fonts/oppm/sheet.css') }}">
         @fonts
 
         @vite(['resources/css/app.css', 'resources/js/app.ts', "resources/js/pages/{$page['component']}.vue"])

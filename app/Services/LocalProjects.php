@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Http\Middleware\RequireStudioPlan;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -31,6 +32,37 @@ class LocalProjects
         } catch (DecryptException|\JsonException) {
             abort(503, 'The local project library could not be opened.');
         }
+    }
+
+    /** @return array{target:string,title:string,direction:string,row:int,task:string}|null */
+    public function relationship(Request $request, StudioYaml $yaml): ?array
+    {
+        $key = $request->session()->get(self::ACTIVE.'.key');
+        if (! in_array($key, ['fastrac', 'task7'], true) || ! self::available($request)) {
+            return null;
+        }
+
+        $catalog = $this->catalog($request);
+        if (! isset($catalog['fastrac'], $catalog['task7'])) {
+            return null;
+        }
+
+        $parent = $key === 'fastrac';
+        $target = $parent ? 'task7' : 'fastrac';
+        $draft = $parent ? $request->session()->get(RequireStudioPlan::DRAFT) :
+            ($this->saved('fastrac')['draft'] ?? $yaml->import($catalog['fastrac']['yaml']));
+        $tasks = $draft['source']['initiatives'] ?? [];
+        $taskKey = 6;
+        $index = array_search($taskKey, $draft['order'] ?? array_keys($tasks), true);
+        if ($index === false || ! isset($tasks[$taskKey])) {
+            return null;
+        }
+
+        return [
+            'target' => $target, 'title' => $catalog[$target]['title'],
+            'direction' => $parent ? 'child' : 'parent', 'row' => $index + 1,
+            'task' => $draft[$taskKey]['plan']['title'] ?? $tasks[$taskKey]['title'],
+        ];
     }
 
     public const ACTIVE = 'studio.localProject';

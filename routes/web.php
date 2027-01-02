@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [GalleryController::class, 'index'])->middleware('throttle:60,1,gallery')->name('home');
 Route::get('my-projects', [StudioController::class, 'localProjects'])->name('myProjects');
+Route::get('my-projects/child-report', [StudioController::class, 'childReport'])->name('childReport');
 Route::post('my-projects/{project}', [StudioController::class, 'openLocalProject'])->whereAlphaNumeric('project')->name('openLocalProject');
 Route::get('my-projects/{project}/reference', [StudioController::class, 'localReference'])->whereAlphaNumeric('project')->name('localReference');
 Route::get('the-first-100-orders', [GalleryController::class, 'article'])->middleware('throttle:60,1,gallery')->name('article');
