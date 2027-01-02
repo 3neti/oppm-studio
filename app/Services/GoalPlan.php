@@ -27,7 +27,8 @@ final class GoalPlan
             'outcome.baseline' => 'required|integer',
             'outcome.target' => 'required|integer|gte:outcome.baseline',
         ])->validate();
-        $timeline = $this->timeline($brief['start_date'], $brief['duration']);
+        $research = $brief['discovery']['tasks'] ?? [];
+        $timeline = $this->timeline($brief['start_date'], $brief['duration'], (bool) $research);
         $n = $timeline['periods'];
         $outcome = $brief['outcome'];
         $leader = $brief['project_leader'];
@@ -65,6 +66,20 @@ final class GoalPlan
         foreach ($tasks as $i => $title) {
             $initiatives[] = ['title' => $title, 'start' => $starts[$i], 'end' => $ends[$i], 'key_results' => [$i < 2 ? 'G1' : 'G2'], 'raci' => ['PL' => 'A/R']];
         }
+        if ($research) {
+            $tasks = array_column($research, 'title');
+            $initiatives = [];
+            foreach ($research as $task) {
+                $source = $brief['discovery']['sources'][$task['source'] - 1];
+                $initiatives[] = [
+                    'title' => $task['title'], 'start' => $task['start_month'], 'end' => $task['end_month'],
+                    'key_results' => [$task['objective'] === 'readiness' ? 'G1' : 'G2'],
+                    'raci' => ['PL' => 'A/R'],
+                    'tor_references' => [Str::limit('S'.$task['source'].' · '.$source['title'], 80, '')],
+                ];
+            }
+            $forecast = 'Research proposal only. Capacity unverified. Review evidence and permissions before proceeding.';
+        }
         $root = [
             'header' => ['project' => Str::limit($brief['goal'], 64, ''), 'project_leader' => $leader, 'date' => "Day 1 of $n", 'wig' => ['text' => $brief['goal']]],
             'timeline' => $timeline,
@@ -88,6 +103,11 @@ final class GoalPlan
             'execution' => ['outcome' => $outcome['measure'], 'lead_task' => 1],
             'summary' => ['Completion' => $this->note($outcome['completion']), 'Forecast' => $forecast, 'Review' => $this->note($brief['checkpoint'] ?? $brief['recovery'] ?? 'Set the first checkpoint with the project lead.')],
         ];
+        if ($research) {
+            $root['key_results'][0] = ['id' => 'G1', 'short_label' => 'Verify readiness', 'target' => 'Document a go or no-go decision'];
+            $root['risks'][0]['target_or_threshold'] = Str::limit($brief['discovery']['reviewer'], 107);
+            $root['summary']['Review'] = $this->note($brief['checkpoint'] ?? $brief['discovery']['uncertainty']);
+        }
         if ($housing && isset($constraints['site'])) {
             $root['initiatives'][0]['tor_references'] = [Str::limit($constraints['site'], 80, '')];
         }
@@ -97,20 +117,23 @@ final class GoalPlan
         $yaml = Yaml::dump(['oppm' => $root], 12, 2);
         $plan = $this->builder->guestPlan($this->yaml->import($yaml));
 
-        return ['yaml' => $yaml, 'elements' => $this->renderer->canvas($plan)->elements, 'timeline' => $timeline, 'forecast' => $forecast, 'open' => array_values($warnings), 'tasks' => $tasks];
+        return ['yaml' => $yaml, 'elements' => $this->renderer->canvas($plan)->elements, 'timeline' => $timeline, 'forecast' => $forecast, 'open' => array_values($warnings), 'tasks' => $tasks, 'research_tasks' => $research];
     }
 
     private function note(string $text): string
     {
-        return Str::limit(str_replace(['{', '}', "\r", "\n"], ' ', $text), 160, '');
+        return Str::limit(str_replace(['{', '}', "\r", "\n"], ' ', $text), 157);
     }
 
     /** @param array{value:int,unit:string} $duration
      * @return array<string,mixed>
      */
-    private function timeline(string $date, array $duration): array
+    private function timeline(string $date, array $duration, bool $monthly): array
     {
         $start = CarbonImmutable::parse($date);
+        if ($monthly && $start->day !== 1) {
+            throw ValidationException::withMessages(['start_date' => 'Choose the first day of a month for the proposed monthly schedule.']);
+        }
         $value = $duration['value'];
         $until = match ($duration['unit']) {
             'day' => $start->addDays($value),
@@ -121,7 +144,7 @@ final class GoalPlan
         $end = $until->subDay();
         $months = ($end->year - $start->year) * 12 + $end->month - $start->month + 1;
         $days = (int) $start->diffInDays($until);
-        foreach ([1, 3, 7, 14, TimelineData::MONTHLY] as $size) {
+        foreach (($monthly ? [TimelineData::MONTHLY] : [1, 3, 7, 14, TimelineData::MONTHLY]) as $size) {
             $count = $size === TimelineData::MONTHLY ? $months : (int) ceil($days / $size);
             if ($count <= OppmYamlLoader::MAX_PERIODS) {
                 return ['unit' => 'day', 'relative' => false, 'periods' => $count, 'start_date' => $date, 'period_days' => $size, 'end_date' => $end->toDateString()];

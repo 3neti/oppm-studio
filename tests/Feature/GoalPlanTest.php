@@ -59,3 +59,45 @@ it('rejects invalid durations, mismatched counts and non-YAML requests', functio
     previewGoal($brief)->assertUnprocessable()->assertJsonValidationErrors('duration');
     $this->postJson(route('planning.draft'), [])->assertStatus(415);
 });
+
+it('maps referenced research into a reviewable 36-month one-page OPPM', function (): void {
+    $brief = Yaml::parseFile(public_path('agents/examples/v1/briefs/flying-bicycle-investors.yaml'))['brief'];
+    $brief['outcome'] += ['measure' => 'Demos', 'baseline' => 0, 'target' => 1];
+    $brief += ['start_date' => '2027-01-01', 'project_leader' => 'Lina Cruz'];
+    $response = previewGoal($brief)->assertOk()->assertSee('Research sources')->assertJsonCount(7, 'research_tasks')->assertJsonPath('timeline.periods', 36);
+    $yaml = $response->json('yaml');
+    $root = Yaml::parse($yaml)['oppm'];
+    foreach ($brief['discovery']['tasks'] as $i => $task) {
+        $row = $root['initiatives'][$i];
+        expect($row['title'])->toBe($task['title'])->and($row['start'])->toBe($task['start_month'])->and($row['end'])->toBe($task['end_month'])
+            ->and($row['tor_references'][0])->toStartWith('S'.$task['source'].' · ')
+            ->and($row['key_results'])->toBe([$task['objective'] === 'readiness' ? 'G1' : 'G2']);
+    }
+    $plan = app(StudioPlanBuilder::class)->guestPlan(app(StudioYaml::class)->import($yaml));
+    expect(preg_match_all('~/Type\s*/Page\b~', app(WorkPlanRenderer::class)->render($plan)))->toBe(1);
+    foreach (['discovery.tasks.0.source' => 3, 'discovery.tasks.1.end_month' => 2, 'discovery.tasks.2.completed' => true, 'duration.value' => 2, 'start_date' => '2027-01-15'] as $field => $value) {
+        $bad = $brief;
+        data_set($bad, $field, $value);
+        previewGoal($bad)->assertUnprocessable();
+    }
+});
+
+it('renders only retained research tasks with revised dates and source references', function (): void {
+    $brief = Yaml::parseFile(public_path('agents/examples/v1/briefs/flying-bicycle-investors.yaml'))['brief'];
+    $brief['outcome'] += ['measure' => 'Demos', 'baseline' => 0, 'target' => 1];
+    $brief += ['start_date' => '2027-01-01', 'project_leader' => 'Lina Cruz'];
+    $tasks = $brief['discovery']['tasks'];
+    $tasks[2]['title'] = 'Ask an independent aviation specialist to review prototype feasibility';
+    $tasks[2]['start_month'] = 4;
+    $tasks[2]['end_month'] = 10;
+    unset($tasks[1]);
+    $brief['discovery']['tasks'] = array_values($tasks);
+    $response = previewGoal($brief)->assertOk()->assertJsonCount(6, 'research_tasks');
+    $yaml = $response->json('yaml');
+    $rows = Yaml::parse($yaml)['oppm']['initiatives'];
+    expect($rows)->toHaveCount(6)->and($yaml)->not->toContain('Compare the bicycle concept')
+        ->and($rows[1]['title'])->toBe($tasks[2]['title'])->and($rows[1]['start'])->toBe(4)->and($rows[1]['end'])->toBe(10)
+        ->and($rows[1]['tor_references'][0])->toStartWith('S1 · ');
+    $plan = app(StudioPlanBuilder::class)->guestPlan(app(StudioYaml::class)->import($yaml));
+    expect(preg_match_all('~/Type\s*/Page\b~', app(WorkPlanRenderer::class)->render($plan)))->toBe(1);
+});

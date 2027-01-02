@@ -2,9 +2,19 @@
 import { router } from '@inertiajs/vue3';
 import { ref, computed, nextTick } from 'vue';
 import ExampleSheet from '@/components/ExampleSheet.vue';
+import ResearchTaskReview from '@/components/ResearchTaskReview.vue';
 import { downloadBlob } from '@/composables/organizationProfiles';
-import { briefYaml, housingGoal } from '@/composables/planningBrief';
-import type { PlanningBrief, BriefDuration } from '@/composables/planningBrief';
+import {
+    briefYaml,
+    housingGoal,
+    reviewedResearch,
+} from '@/composables/planningBrief';
+import type {
+    PlanningBrief,
+    BriefDuration,
+    ResearchTask,
+    ResearchDecision,
+} from '@/composables/planningBrief';
 import { wigSuggestion } from '@/composables/wigSuggestion';
 import { draft } from '@/routes/planning';
 import { importYaml } from '@/routes/studio';
@@ -32,6 +42,33 @@ const unit = ref<BriefDuration['unit']>(
         (span?.[2].toLowerCase() as BriefDuration['unit']) ??
         'day',
 );
+const decisions = ref<Record<number, ResearchDecision>>({});
+const reviewing = ref(false);
+const months = computed(
+    () => (length.value ?? 0) * (unit.value === 'year' ? 12 : 1),
+);
+const heading = ref<HTMLElement>();
+function showForm(tasks: boolean) {
+    result.value = undefined;
+    reviewing.value = tasks;
+    error.value = '';
+    nextTick(() => {
+        heading.value?.focus();
+        heading.value?.scrollIntoView({ block: 'start' });
+    });
+}
+function back() {
+    if (
+        Object.keys(decisions.value).length &&
+        !window.confirm(
+            'Return to the brief and discard task decisions and draft inputs?',
+        )
+    ) {
+        return;
+    }
+
+    emit('back');
+}
 const busy = ref(false);
 const error = ref('');
 type Preview = {
@@ -40,6 +77,7 @@ type Preview = {
     forecast: string;
     open: string[];
     tasks: string[];
+    research_tasks: ResearchTask[];
     timeline: {
         periods: number;
         start_date: string;
@@ -81,6 +119,25 @@ async function preview() {
                 baseline: baseline.value,
             },
         };
+
+        if (seed.discovery?.tasks) {
+            const reviewState = reviewedResearch(
+                seed.discovery.tasks,
+                decisions.value,
+                months.value,
+            );
+
+            if (!reviewState.ready) {
+                error.value =
+                    reviewState.problem ||
+                    'Review each task before previewing.';
+
+                return;
+            }
+
+            brief.discovery = { ...seed.discovery, tasks: reviewState.kept };
+        }
+
         const res = await fetch(draft.url(), {
             method: 'POST',
             credentials: 'omit',
@@ -142,23 +199,41 @@ function download() {
 </script>
 <template>
     <section class="col-span-full min-w-0 space-y-4">
-        <button
-            type="button"
-            class="underline"
-            :disabled="busy"
-            @click="emit('back')"
-        >
+        <button type="button" class="underline" :disabled="busy" @click="back">
             ← Return to brief
         </button>
-        <h2 class="text-xl font-bold text-teal-950">{{ seed.goal }}</h2>
+        <h2
+            ref="heading"
+            tabindex="-1"
+            class="scroll-mt-16 text-xl font-bold text-teal-950"
+        >
+            {{ seed.goal }}
+        </h2>
+        <ResearchTaskReview
+            v-if="!result && reviewing && seed.discovery?.tasks"
+            v-model="decisions"
+            :tasks="seed.discovery.tasks"
+            :sources="seed.discovery.sources"
+            :months="months"
+            :busy="busy"
+            @preview="preview"
+            @back="showForm(false)"
+        />
         <form
-            v-if="!result"
+            v-else-if="!result"
             class="grid gap-4 rounded-xl border border-teal-900/20 bg-white p-4 sm:grid-cols-2"
-            @submit.prevent="preview"
+            @submit.prevent="seed.discovery?.tasks ? showForm(true) : preview()"
         >
             <p class="col-span-full">
                 Confirm your starting point. Studio will suggest a schedule,
                 tasks and a risk for review. Dates include weekends.
+                <span
+                    v-if="seed.discovery?.tasks"
+                    class="mt-2 block font-semibold text-teal-800"
+                    >Using {{ seed.discovery.tasks.length }} research proposals.
+                    Start on the first of a month. Return to the brief to revise
+                    the outcome and refresh research.</span
+                >
             </p>
             <label
                 >Project leader<input v-model="leader" required maxlength="36"
@@ -169,6 +244,7 @@ function download() {
             <label
                 >Duration<input
                     v-model.number="length"
+                    :disabled="!!seed.discovery?.tasks"
                     required
                     type="number"
                     min="1"
@@ -176,7 +252,10 @@ function download() {
                     :readonly="!!housing"
             /></label>
             <label
-                >Time unit<select v-model="unit" :disabled="!!housing">
+                >Time unit<select
+                    v-model="unit"
+                    :disabled="!!housing || !!seed.discovery?.tasks"
+                >
                     <option value="day">Days</option>
                     <option value="week">Weeks</option>
                     <option value="month">Months</option>
@@ -186,6 +265,7 @@ function download() {
             <label class="col-span-full"
                 >What counts as complete?<input
                     v-model="completion"
+                    :readonly="!!seed.discovery?.tasks"
                     required
                     maxlength="240"
             /></label>
@@ -219,7 +299,13 @@ function download() {
                 whether to open the result.
             </p>
             <button class="primary" :disabled="busy">
-                {{ busy ? 'Building…' : 'Preview Day 0 OPPM' }}
+                {{
+                    busy
+                        ? 'Building…'
+                        : seed.discovery?.tasks
+                          ? 'Review research tasks'
+                          : 'Preview Day 0 OPPM'
+                }}
             </button>
         </form>
         <div
@@ -256,7 +342,45 @@ function download() {
                 <p v-if="result.open.length">
                     <b>Still open</b> · {{ result.open.join(', ') }}
                 </p>
-                <ol class="list-decimal space-y-1 pl-5">
+                <div
+                    v-if="result.research_tasks.length && seed.discovery"
+                    class="space-y-2"
+                >
+                    <h4 class="font-semibold">
+                        Research to tasks ·
+                        {{ result.research_tasks.length }} included
+                    </h4>
+                    <details
+                        v-for="task in result.research_tasks"
+                        :key="task.title"
+                        class="rounded-lg border border-teal-900/20 p-2"
+                    >
+                        <summary class="cursor-pointer">
+                            <b class="mr-1 text-teal-800"
+                                >M{{ task.start_month }}–{{ task.end_month }} ·
+                                S{{ task.source }}</b
+                            >
+                            {{ task.title }}
+                        </summary>
+                        <p class="mt-2">{{ task.rationale }}</p>
+                        <a
+                            class="mt-2 block underline"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            :href="seed.discovery.sources[task.source - 1].url"
+                            >{{
+                                seed.discovery.sources[task.source - 1].title
+                            }}</a
+                        >
+                        <p class="mt-1 text-xs">
+                            {{
+                                seed.discovery.sources[task.source - 1].finding
+                            }}
+                        </p>
+                    </details>
+                    <p class="text-xs">{{ seed.discovery.uncertainty }}</p>
+                </div>
+                <ol v-else class="list-decimal space-y-1 pl-5">
                     <li v-for="task in result.tasks" :key="task">{{ task }}</li>
                 </ol>
                 <p>
@@ -271,9 +395,13 @@ function download() {
                     ><button
                         class="underline"
                         :disabled="busy"
-                        @click="result = undefined"
+                        @click="showForm(!!seed.discovery?.tasks)"
                     >
-                        Revise inputs
+                        {{
+                            seed.discovery?.tasks
+                                ? 'Review decisions'
+                                : 'Revise inputs'
+                        }}
                     </button>
                 </div>
             </div>

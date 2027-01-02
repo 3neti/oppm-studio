@@ -134,7 +134,8 @@ class WorkPlanContent
         $badgeHeight = min(11.2, $height - 0.75);
         $referenceX = $colorTasks ? $badgeX + $badgeWidth + 4 : 260;
         if ($hasReferences) {
-            $this->label($referenceX, 93.75, 'TOR references', 347 - $referenceX, 7.5, 'B');
+            $research = collect($data->initiatives->all())->every(fn (InitiativeData $task): bool => (bool) preg_match('/^S[1-4] · /u', $task->tor_references[0] ?? ''));
+            $this->label($referenceX, 93.75, $research ? 'Research sources' : 'TOR references', 347 - $referenceX, 7.5, 'B');
         }
         $referenceSize = min(5.75, $height / 2 - 0.2);
         $hasProgress = false;

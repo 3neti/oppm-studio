@@ -25,7 +25,15 @@ final class PlanningService
         $validated = Validator::make(['document' => $document], [
             'document' => 'required|array:brief',
             'document.brief' => 'required|array:goal,outcome,duration,start_date,project_leader,constraints,checkpoint,risk_response,research,evidence,recovery,discovery',
-            'document.brief.discovery' => 'sometimes|required|array:sources,questions,uncertainty,reviewer,focus',
+            'document.brief.discovery' => 'sometimes|required|array:sources,questions,uncertainty,reviewer,focus,tasks',
+            'document.brief.discovery.tasks' => 'sometimes|required|list|min:2|max:12',
+            'document.brief.discovery.tasks.*' => 'required|array:title,start_month,end_month,source,rationale,objective',
+            'document.brief.discovery.tasks.*.title' => 'required|string|max:100|distinct:ignore_case',
+            'document.brief.discovery.tasks.*.start_month' => 'required|integer:strict|between:1,36',
+            'document.brief.discovery.tasks.*.end_month' => 'required|integer:strict|between:1,36|gte:document.brief.discovery.tasks.*.start_month',
+            'document.brief.discovery.tasks.*.objective' => 'required|string|in:readiness,outcome',
+            'document.brief.discovery.tasks.*.source' => 'required|integer:strict|between:1,4',
+            'document.brief.discovery.tasks.*.rationale' => 'required|string|max:240',
             'document.brief.discovery.focus' => 'sometimes|string|in:completion,evidence,research,checkpoint',
             'document.brief.discovery.sources' => 'required_with:document.brief.discovery|array|list|min:1|max:4',
             'document.brief.discovery.sources.*' => 'required|array:title,url,checked,finding',
@@ -183,6 +191,21 @@ final class PlanningService
             ['key' => 'checkpoint', 'label' => 'First review', 'prompt' => 'When will you review the evidence and decide whether to proceed?', 'hint' => 'Choose a review point before committing to a delivery date.'],
         ];
         $report = $brief['discovery'] ?? null;
+        if (isset($report['tasks'])) {
+            $months = match ($brief['duration']['unit'] ?? null) {
+                'month' => $brief['duration']['value'],
+                'year' => 12 * $brief['duration']['value'],
+                default => 0,
+            };
+            if (! $months || $months > 36 || empty($brief['outcome']['completion']) || count(array_unique(array_column($report['tasks'], 'objective'))) !== 2) {
+                throw ValidationException::withMessages(['brief.discovery.tasks' => 'Confirm the outcome and a 1–36 month horizon. Include both readiness and outcome tasks.']);
+            }
+            foreach ($report['tasks'] as $i => $task) {
+                if ($task['end_month'] > $months || ! isset($report['sources'][$task['source'] - 1])) {
+                    throw ValidationException::withMessages(["brief.discovery.tasks.$i" => 'Use an existing source number and stay within the project horizon.']);
+                }
+            }
+        }
         if ($report) {
             $position = array_search($report['focus'] ?? 'completion', array_column($questions, 'key'), true);
             $questions[$position]['prompt'] = $report['questions'][0];

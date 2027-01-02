@@ -14,9 +14,52 @@ brief:
         url: "https://legacy.vtol.org/news/hph-competition-winner"
         checked: "2027-01-02"
         finding: "A committee reviewed design and flight data for AeroVelo Atlas against defined competition criteria. That precedent supports documenting evidence for review. It does not establish this bicycle's performance."
-    uncertainty: "Investor expectations, current prototype maturity, venue and applicable permissions remain open. The three-year horizon is a goal. Neither source establishes a delivery date or authorizes a demonstration."
+    uncertainty: "Confirm investor expectations, prototype maturity, venue and permissions. The three-year schedule is provisional."
     questions:
       - "What must investors see the prototype do, and what evidence of that capability exists today?"
       - "Would independently reviewed results and a prototype presentation suffice, or do investors expect to witness operation?"
       - "Who will review the proposed demonstration and confirm the permissions needed for the chosen location?"
-    reviewer: "Ask an investor representative to confirm acceptance criteria and an independent aviation specialist to review evidence, safety and applicable permissions before agreeing to a demonstration."
+    reviewer: "Confirm investor criteria. Obtain independent aviation review of evidence, safety and permissions."
+    tasks:
+      - title: "Agree with investors on what the bicycle prototype must demonstrate"
+        start_month: 1
+        end_month: 3
+        objective: readiness
+        source: 1
+        rationale: "Define the demonstration environment and success criteria before commissioning a prototype."
+      - title: "Compare the bicycle concept with Atlas and identify unsupported assumptions"
+        start_month: 3
+        end_month: 6
+        objective: readiness
+        source: 2
+        rationale: "Atlas was a different vehicle. Identify which claims still need independent evidence."
+      - title: "Commission a specialist review of the bicycle concept and feasibility evidence"
+        start_month: 7
+        end_month: 12
+        objective: readiness
+        source: 1
+        rationale: "Use a documented readiness review to decide whether prototype development should proceed."
+      - title: "Commission the demonstrator and collect documented prototype results"
+        start_month: 13
+        end_month: 24
+        objective: readiness
+        source: 1
+        rationale: "Proceed only after review. Preserve the evidence needed to compare actual results with expectations."
+      - title: "Have independent reviewers assess performance records against investor criteria"
+        start_month: 25
+        end_month: 30
+        objective: outcome
+        source: 2
+        rationale: "Adapt the independent evidence review approach. The competition result cannot validate this prototype."
+      - title: "Confirm the venue, permissions and specialist sign-off for the investor demonstration"
+        start_month: 31
+        end_month: 34
+        objective: outcome
+        source: 1
+        rationale: "The demonstration setting matters. Confirm local requirements separately with qualified reviewers."
+      - title: "Present the working prototype if cleared and record investor feedback"
+        start_month: 35
+        end_month: 36
+        objective: outcome
+        source: 1
+        rationale: "Document the demonstration outcome and limitations. Defer if any required review is unresolved."

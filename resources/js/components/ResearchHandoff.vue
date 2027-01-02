@@ -272,10 +272,38 @@ function attach() {
                     target="_blank"
                     rel="noopener noreferrer"
                     class="font-semibold underline"
-                    >{{ source.title }}</a
+                    >S{{ i + 1 }} · {{ source.title }}</a
                 >
                 <p class="text-xs">{{ source.url }} · {{ source.checked }}</p>
                 <p>{{ source.finding }}</p>
+            </div>
+            <div
+                v-if="report.tasks?.length"
+                class="space-y-2 rounded-lg bg-teal-50 p-3"
+            >
+                <strong
+                    >{{ report.tasks.length }} proposed tasks · Review before
+                    use</strong
+                >
+                <p>Sources inform the tasks. The schedule is an estimate.</p>
+                <details
+                    v-for="task in report.tasks"
+                    :key="task.title"
+                    class="border-t border-teal-900/15 pt-2"
+                >
+                    <summary class="cursor-pointer">
+                        <b
+                            >M{{ task.start_month }}–{{ task.end_month }} · S{{
+                                task.source
+                            }}</b
+                        >
+                        {{ task.title }}
+                    </summary>
+                    <p class="mt-1">{{ task.rationale }}</p>
+                    <p class="text-xs">
+                        {{ report.sources[task.source - 1].title }}
+                    </p>
+                </details>
             </div>
             <p class="rounded-lg bg-amber-50 p-2 text-amber-950">
                 {{ report.uncertainty }}

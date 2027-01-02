@@ -42,6 +42,16 @@ Return the requested YAML prefix verbatim and replace only the discovery report.
 
 Review the changes before choosing **Accept follow-up**. Earlier snapshots are available in the current tab. Download each round you need to keep. The exported brief contains the current report only.
 
+### From research to Day 0
+
+When the user confirms a completion rule and a horizon of 1–36 months, an agent can propose 2–12 tasks in `brief.discovery.tasks`. Follow the [brief schema](../schemas/v1/brief.schema.json) and [investor example](examples/v1/briefs/flying-bicycle-investors.yaml). Use distinct titles and inclusive project months. Include both `readiness` and `outcome` objectives. Give each task a one-based `source` number from the same report and a `rationale` explaining the inference. Treat dates as proposals. Omit tasks if the findings do not support them.
+
+To rehearse, enter “I want to launch a flying bicycle in 3 years” and answer the first question with “A working prototype demonstrated to potential investors.” including the final period. Continue, paste the investor example in **Agent YAML**, choose **Preview research**, then expand the tasks and check the sources before choosing **Attach research**. Choose **Build Day 0 OPPM**, enter the project leader, a first-of-month start, measure and counts, then preview. The sample uses January 1, 2027, and a demonstration count from zero to one.
+
+Choose **Review research tasks**. Accept, modify or reject each task. Save edits to the title, months or objective. The original citation and reasoning remain available under Evidence. Reset returns a task to its original undecided state. Keep at least one readiness and one outcome task. **Review decisions** lets you revisit choices from the preview. Only retained tasks enter the plan. Review choices stay in this draft until you leave it.
+
+Studio checks the references and dates. It cannot verify claim accuracy or authorize a demonstration. Keep the brief for full findings and URLs. The editable plan retains source numbers and short titles. A revised completion rule requires fresh task proposals. The existing monthly proposal workflow remains available for a separate full-plan review.
+
 ## PS4.4 · Provisional monthly plan
 
 After discovery, confirm the completion criterion and a 1–36 month horizon. In **Provisional OPPM**, review the synthesis prompt under **Use your own AI proposal** before copying it. It includes the full brief and cited research. The [investor example](examples/v1/briefs/flying-bicycle-proposal.yaml) is an illustrative agent response for the [refined brief](examples/v1/briefs/flying-bicycle-investors.yaml). Preserve the goal and completion text exactly and convert years to months. Keep roles unassigned to real people. Use pending risks and zero placeholders for metric inputs. Studio shows unverified actuals as dashes.

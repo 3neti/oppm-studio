@@ -7,6 +7,7 @@ import {
     briefYaml,
     housingGoal,
     prepareBrief,
+    reviewedResearch,
     researchPrompt,
     followUpPrompt,
     matchesResearchContext,
@@ -131,6 +132,25 @@ test('follow-up preserves confirmed answers and filters unrelated fields', () =>
     };
     const prompt = followUpPrompt(saved);
     assert(prompt.includes(next.outcome.completion));
+    assert(prompt.includes('discovery.tasks'));
+    assert.equal(next.discovery.tasks.length, 7);
+    assert(
+        matchesResearchContext(
+            { goal: next.goal, outcome: next.outcome },
+            next,
+        ),
+    );
+    assert.equal(
+        prepareBrief(next, { completion: 'Commercial launch' }).discovery.tasks,
+        undefined,
+    );
+    assert.deepEqual(
+        parse(briefYaml(next)).brief.discovery.tasks,
+        next.discovery.tasks,
+    );
+    const malformed = structuredClone(sample);
+    malformed.brief.discovery.tasks[0].source = 0;
+    assert(!valid(malformed));
     assert(prompt.includes(first.discovery.sources[0].url));
     assert(!prompt.includes('Private leader'));
     assert.equal(nextFocus(saved), 'evidence');
@@ -147,4 +167,71 @@ test('follow-up preserves confirmed answers and filters unrelated fields', () =>
     }
 
     assert.equal(nextFocus({ ...next, evidence: 'Reviewed' }), 'research');
+});
+
+test('individual review keeps source evidence and requires both objectives before preview', () => {
+    const { tasks } = parse(
+        read('agents/examples/v1/briefs/flying-bicycle-investors.yaml'),
+    ).brief.discovery;
+    const baseline = structuredClone(tasks);
+    const decisions = {
+        0: { status: 'accepted' },
+        1: { status: 'rejected' },
+        2: {
+            status: 'modified',
+            task: {
+                ...tasks[2],
+                title: 'Review prototype feasibility',
+                start_month: 4,
+                end_month: 10,
+                source: 2,
+                rationale: 'discard me',
+            },
+        },
+    };
+    const review = () => reviewedResearch(tasks, decisions, 36);
+    assert.equal(review().pending, 4);
+    assert.equal(review().ready, false);
+
+    for (const i of [3, 4, 5, 6]) {
+decisions[i] = { status: 'accepted' };
+}
+
+    const result = review();
+    assert.equal(result.ready, true);
+    assert.deepEqual(
+        [result.accepted, result.modified, result.rejected],
+        [5, 1, 1],
+    );
+    assert.deepEqual(result.kept, [
+        tasks[0],
+        {
+            ...tasks[2],
+            title: 'Review prototype feasibility',
+            start_month: 4,
+            end_month: 10,
+        },
+        ...tasks.slice(3),
+    ]);
+
+    for (const bad of [
+        { title: ' ' },
+        { title: tasks[0].title },
+        { start_month: 11 },
+        { end_month: 37 },
+        { start_month: 1.5 },
+    ]) {
+        const copy = {
+            ...decisions,
+            2: { status: 'modified', task: { ...decisions[2].task, ...bad } },
+        };
+        assert.equal(reviewedResearch(tasks, copy, 36).ready, false);
+    }
+
+    for (const i of [4, 5, 6]) {
+decisions[i] = { status: 'rejected' };
+}
+
+    assert.equal(review().ready, false);
+    assert.deepEqual(tasks, baseline);
 });
