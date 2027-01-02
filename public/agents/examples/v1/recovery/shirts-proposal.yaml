@@ -1,0 +1,36 @@
+{
+  "recovery_proposal": {
+    "project": "The first 100 shirts",
+    "unit": "sales hours",
+    "capacity": 2,
+    "deadline": 30,
+    "period": 14,
+    "actions": [
+      {
+        "index": 0,
+        "title": "Follow up with five interested buyers daily",
+        "start": 1,
+        "end": 30,
+        "budget": 46,
+        "owner": "PL",
+        "actual": 21,
+        "remaining": 27,
+        "saving": 2,
+        "action": "Prepare follow-ups in batches and personalize each message."
+      },
+      {
+        "index": 1,
+        "title": "Publish one product post daily",
+        "start": 1,
+        "end": 30,
+        "budget": 14,
+        "owner": "PL",
+        "actual": 5,
+        "remaining": 7,
+        "saving": 0,
+        "action": "Keep one daily product post."
+      }
+    ],
+    "verification": "Batch follow-up preparation and verify response quality. Keep all buyer contacts."
+  }
+}

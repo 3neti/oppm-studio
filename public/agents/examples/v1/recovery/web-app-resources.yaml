@@ -1,0 +1,45 @@
+{
+  "studio_resources": {
+    "project": "Community booking web app",
+    "history": {
+      "plan": {
+        "unit": "developer-weeks",
+        "capacity": 4,
+        "deadline": 6,
+        "tasks": [
+          {
+            "index": 2,
+            "title": "Write failing acceptance tests before each feature",
+            "start": 1,
+            "end": 4,
+            "budget": 6,
+            "owner": "DEV"
+          },
+          {
+            "index": 3,
+            "title": "Implement availability and reservation changes in tested increments",
+            "start": 2,
+            "end": 4,
+            "budget": 8,
+            "owner": "PL"
+          }
+        ]
+      },
+      "reports": [
+        {
+          "period": 3,
+          "work": [
+            {
+              "actual": 4,
+              "remaining": 2
+            },
+            {
+              "actual": 4,
+              "remaining": 4
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

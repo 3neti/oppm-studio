@@ -1,0 +1,45 @@
+{
+  "studio_resources": {
+    "project": "Neighborhood housing delivery",
+    "history": {
+      "plan": {
+        "unit": "crew-days",
+        "capacity": 12,
+        "deadline": 18,
+        "tasks": [
+          {
+            "index": 2,
+            "title": "Construct homes on approved lots",
+            "start": 4,
+            "end": 15,
+            "budget": 96,
+            "owner": "ENG"
+          },
+          {
+            "index": 3,
+            "title": "Inspect units and verify corrections",
+            "start": 8,
+            "end": 17,
+            "budget": 40,
+            "owner": "ENG"
+          }
+        ]
+      },
+      "reports": [
+        {
+          "period": 12,
+          "work": [
+            {
+              "actual": 60,
+              "remaining": 40
+            },
+            {
+              "actual": 12,
+              "remaining": 24
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

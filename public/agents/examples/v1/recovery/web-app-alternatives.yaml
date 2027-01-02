@@ -1,0 +1,131 @@
+{
+  "currency": "USD",
+  "options": [
+    {
+      "name": "Keep current plan",
+      "cost": 0,
+      "staffing": "Existing team",
+      "extraCapacity": 0,
+      "risk": "High",
+      "reason": "Implementation may miss the pilot window.",
+      "recovery_proposal": {
+        "project": "Community booking web app",
+        "unit": "developer-weeks",
+        "capacity": 4,
+        "deadline": 6,
+        "period": 3,
+        "actions": [
+          {
+            "index": 2,
+            "title": "Write failing acceptance tests before each feature",
+            "start": 1,
+            "end": 4,
+            "budget": 6,
+            "owner": "DEV",
+            "actual": 4,
+            "remaining": 2,
+            "saving": 0,
+            "action": "Maintain scope and checks."
+          },
+          {
+            "index": 3,
+            "title": "Implement availability and reservation changes in tested increments",
+            "start": 2,
+            "end": 4,
+            "budget": 8,
+            "owner": "PL",
+            "actual": 4,
+            "remaining": 4,
+            "saving": 0,
+            "action": "Maintain scope and checks."
+          }
+        ],
+        "verification": "Confirm the impact of the delay with task owners."
+      }
+    },
+    {
+      "name": "Reuse component",
+      "cost": 0,
+      "staffing": "Existing team",
+      "extraCapacity": 0,
+      "risk": "Moderate",
+      "reason": "Integration may require more changes than expected.",
+      "recovery_proposal": {
+        "project": "Community booking web app",
+        "unit": "developer-weeks",
+        "capacity": 4,
+        "deadline": 6,
+        "period": 3,
+        "actions": [
+          {
+            "index": 2,
+            "title": "Write failing acceptance tests before each feature",
+            "start": 1,
+            "end": 4,
+            "budget": 6,
+            "owner": "DEV",
+            "actual": 4,
+            "remaining": 2,
+            "saving": 0,
+            "action": "Keep failing acceptance tests for each feature."
+          },
+          {
+            "index": 3,
+            "title": "Implement availability and reservation changes in tested increments",
+            "start": 2,
+            "end": 4,
+            "budget": 8,
+            "owner": "PL",
+            "actual": 4,
+            "remaining": 4,
+            "saving": 2,
+            "action": "Reuse the booking component if integration tests confirm compatibility."
+          }
+        ],
+        "verification": "Reuse the tested booking component. Keep acceptance, pilot and rollback checks."
+      }
+    },
+    {
+      "name": "Add capacity",
+      "cost": 9000,
+      "staffing": "Add two developer-weeks per period",
+      "extraCapacity": 2,
+      "risk": "Moderate",
+      "reason": "Onboarding may consume the extra capacity.",
+      "recovery_proposal": {
+        "project": "Community booking web app",
+        "unit": "developer-weeks",
+        "capacity": 4,
+        "deadline": 6,
+        "period": 3,
+        "actions": [
+          {
+            "index": 2,
+            "title": "Write failing acceptance tests before each feature",
+            "start": 1,
+            "end": 4,
+            "budget": 6,
+            "owner": "DEV",
+            "actual": 4,
+            "remaining": 2,
+            "saving": 0,
+            "action": "Share work with the added team and retain required checks."
+          },
+          {
+            "index": 3,
+            "title": "Implement availability and reservation changes in tested increments",
+            "start": 2,
+            "end": 4,
+            "budget": 8,
+            "owner": "PL",
+            "actual": 4,
+            "remaining": 4,
+            "saving": 0,
+            "action": "Share work with the added team and retain required checks."
+          }
+        ],
+        "verification": "Confirm six developer-weeks at USD 1,500 and review onboarding."
+      }
+    }
+  ]
+}

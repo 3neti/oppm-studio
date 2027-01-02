@@ -1,0 +1,45 @@
+{
+  "studio_resources": {
+    "project": "The first 100 shirts",
+    "history": {
+      "plan": {
+        "unit": "sales hours",
+        "capacity": 2,
+        "deadline": 30,
+        "tasks": [
+          {
+            "index": 0,
+            "title": "Follow up with five interested buyers daily",
+            "start": 1,
+            "end": 30,
+            "budget": 46,
+            "owner": "PL"
+          },
+          {
+            "index": 1,
+            "title": "Publish one product post daily",
+            "start": 1,
+            "end": 30,
+            "budget": 14,
+            "owner": "PL"
+          }
+        ]
+      },
+      "reports": [
+        {
+          "period": 14,
+          "work": [
+            {
+              "actual": 21,
+              "remaining": 27
+            },
+            {
+              "actual": 5,
+              "remaining": 7
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

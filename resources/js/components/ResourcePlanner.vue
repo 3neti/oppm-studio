@@ -12,9 +12,11 @@ import type {
     Work,
 } from '@/composables/resourcePlan';
 import type { GridData } from '@/composables/useGridInspection';
+import ResourceAgent from './ResourceAgent.vue';
 
 const props = defineProps<
     Pick<GridData, 'rows' | 'roles' | 'days' | 'dates'> & {
+        project: string;
         problem: string;
         history: ResourceHistory | null;
     }
@@ -407,6 +409,17 @@ const owner = (code: string) =>
                     Test effort savings within the existing pool. Preserve
                     required scope and checks.
                 </p>
+                <ResourceAgent
+                    v-if="!history.approval"
+                    :history="history"
+                    :project="project"
+                    @stage="
+                        (values, note) => {
+                            savings = values;
+                            basis = note;
+                        }
+                    "
+                />
                 <div v-for="(t, i) in plan.tasks" :key="i">
                     <label
                         >Task {{ t.index + 1 }} · {{ owner(t.owner) }}

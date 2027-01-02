@@ -1,0 +1,131 @@
+{
+  "currency": "USD",
+  "options": [
+    {
+      "name": "Keep current plan",
+      "cost": 0,
+      "staffing": "Existing team",
+      "extraCapacity": 0,
+      "risk": "High",
+      "reason": "Late lot handovers could delay inspections.",
+      "recovery_proposal": {
+        "project": "Neighborhood housing delivery",
+        "unit": "crew-days",
+        "capacity": 12,
+        "deadline": 18,
+        "period": 12,
+        "actions": [
+          {
+            "index": 2,
+            "title": "Construct homes on approved lots",
+            "start": 4,
+            "end": 15,
+            "budget": 96,
+            "owner": "ENG",
+            "actual": 60,
+            "remaining": 40,
+            "saving": 0,
+            "action": "Maintain scope and checks."
+          },
+          {
+            "index": 3,
+            "title": "Inspect units and verify corrections",
+            "start": 8,
+            "end": 17,
+            "budget": 40,
+            "owner": "ENG",
+            "actual": 12,
+            "remaining": 24,
+            "saving": 0,
+            "action": "Maintain scope and checks."
+          }
+        ],
+        "verification": "Confirm the impact of the delay with task owners."
+      }
+    },
+    {
+      "name": "Single staging",
+      "cost": 0,
+      "staffing": "Existing team",
+      "extraCapacity": 0,
+      "risk": "Moderate",
+      "reason": "Delivery slots may change after staging.",
+      "recovery_proposal": {
+        "project": "Neighborhood housing delivery",
+        "unit": "crew-days",
+        "capacity": 12,
+        "deadline": 18,
+        "period": 12,
+        "actions": [
+          {
+            "index": 2,
+            "title": "Construct homes on approved lots",
+            "start": 4,
+            "end": 15,
+            "budget": 96,
+            "owner": "ENG",
+            "actual": 60,
+            "remaining": 40,
+            "saving": 4,
+            "action": "Stage materials once per lot if delivery slots align."
+          },
+          {
+            "index": 3,
+            "title": "Inspect units and verify corrections",
+            "start": 8,
+            "end": 17,
+            "budget": 40,
+            "owner": "ENG",
+            "actual": 12,
+            "remaining": 24,
+            "saving": 0,
+            "action": "Retain every inspection and correction check."
+          }
+        ],
+        "verification": "Check phased material delivery and remove duplicate staging. Keep all inspections."
+      }
+    },
+    {
+      "name": "Add capacity",
+      "cost": 2400,
+      "staffing": "Reserve two extra crew-days per month",
+      "extraCapacity": 2,
+      "risk": "Moderate",
+      "reason": "Extra crews may compete for site access.",
+      "recovery_proposal": {
+        "project": "Neighborhood housing delivery",
+        "unit": "crew-days",
+        "capacity": 12,
+        "deadline": 18,
+        "period": 12,
+        "actions": [
+          {
+            "index": 2,
+            "title": "Construct homes on approved lots",
+            "start": 4,
+            "end": 15,
+            "budget": 96,
+            "owner": "ENG",
+            "actual": 60,
+            "remaining": 40,
+            "saving": 0,
+            "action": "Share work with the added team and retain required checks."
+          },
+          {
+            "index": 3,
+            "title": "Inspect units and verify corrections",
+            "start": 8,
+            "end": 17,
+            "budget": 40,
+            "owner": "ENG",
+            "actual": 12,
+            "remaining": 24,
+            "saving": 0,
+            "action": "Share work with the added team and retain required checks."
+          }
+        ],
+        "verification": "Confirm 12 crew-days at USD 200 each and coordinate access."
+      }
+    }
+  ]
+}

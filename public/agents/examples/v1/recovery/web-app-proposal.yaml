@@ -1,0 +1,36 @@
+{
+  "recovery_proposal": {
+    "project": "Community booking web app",
+    "unit": "developer-weeks",
+    "capacity": 4,
+    "deadline": 6,
+    "period": 3,
+    "actions": [
+      {
+        "index": 2,
+        "title": "Write failing acceptance tests before each feature",
+        "start": 1,
+        "end": 4,
+        "budget": 6,
+        "owner": "DEV",
+        "actual": 4,
+        "remaining": 2,
+        "saving": 0,
+        "action": "Keep failing acceptance tests for each feature."
+      },
+      {
+        "index": 3,
+        "title": "Implement availability and reservation changes in tested increments",
+        "start": 2,
+        "end": 4,
+        "budget": 8,
+        "owner": "PL",
+        "actual": 4,
+        "remaining": 4,
+        "saving": 2,
+        "action": "Reuse the booking component if integration tests confirm compatibility."
+      }
+    ],
+    "verification": "Reuse the tested booking component. Keep acceptance, pilot and rollback checks."
+  }
+}

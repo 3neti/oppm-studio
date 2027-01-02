@@ -1,0 +1,187 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://oppm-studio.3neti.com/schemas/v1/resources.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "studio_resources"
+  ],
+  "properties": {
+    "studio_resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "project",
+        "history"
+      ],
+      "properties": {
+        "project": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "history": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "plan",
+            "reports"
+          ],
+          "properties": {
+            "plan": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "unit",
+                "capacity",
+                "deadline",
+                "tasks"
+              ],
+              "properties": {
+                "unit": {
+                  "type": "string",
+                  "pattern": "\\S",
+                  "maxLength": 26
+                },
+                "capacity": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 100000000
+                },
+                "deadline": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 36
+                },
+                "tasks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "index",
+                      "title",
+                      "start",
+                      "end",
+                      "owner",
+                      "budget"
+                    ],
+                    "properties": {
+                      "index": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 21
+                      },
+                      "title": {
+                        "type": "string",
+                        "pattern": "\\S",
+                        "maxLength": 200
+                      },
+                      "start": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 36
+                      },
+                      "end": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 36
+                      },
+                      "owner": {
+                        "type": "string",
+                        "pattern": "\\S",
+                        "maxLength": 32
+                      },
+                      "budget": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 100000000
+                      }
+                    }
+                  },
+                  "minItems": 1,
+                  "maxItems": 22
+                }
+              }
+            },
+            "reports": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "period",
+                  "work"
+                ],
+                "properties": {
+                  "period": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 36
+                  },
+                  "work": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "actual",
+                        "remaining"
+                      ],
+                      "properties": {
+                        "actual": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100000000
+                        },
+                        "remaining": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 100000000
+                        }
+                      }
+                    },
+                    "minItems": 1,
+                    "maxItems": 22
+                  }
+                }
+              },
+              "minItems": 0,
+              "maxItems": 36
+            },
+            "approval": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "period",
+                "savings",
+                "basis"
+              ],
+              "properties": {
+                "period": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 36
+                },
+                "savings": {
+                  "type": "array",
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100000000
+                  },
+                  "minItems": 1,
+                  "maxItems": 22
+                },
+                "basis": {
+                  "type": "string",
+                  "pattern": "\\S",
+                  "maxLength": 300
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

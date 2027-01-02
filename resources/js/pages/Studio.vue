@@ -3172,6 +3172,7 @@ function onScroll() {
                 </div>
             </ExecutionMap>
             <ResourcePlanner
+                :project="project"
                 v-if="resourceOpen && !preview && !inspecting"
                 :key="resourceKey"
                 :rows="rows"

@@ -1,0 +1,131 @@
+{
+  "currency": "USD",
+  "options": [
+    {
+      "name": "Keep current plan",
+      "cost": 0,
+      "staffing": "Existing team",
+      "extraCapacity": 0,
+      "risk": "High",
+      "reason": "Late replies may lose potential buyers.",
+      "recovery_proposal": {
+        "project": "The first 100 shirts",
+        "unit": "sales hours",
+        "capacity": 2,
+        "deadline": 30,
+        "period": 14,
+        "actions": [
+          {
+            "index": 0,
+            "title": "Follow up with five interested buyers daily",
+            "start": 1,
+            "end": 30,
+            "budget": 46,
+            "owner": "PL",
+            "actual": 21,
+            "remaining": 27,
+            "saving": 0,
+            "action": "Maintain scope and checks."
+          },
+          {
+            "index": 1,
+            "title": "Publish one product post daily",
+            "start": 1,
+            "end": 30,
+            "budget": 14,
+            "owner": "PL",
+            "actual": 5,
+            "remaining": 7,
+            "saving": 0,
+            "action": "Maintain scope and checks."
+          }
+        ],
+        "verification": "Confirm the impact of the delay with task owners."
+      }
+    },
+    {
+      "name": "Batch preparation",
+      "cost": 0,
+      "staffing": "Existing team",
+      "extraCapacity": 0,
+      "risk": "Moderate",
+      "reason": "Templates may make replies less personal.",
+      "recovery_proposal": {
+        "project": "The first 100 shirts",
+        "unit": "sales hours",
+        "capacity": 2,
+        "deadline": 30,
+        "period": 14,
+        "actions": [
+          {
+            "index": 0,
+            "title": "Follow up with five interested buyers daily",
+            "start": 1,
+            "end": 30,
+            "budget": 46,
+            "owner": "PL",
+            "actual": 21,
+            "remaining": 27,
+            "saving": 2,
+            "action": "Prepare follow-ups in batches and personalize each message."
+          },
+          {
+            "index": 1,
+            "title": "Publish one product post daily",
+            "start": 1,
+            "end": 30,
+            "budget": 14,
+            "owner": "PL",
+            "actual": 5,
+            "remaining": 7,
+            "saving": 0,
+            "action": "Keep one daily product post."
+          }
+        ],
+        "verification": "Batch follow-up preparation and verify response quality. Keep all buyer contacts."
+      }
+    },
+    {
+      "name": "Add capacity",
+      "cost": 240,
+      "staffing": "Add a sales assistant for one hour daily",
+      "extraCapacity": 1,
+      "risk": "Moderate",
+      "reason": "Handoffs may lead to duplicate replies.",
+      "recovery_proposal": {
+        "project": "The first 100 shirts",
+        "unit": "sales hours",
+        "capacity": 2,
+        "deadline": 30,
+        "period": 14,
+        "actions": [
+          {
+            "index": 0,
+            "title": "Follow up with five interested buyers daily",
+            "start": 1,
+            "end": 30,
+            "budget": 46,
+            "owner": "PL",
+            "actual": 21,
+            "remaining": 27,
+            "saving": 0,
+            "action": "Share work with the added team and retain required checks."
+          },
+          {
+            "index": 1,
+            "title": "Publish one product post daily",
+            "start": 1,
+            "end": 30,
+            "budget": 14,
+            "owner": "PL",
+            "actual": 5,
+            "remaining": 7,
+            "saving": 0,
+            "action": "Share work with the added team and retain required checks."
+          }
+        ],
+        "verification": "Confirm 16 hours at USD 15 and assign each buyer once."
+      }
+    }
+  ]
+}
