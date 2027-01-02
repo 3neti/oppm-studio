@@ -1,3 +1,4 @@
+import { monthLimit, monthlyEffort, overHours } from './memberCapacity.js';
 import type { ResearchMember, ResearchTask } from './planningBrief';
 
 export type RaciRole = 'R' | 'A' | 'C' | 'I';
@@ -151,6 +152,7 @@ export function applyRaci(
 }
 
 type CoverageRow = {
+    estimated_hours?: number;
     title: string;
     status: string;
     owners?: ResearchTask['owners'];
@@ -163,6 +165,7 @@ export function raciCoverage(
     leader: string,
     roster: string[],
     limit = 1,
+    team: ResearchMember[] = [],
 ) {
     const members = new Map<
         string,
@@ -239,10 +242,48 @@ export function raciCoverage(
         ];
     });
     const people = [...members.values()].map(({ name, counts, months }) => {
-        const windows: { start: number; end: number; indices: number[] }[] = [];
+        const profile = team.find(
+            (m) => m.name.trim().toLowerCase() === name.toLowerCase(),
+        )?.capacity;
+        const effort = Array.from(months, ([month, indices]) => {
+            const tasks = indices.map((index) => ({
+                index,
+                title: rows[index].title,
+                total: rows[index].estimated_hours,
+                hours: monthlyEffort(
+                    rows[index].estimated_hours,
+                    rows[index].periods.length,
+                ),
+            }));
+            const hours = tasks.reduce((sum, t) => sum + (t.hours ?? 0), 0);
+            const budget =
+                monthLimit(profile, month, limit) === 0
+                    ? 0
+                    : profile?.monthly_hours;
+
+            return {
+                month,
+                tasks,
+                hours,
+                budget,
+                missing: tasks.filter((t) => t.hours === undefined).length,
+                over: overHours(hours, budget),
+            };
+        }).sort((a, b) => a.month - b.month);
+        const windows: {
+            start: number;
+            end: number;
+            indices: number[];
+            available: boolean;
+        }[] = [];
 
         for (const [month, indices] of [...months].sort(([a], [b]) => a - b)) {
-            if (indices.length <= limit) {
+            const capacity = monthLimit(profile, month, limit);
+
+            if (
+                indices.length <= capacity &&
+                !effort.find((e) => e.month === month)?.over
+            ) {
                 continue;
             }
 
@@ -251,11 +292,17 @@ export function raciCoverage(
             if (
                 last &&
                 last.end === month - 1 &&
+                last.available === capacity > 0 &&
                 last.indices.join() === indices.join()
             ) {
                 last.end = month;
             } else {
-                windows.push({ start: month, end: month, indices });
+                windows.push({
+                    start: month,
+                    end: month,
+                    indices,
+                    available: capacity > 0,
+                });
             }
         }
 
@@ -263,6 +310,9 @@ export function raciCoverage(
             name,
             counts,
             windows,
+            effort,
+            profile,
+            limit: profile?.limit ?? limit,
             peak: Math.max(
                 0,
                 ...[...months.values()].map((indices) => indices.length),

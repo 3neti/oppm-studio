@@ -2,7 +2,11 @@
 import { ref, nextTick } from 'vue';
 import type { ResearchMember } from '@/composables/planningBrief';
 const team = defineModel<ResearchMember[]>({ required: true });
-const props = defineProps<{ assigned: string[]; disabled: boolean }>();
+const props = defineProps<{
+    assigned: string[];
+    disabled: boolean;
+    months: number;
+}>();
 const panel = ref<HTMLDialogElement>();
 const draft = ref<(ResearchMember & { locked?: boolean })[]>([]);
 const error = ref('');
@@ -42,8 +46,24 @@ function add() {
             ?.focus(),
     );
 }
+function setProfile(member: ResearchMember, basis: string) {
+    if (basis !== 'full-time' && basis !== 'part-time') {
+        delete member.capacity;
+
+        return;
+    }
+
+    member.capacity = {
+        basis,
+        monthly_hours: basis === 'full-time' ? 160 : 80,
+        limit: basis === 'full-time' ? 2 : 1,
+        from: member.capacity?.from ?? 1,
+        to: member.capacity?.to ?? props.months,
+    };
+}
 function save() {
     const members = draft.value.map((member) => ({
+        ...(member.capacity ? { capacity: { ...member.capacity } } : {}),
         name: member.name.trim(),
         code: member.code.trim().toUpperCase(),
         ...(member.role?.trim() ? { role: member.role.trim() } : {}),
@@ -66,6 +86,17 @@ function save() {
     ) {
         error.value =
             'Use a distinct name and unique initials for each team member.';
+
+        return;
+    }
+
+    if (
+        members.some(
+            ({ capacity: c }) => c && (c.from > c.to || c.to > props.months),
+        )
+    ) {
+        error.value =
+            'Availability must start on or before the end month within this project.';
 
         return;
     }
@@ -100,7 +131,9 @@ function save() {
                         Manage Team
                     </h2>
                     <p class="mt-1 text-sm text-slate-600">
-                        Set RACI per task. Assigned names stay locked.
+                        R limit counts concurrent Responsible tasks. Full-time
+                        starts at 2, part-time at 1. Edit limits and
+                        availability by project month.
                     </p>
                 </header>
                 <div class="divide-y divide-teal-100 px-4">
@@ -145,6 +178,70 @@ function save() {
                                       : 'Remove'
                             }}
                         </button>
+                        <div
+                            class="col-span-full grid grid-cols-[1.6fr_1fr_1fr_1fr] items-end gap-2 rounded-lg bg-teal-50 p-2"
+                        >
+                            <label
+                                >Availability<select
+                                    class="mt-1 w-full rounded border border-teal-300 bg-white py-2 text-sm"
+                                    :value="member.capacity?.basis ?? ''"
+                                    @change="
+                                        setProfile(
+                                            member,
+                                            ($event.target as HTMLSelectElement)
+                                                .value,
+                                        )
+                                    "
+                                >
+                                    <option value="">Default</option>
+                                    <option value="full-time">Full-time</option>
+                                    <option value="part-time">Part-time</option>
+                                </select></label
+                            >
+                            <template v-if="member.capacity">
+                                <label
+                                    >R limit<input
+                                        type="number"
+                                        required
+                                        min="1"
+                                        max="12"
+                                        v-model.number="member.capacity.limit"
+                                /></label>
+                                <label
+                                    >From<input
+                                        type="number"
+                                        required
+                                        min="1"
+                                        :max="months"
+                                        v-model.number="member.capacity.from"
+                                /></label>
+                                <label
+                                    >To<input
+                                        type="number"
+                                        required
+                                        min="1"
+                                        :max="months"
+                                        v-model.number="member.capacity.to"
+                                /></label>
+                                <label
+                                    class="col-span-full flex items-center justify-between gap-2"
+                                    >Available hours / month<input
+                                        style="width: 6rem"
+                                        type="number"
+                                        min="1"
+                                        max="744"
+                                        required
+                                        v-model.number="
+                                            member.capacity.monthly_hours
+                                        "
+                                /></label>
+                            </template>
+                            <span
+                                v-else
+                                class="col-span-3 text-xs text-teal-800"
+                                >Project limit · Months 1–{{ months }}</span
+                            >
+                        </div>
                     </div>
                 </div>
                 <footer

@@ -123,7 +123,13 @@ const roster = computed(() =>
     researchRoster(props.leader, retainedTasks(), team.value),
 );
 const report = computed(() =>
-    raciCoverage(rows.value, props.leader, roster.value, limit.value),
+    raciCoverage(
+        rows.value,
+        props.leader,
+        roster.value,
+        limit.value,
+        team.value,
+    ),
 );
 function save() {
     if (!editing.value) {
@@ -203,6 +209,7 @@ function save() {
             :count="summary.kept.length"
         >
             <ResearchTeam
+                :months="months"
                 v-model="team"
                 :assigned="assigned"
                 :disabled="!!editing"
@@ -270,6 +277,11 @@ function save() {
                         }}</span
                     >
                     <span class="capitalize">{{ rows[i].objective }}</span>
+                    <span v-if="rows[i].status !== 'rejected'">{{
+                        rows[i].estimated_hours
+                            ? rows[i].estimated_hours + ' h'
+                            : 'Hours not estimated'
+                    }}</span>
                     <span
                         class="rounded px-2 py-1 capitalize"
                         :class="
@@ -379,6 +391,14 @@ function save() {
                             maxlength="100"
                         />
                     </label>
+                    <label class="col-span-full"
+                        >Estimated person-hours<input
+                            v-model.number="editing.task.estimated_hours"
+                            type="number"
+                            min="1"
+                            max="26784"
+                            placeholder="Total for this task"
+                    /></label>
                     <label
                         >Start month<input
                             v-model.number="editing.task.start_month"

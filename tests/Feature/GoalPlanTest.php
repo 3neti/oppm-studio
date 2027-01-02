@@ -122,17 +122,22 @@ it('keeps the defined team including unassigned members through Studio YAML', fu
     $brief['outcome'] += ['measure' => 'Demos', 'baseline' => 0, 'target' => 1];
     $brief['discovery']['team'] = [
         ['name' => 'Lina Cruz', 'code' => 'LC', 'role' => 'Project Leader'],
-        ['name' => 'Ana Lim', 'code' => 'AL', 'role' => 'Test Lead'],
+        ['name' => 'Ana Lim', 'code' => 'AL', 'role' => 'Test Lead', 'capacity' => ['basis' => 'part-time', 'monthly_hours' => 80, 'limit' => 1, 'from' => 3, 'to' => 24]],
         ['name' => 'Sam Lee', 'code' => 'SL', 'role' => 'Sponsor'],
     ];
+    $brief['discovery']['tasks'][2]['estimated_hours'] = 360;
     $brief['discovery']['tasks'][2]['owners'] = ['R' => 'Ana Lim'];
     $yaml = previewGoal($brief)->assertOk()->json('yaml');
     $studio = app(StudioYaml::class);
     $plan = app(StudioPlanBuilder::class)->guestPlan($studio->import($yaml));
     $root = Yaml::parse($studio->export($plan, []))['oppm'];
     expect($root['stakeholders'])->toEqual($brief['discovery']['team'])
+        ->and($root['initiatives'][2]['estimated_hours'])->toBe(360)
         ->and($root['initiatives'][2]['raci'])->toEqual(['LC' => 'A', 'AL' => 'R'])
         ->and($root['risks'][0]['raci'])->toEqual(['LC' => 'A/R']);
+    $brief['discovery']['team'][1]['capacity']['to'] = 2;
+    previewGoal($brief)->assertStatus(422);
+    $brief['discovery']['team'][1]['capacity']['to'] = 24;
     $brief['discovery']['team'][1]['code'] = 'LC';
     previewGoal($brief)->assertStatus(422);
 });

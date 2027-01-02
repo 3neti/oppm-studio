@@ -11,6 +11,7 @@ export const researchRoles = {
     I: 'Informed',
 } as const;
 export type ResearchTask = {
+    estimated_hours?: number;
     owners?: Partial<Record<keyof typeof researchRoles, string>>;
     title: string;
     start_month: number;
@@ -40,7 +41,18 @@ export function researchRoster(
 
     return [...names.values()];
 }
-export type ResearchMember = { name: string; code: string; role?: string };
+export type ResearchMember = {
+    capacity?: {
+        monthly_hours?: number;
+        basis: 'full-time' | 'part-time';
+        limit: number;
+        from: number;
+        to: number;
+    };
+    name: string;
+    code: string;
+    role?: string;
+};
 export type DiscoveryReport = {
     team?: ResearchMember[];
     tasks?: ResearchTask[];
@@ -438,6 +450,12 @@ export function reviewedResearch(
             modified++;
             const { title, start_month, end_month, objective } = choice.task;
 
+            if (choice.task.estimated_hours) {
+                task.estimated_hours = choice.task.estimated_hours;
+            } else {
+                delete task.estimated_hours;
+            }
+
             if (choice.task.owners) {
                 task.owners = choice.task.owners;
             } else {
@@ -519,6 +537,7 @@ export function liveResearchRows(
         return {
             status,
             title: draft.title.trim() || saved.title,
+            estimated_hours: draft.estimated_hours || undefined,
             owners: draft.owners,
             objective: draft.objective,
             valid,

@@ -116,6 +116,7 @@ final class GoalPlan
                     'title' => $task['title'], 'start' => $task['start_month'], 'end' => $task['end_month'],
                     'key_results' => [$task['objective'] === 'readiness' ? 'G1' : 'G2'],
                     'raci' => $raci,
+                    ...(isset($task['estimated_hours']) ? ['estimated_hours' => $task['estimated_hours']] : []),
                     'tor_references' => [Str::limit('S'.$task['source'].' · '.$source['title'], 80, '')],
                 ];
             }

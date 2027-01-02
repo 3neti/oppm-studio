@@ -46,7 +46,7 @@ test('blank owners are visible defaults and optional roles do not affect coverag
 test('counts concurrent work only for R, grouping consecutive months with identical tasks',()=>{
     const rows=[row({}),row({A:'Ana Lim'},[2,3,4]),row({R:'Ana Lim',C:'Sam Lee'}),{...row({}),status:'rejected'}];
     const result=coverage(rows);
-    assert.deepEqual(result.people[0].windows,[{start:2,end:3,indices:[0,1]}]);
+    assert.deepEqual(result.people[0].windows,[{start:2,end:3,indices:[0,1],available:true}]);
     assert.equal(result.overlaps,1);
     assert.equal(coverage(rows,2).overlaps,0);
     assert.equal(result.people[2].peak,0);
@@ -58,4 +58,31 @@ test('live conflicts include implicit owners, invalid dates do not inflate peak'
     assert.equal(result.people[0].peak,1);
     assert.deepEqual(result.tasks[0].conflicts,['Lina Cruz · R/A/C']);
     assert.equal(coverage([]).tasks.length,0);
+});
+
+test('coverage separates unavailable months from concurrent overload and respects personal limits', () => {
+    const capacity = { basis: 'full-time', from: 2, to: 3, limit: 2 };
+    const check = () => raciCoverage([row({}),row({})], 'Lina Cruz', [], 1, [{name:'Lina Cruz',capacity}]).people[0];
+    assert.deepEqual(check().windows, [{start:1,end:1,indices:[0,1],available:false}]);
+    capacity.limit=1;
+    assert.deepEqual(check().windows[1], {start:2,end:3,indices:[0,1],available:true});
+    capacity.from=1;
+    capacity.limit=2;
+    assert.equal(check().windows.length,0);
+});
+
+test('hours are spread across inclusive periods and overloaded months are flagged independently of R count',()=>{
+    const profile={name:'Lina Cruz',capacity:{limit:2,from:1,to:6,monthly_hours:160}};
+    const tasks=[{...row({}),estimated_hours:210},{...row({},[3,4,5,6]),estimated_hours:440}];
+    const report=raciCoverage(tasks,'Lina Cruz',[],2,[profile]);
+    const person=report.people[0];
+    assert.deepEqual(person.effort.map(e=>e.hours),[70,70,180,110,110,110]);
+    assert.deepEqual(person.windows,[{start:3,end:3,indices:[0,1],available:true}]);
+    assert.equal(person.peak,2);
+    assert.equal(report.overlaps,1);
+    tasks[0].owners={R:'Sam Lee'};
+    const reassigned=raciCoverage([...tasks,row({R:'Sam Lee'})],'Lina Cruz',['Sam Lee'],2,[profile]);
+    assert.equal(reassigned.people[0].effort[0].hours,110);
+    assert.equal(reassigned.people[1].effort[0].missing,1);
+    assert.equal(reassigned.people[1].effort[0].budget,undefined);
 });

@@ -120,7 +120,7 @@ function stage(patch: Partial<ResearchTask>) {
             <div class="space-y-3 p-4">
                 <label
                     class="flex items-center justify-between gap-2 text-xs font-semibold"
-                    >Overlapping task<select
+                    >Task to review<select
                         v-model.number="index"
                         class="rounded border border-teal-300 p-2"
                     >
@@ -134,7 +134,7 @@ function stage(patch: Partial<ResearchTask>) {
                     {{ task.owners?.R || leader }} · Months {{ task.from }}–{{
                         task.to
                     }}
-                    · Concurrent R limit {{ limit }}
+                    · Default R limit {{ limit }}
                 </p>
                 <template v-if="options.length">
                     <button
@@ -186,9 +186,9 @@ function stage(patch: Partial<ResearchTask>) {
                         <p role="status">{{ message }}</p>
                     </div>
                     <p class="text-xs">
-                        Each option clears this task’s overlap. Preview one
-                        change, then save or cancel on the sheet. Check actual
-                        capacity before saving.
+                        Each option clears this task’s capacity warning. Preview
+                        one change, then save or cancel on the sheet. Check
+                        actual capacity before saving.
                     </p>
                     <div
                         v-for="option in ranked"

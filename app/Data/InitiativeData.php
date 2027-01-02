@@ -3,6 +3,7 @@
 namespace App\Data;
 
 use Spatie\LaravelData\Data;
+use Spatie\LaravelData\Optional;
 
 class InitiativeData extends Data
 {
@@ -22,6 +23,7 @@ class InitiativeData extends Data
         public ?int $id = null,
         public bool $on_hold = false,
         public array $tor_references = [],
+        public int|Optional $estimated_hours = new Optional,
     ) {}
 
     /** @param list<int> $periods */

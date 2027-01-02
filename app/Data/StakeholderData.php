@@ -11,5 +11,6 @@ class StakeholderData extends Data
         public string $code,
         public string $name,
         public string|Optional $role = new Optional,
+        public array|Optional $capacity = new Optional,
     ) {}
 }

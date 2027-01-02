@@ -6,6 +6,7 @@ import type {
     liveResearchRows,
 } from '@/composables/planningBrief';
 import type { raciCoverage } from '@/composables/researchRaci';
+import EffortReview from './EffortReview.vue';
 import WorkloadBalance from './WorkloadBalance.vue';
 const props = defineProps<{
     report: ReturnType<typeof raciCoverage>;
@@ -21,6 +22,7 @@ const emit = defineEmits<{
     inspect: [index: number];
     stage: [index: number, patch: Partial<ResearchTask>];
 }>();
+const hours = ref(false);
 const panel = ref<HTMLDialogElement>();
 const indices = computed(() => [
     ...new Set(
@@ -86,85 +88,122 @@ function inspect(index: number) {
                 </button>
             </header>
             <div class="space-y-4 p-4 text-sm">
-                <div class="grid grid-cols-3 gap-2 text-xs">
-                    <div
-                        v-for="(value, label) in {
-                            'Tasks using defaults': report.defaults,
-                            'Task conflicts': report.conflicts,
-                            'People above limit': report.overlaps,
-                        }"
-                        :key="label"
-                        class="rounded-lg p-2"
-                        :class="
-                            value ? 'bg-amber-50 text-amber-950' : 'bg-teal-50'
-                        "
+                <div class="flex gap-1 rounded-lg bg-teal-50 p-1">
+                    <button
+                        v-for="tab in ['Assignments', 'Person-hours']"
+                        :key="tab"
+                        type="button"
+                        class="flex-1 rounded-md py-2 text-sm font-semibold aria-pressed:bg-teal-800 aria-pressed:text-white"
+                        :aria-pressed="hours === (tab === 'Person-hours')"
+                        @click="hours = tab === 'Person-hours'"
                     >
-                        <strong class="block text-xl">{{ value }}</strong
-                        >{{ label }}
-                    </div>
+                        {{ tab }}
+                    </button>
                 </div>
-                <div>
-                    <div
-                        class="flex flex-wrap items-center justify-between gap-2"
-                    >
-                        <h3 class="font-bold">Team workload</h3>
-                        <label class="text-xs"
-                            >Concurrent R limit
-                            <select
-                                v-model.number="limit"
-                                class="rounded border border-teal-300 bg-white px-2 py-1"
-                            >
-                                <option v-for="n in 12" :key="n" :value="n">
-                                    {{ n }}
-                                </option>
-                            </select></label
+                <EffortReview v-if="hours" :report="report" :months="months" />
+                <template v-else>
+                    <div class="grid grid-cols-3 gap-2 text-xs">
+                        <div
+                            v-for="(value, label) in {
+                                'Tasks using defaults': report.defaults,
+                                'Task conflicts': report.conflicts,
+                                'People above limit': report.overlaps,
+                            }"
+                            :key="label"
+                            class="rounded-lg p-2"
+                            :class="
+                                value
+                                    ? 'bg-amber-50 text-amber-950'
+                                    : 'bg-teal-50'
+                            "
                         >
+                            <strong class="block text-xl">{{ value }}</strong
+                            >{{ label }}
+                        </div>
                     </div>
-                    <p class="my-2 text-xs text-slate-600">
-                        Peak counts concurrent Responsible tasks by month. Check
-                        availability with the owner before changing dates.
-                    </p>
-                    <table class="w-full text-center text-xs tabular-nums">
-                        <thead>
-                            <tr class="bg-teal-50">
-                                <th class="p-2 text-left">Team member</th>
-                                <th
-                                    v-for="r in ['R', 'A', 'C', 'I', 'Peak']"
-                                    :key="r"
-                                    class="px-1"
+                    <div>
+                        <div
+                            class="flex flex-wrap items-center justify-between gap-2"
+                        >
+                            <h3 class="font-bold">Team workload</h3>
+                            <label class="text-xs"
+                                >Default R limit
+                                <select
+                                    v-model.number="limit"
+                                    class="rounded border border-teal-300 bg-white px-2 py-1"
                                 >
-                                    {{ r }}
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr
-                                v-for="person in report.people"
-                                :key="person.name"
-                                class="border-b border-teal-100"
+                                    <option v-for="n in 12" :key="n" :value="n">
+                                        {{ n }}
+                                    </option>
+                                </select></label
                             >
-                                <th class="p-2 text-left wrap-anywhere">
-                                    {{ person.name }}
-                                </th>
-                                <td
-                                    v-for="(count, key) in person.counts"
-                                    :key="key"
+                        </div>
+                        <p class="my-2 text-xs text-slate-600">
+                            Peak counts concurrent Responsible tasks by month.
+                            Check availability with the owner before changing
+                            dates.
+                        </p>
+                        <table class="w-full text-center text-xs tabular-nums">
+                            <thead>
+                                <tr class="bg-teal-50">
+                                    <th class="p-2 text-left">Team member</th>
+                                    <th
+                                        v-for="r in [
+                                            'R',
+                                            'A',
+                                            'C',
+                                            'I',
+                                            'Peak',
+                                        ]"
+                                        :key="r"
+                                        class="px-1"
+                                    >
+                                        {{ r }}
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr
+                                    v-for="person in report.people"
+                                    :key="person.name"
+                                    class="border-b border-teal-100"
                                 >
-                                    {{ count }}
-                                </td>
-                                <td
-                                    :class="
-                                        person.peak > limit
-                                            ? 'bg-amber-100 font-bold'
-                                            : ''
-                                    "
-                                >
-                                    {{ person.peak }}
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+                                    <th class="p-2 text-left wrap-anywhere">
+                                        {{ person.name
+                                        }}<span
+                                            class="block text-[11px] font-normal text-slate-600"
+                                            >{{
+                                                person.profile
+                                                    ? person.profile.basis +
+                                                      ' · M' +
+                                                      person.profile.from +
+                                                      '–' +
+                                                      person.profile.to
+                                                    : 'Default'
+                                            }}
+                                            · limit {{ person.limit }}</span
+                                        >
+                                    </th>
+                                    <td
+                                        v-for="(count, key) in person.counts"
+                                        :key="key"
+                                    >
+                                        {{ count }}
+                                    </td>
+                                    <td
+                                        :class="
+                                            person.windows.length
+                                                ? 'bg-amber-100 font-bold'
+                                                : ''
+                                        "
+                                    >
+                                        {{ person.peak }}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </template>
                 <div
                     v-for="person in report.people.filter(
                         (p) => p.windows.length,
@@ -178,8 +217,8 @@ function inspect(index: number) {
                         :key="w.start"
                         class="mt-1 flex flex-wrap items-center gap-2 text-xs"
                     >
-                        Month {{ w.start
-                        }}{{ w.start === w.end ? '' : '–' + w.end }}
+                        <strong v-if="!w.available">Unavailable</strong> Month
+                        {{ w.start }}{{ w.start === w.end ? '' : '–' + w.end }}
                         <button
                             v-for="index in w.indices"
                             :key="index"
@@ -204,7 +243,7 @@ function inspect(index: number) {
                     :limit="limit"
                     @stage="stage"
                 />
-                <section>
+                <section v-if="!hours">
                     <h3 class="font-bold">Assignment checks</h3>
                     <p class="my-1 text-xs text-slate-600">
                         Blank R or A goes to {{ leader }}. Select a name to

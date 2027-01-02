@@ -27,14 +27,21 @@ final class PlanningService
             'document.brief' => 'required|array:goal,outcome,duration,start_date,project_leader,constraints,checkpoint,risk_response,research,evidence,recovery,discovery',
             'document.brief.discovery' => 'sometimes|required|array:sources,questions,uncertainty,reviewer,focus,tasks,team',
             'document.brief.discovery.team' => 'sometimes|required|list|min:1|max:8',
-            'document.brief.discovery.team.*' => 'array:name,code,role',
+            'document.brief.discovery.team.*' => 'array:name,code,role,capacity',
             'document.brief.discovery.team.*.name' => 'required|string|max:24|distinct:ignore_case',
             'document.brief.discovery.team.*.code' => 'required|string|distinct|regex:/^[A-Z][A-Z0-9]{0,2}$/D',
+            'document.brief.discovery.team.*.capacity' => 'sometimes|required|array:basis,limit,from,to,monthly_hours|required_array_keys:basis,limit,from,to',
+            'document.brief.discovery.team.*.capacity.basis' => 'sometimes|required|string|in:full-time,part-time',
+            'document.brief.discovery.team.*.capacity.monthly_hours' => 'sometimes|required|integer:strict|between:1,744',
+            'document.brief.discovery.team.*.capacity.limit' => 'sometimes|required|integer:strict|between:1,12',
+            'document.brief.discovery.team.*.capacity.from' => 'sometimes|required|integer:strict|between:1,36',
+            'document.brief.discovery.team.*.capacity.to' => 'sometimes|required|integer:strict|between:1,36|gte:document.brief.discovery.team.*.capacity.from',
             'document.brief.discovery.team.*.role' => 'sometimes|required|string|max:48',
             'document.brief.discovery.tasks' => 'sometimes|required|list|min:2|max:12',
-            'document.brief.discovery.tasks.*' => 'required|array:title,start_month,end_month,source,rationale,objective,owners',
+            'document.brief.discovery.tasks.*' => 'required|array:title,start_month,end_month,source,rationale,objective,owners,estimated_hours',
             'document.brief.discovery.tasks.*.owners' => 'sometimes|array:R,A,C,I',
             'document.brief.discovery.tasks.*.owners.*' => 'required|string|max:24|regex:/^[^[:cntrl:]]+$/u',
+            'document.brief.discovery.tasks.*.estimated_hours' => 'sometimes|required|integer:strict|between:1,26784',
             'document.brief.discovery.tasks.*.title' => 'required|string|max:100|distinct:ignore_case',
             'document.brief.discovery.tasks.*.start_month' => 'required|integer:strict|between:1,36',
             'document.brief.discovery.tasks.*.end_month' => 'required|integer:strict|between:1,36|gte:document.brief.discovery.tasks.*.start_month',
@@ -206,6 +213,11 @@ final class PlanningService
             };
             if (! $months || $months > 36 || empty($brief['outcome']['completion']) || count(array_unique(array_column($report['tasks'], 'objective'))) !== 2) {
                 throw ValidationException::withMessages(['brief.discovery.tasks' => 'Confirm the outcome and a 1–36 month horizon. Include both readiness and outcome tasks.']);
+            }
+            foreach ($report['team'] ?? [] as $member) {
+                if (($member['capacity']['to'] ?? 0) > $months) {
+                    throw ValidationException::withMessages(['team' => 'Keep availability within the project months.']);
+                }
             }
             foreach ($report['tasks'] as $i => $task) {
                 if ($task['end_month'] > $months || ! isset($report['sources'][$task['source'] - 1])) {

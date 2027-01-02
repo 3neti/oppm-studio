@@ -84,3 +84,47 @@ test('external AI can rank only listed changes and cannot supply patches', () =>
     assert.throws(() => advice('M-1-2', 'Old task'));
     assert.equal(choices[0].patch.start_month, undefined);
 });
+
+test('personal limits override the default, and a candidate must cover the whole task', () => {
+    const profiles = [
+        { ...team[0], capacity: { basis: 'full-time', from: 1, to: 9, limit: 2 } },
+        { ...team[1], capacity: { basis: 'part-time', from: 2, to: 9, limit: 1 } },
+    ];
+    const choices = () => balanceOptions(rows, 0, 'Lina Cruz', profiles, 9, 1).map(o => o.id);
+    assert.deepEqual(choices(), []);
+    profiles[0].capacity.limit = 1;
+    assert.deepEqual(choices(), ['M-7-9', 'M-1-2']);
+    profiles[1].capacity.from = 1;
+    assert.ok(choices().includes('R-SL'));
+    profiles[0].capacity.to = 6;
+    assert.ok(!choices().includes('M-7-9'));
+});
+
+test('unavailable months trigger a warning even for one assignment and shifts stay within availability', () => {
+    const profiles = [{ ...team[0], capacity: { basis: 'part-time', from: 4, to: 6, limit: 1 } }];
+    const changes = balanceOptions([row(1,3)], 0, 'Lina Cruz', profiles, 9, 2);
+    assert.deepEqual(changes.map(o=>o.id), ['M-4-6']);
+});
+
+test('hour budgets restrict owners and compressed schedules even within the task limit', () => {
+    const estimates = [
+        { ...row(1, 3), estimated_hours: 210 },
+        { ...row(3, 6), estimated_hours: 440 },
+    ];
+    const profiles = team.map((member, i) => ({
+        ...member,
+        capacity: { from: 1, to: 9, limit: 2, monthly_hours: [160, 80, 60][i] },
+    }));
+    const ids = () => balanceOptions(estimates,0,'Lina Cruz',profiles,9,2).map(o=>o.id);
+    assert.deepEqual(ids(),['R-SL','M-7-9','M-1-2']);
+    estimates[0].estimated_hours = 360;
+    assert.deepEqual(ids(),['M-7-9']);
+    estimates[0].estimated_hours = 150;
+    assert.deepEqual(ids(),[]);
+});
+test('unverified capacity and incomplete candidate estimates do not count as free hours', () => {
+    const profiles = team.map((person,i)=>i?person:{...person,capacity:{from:1,to:9,limit:2,monthly_hours:20}});
+    profiles[1].capacity={from:1,to:9,limit:2,monthly_hours:80};
+    const tasks=[{...row(1,3),estimated_hours:120},row(2,4,{R:'Sam Lee'})];
+    assert.deepEqual(balanceOptions(tasks,0,'Lina Cruz',profiles,9,2),[]);
+});

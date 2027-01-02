@@ -222,6 +222,7 @@
     "stakeholder": {
       "type": "object",
       "properties": {
+        "capacity": {"type": "object", "additionalProperties": false, "required": ["basis", "limit", "from", "to"], "properties": {"monthly_hours":{"type":"integer","minimum":1,"maximum":744},"basis": {"enum": ["full-time", "part-time"]}, "limit": {"type": "integer", "minimum": 1, "maximum": 12}, "from": {"type": "integer", "minimum": 1, "maximum": 36}, "to": {"type": "integer", "minimum": 1, "maximum": 36}}},
         "role": { "type": "string", "minLength": 1, "maxLength": 48 },
         "code": {
           "$ref": "#/definitions/roleCode"
@@ -241,6 +242,7 @@
     "initiative": {
       "type": "object",
       "properties": {
+        "estimated_hours": { "type": "integer", "minimum": 1, "maximum": 26784 },
         "title": {
           "type": "string",
           "maxLength": 100,
