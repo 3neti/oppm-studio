@@ -8,6 +8,8 @@ import {
     housingGoal,
     prepareBrief,
     reviewedResearch,
+    liveResearchRows,
+    researchRange,
     researchPrompt,
     followUpPrompt,
     matchesResearchContext,
@@ -194,8 +196,8 @@ test('individual review keeps source evidence and requires both objectives befor
     assert.equal(review().ready, false);
 
     for (const i of [3, 4, 5, 6]) {
-decisions[i] = { status: 'accepted' };
-}
+        decisions[i] = { status: 'accepted' };
+    }
 
     const result = review();
     assert.equal(result.ready, true);
@@ -229,9 +231,69 @@ decisions[i] = { status: 'accepted' };
     }
 
     for (const i of [4, 5, 6]) {
-decisions[i] = { status: 'rejected' };
-}
+        decisions[i] = { status: 'rejected' };
+    }
 
     assert.equal(review().ready, false);
     assert.deepEqual(tasks, baseline);
+});
+
+test('live research grid reflects edits, cancellation, rejection and reset without changing the source', () => {
+    const { tasks } = parse(
+        read('agents/examples/v1/briefs/flying-bicycle-investors.yaml'),
+    ).brief.discovery;
+    const source = structuredClone(tasks);
+    const decisions = { 0: { status: 'accepted' }, 1: { status: 'rejected' } };
+    const task = {
+        ...tasks[2],
+        title: 'Updated review',
+        objective: 'outcome',
+        start_month: 4,
+        end_month: 10,
+    };
+    const rows = liveResearchRows(tasks, decisions, 36, { index: 2, task });
+    assert.equal(rows[0].status, 'accepted');
+    assert.deepEqual(rows[1].periods, []);
+    assert.equal(rows[2].status, 'editing');
+    assert.equal(rows[2].title, task.title);
+    assert.equal(rows[2].objective, 'outcome');
+    assert.deepEqual(rows[2].periods, [4, 5, 6, 7, 8, 9, 10]);
+    const invalid = liveResearchRows(tasks, decisions, 36, {
+        index: 2,
+        task: { ...task, end_month: 37 },
+    });
+    assert.equal(invalid[2].valid, false);
+    assert.deepEqual(invalid[2].periods, [7, 8, 9, 10, 11, 12]);
+    const reset = liveResearchRows(tasks, {}, 36);
+    assert.equal(reset[1].status, 'undecided');
+    assert.equal(reset[2].title, tasks[2].title);
+    const saved = liveResearchRows(
+        tasks,
+        { ...decisions, 2: { status: 'modified', task } },
+        36,
+    );
+    assert.equal(saved[2].status, 'modified');
+    assert.deepEqual(saved[2].periods, rows[2].periods);
+    assert.deepEqual(tasks, source);
+});
+
+test('sheet dragging resizes, moves and redraws bounded inclusive schedules', () => {
+    for (const [from, to, anchor, month, start, end] of [
+        [7, 12, 7, 4, 4, 12],
+        [4, 12, 12, 10, 4, 10],
+        [4, 10, 7, 9, 6, 12],
+        [6, 12, 9, 7, 4, 10],
+        [4, 10, 6, 1, 1, 7],
+        [4, 10, 6, 36, 30, 36],
+        [5, 5, 5, 19, 19, 19],
+        [4, 10, 4, 16, 10, 10],
+        [4, 10, 10, 1, 4, 4],
+        [4, 10, 24, 12, 12, 24],
+        [4, 10, 20, 40, 20, 36],
+    ]) {
+        assert.deepEqual(researchRange(from, to, anchor, month, 36), {
+            start_month: start,
+            end_month: end,
+        });
+    }
 });

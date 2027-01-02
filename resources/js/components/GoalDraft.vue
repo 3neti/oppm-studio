@@ -86,6 +86,7 @@ type Preview = {
     };
 };
 const result = ref<Preview>();
+const sheet = ref<Preview['elements']>([]);
 const review = ref<HTMLElement>();
 const zoom = ref(false);
 const interval = computed(
@@ -98,7 +99,7 @@ const interval = computed(
             31: 'monthly',
         })[result.value?.timeline.period_days ?? 1],
 );
-async function preview() {
+async function preview(initial = false) {
     if (busy.value || !length.value) {
         return;
     }
@@ -120,7 +121,7 @@ async function preview() {
             },
         };
 
-        if (seed.discovery?.tasks) {
+        if (!initial && seed.discovery?.tasks) {
             const reviewState = reviewedResearch(
                 seed.discovery.tasks,
                 decisions.value,
@@ -152,6 +153,13 @@ async function preview() {
 
         if (!res.ok) {
             error.value = data.message ?? 'Check your answers and try again.';
+
+            return;
+        }
+
+        if (initial) {
+            sheet.value = data.elements;
+            showForm(true);
 
             return;
         }
@@ -213,16 +221,17 @@ function download() {
             v-if="!result && reviewing && seed.discovery?.tasks"
             v-model="decisions"
             :tasks="seed.discovery.tasks"
+            :elements="sheet"
             :sources="seed.discovery.sources"
             :months="months"
             :busy="busy"
-            @preview="preview"
+            @preview="preview()"
             @back="showForm(false)"
         />
         <form
             v-else-if="!result"
             class="grid gap-4 rounded-xl border border-teal-900/20 bg-white p-4 sm:grid-cols-2"
-            @submit.prevent="seed.discovery?.tasks ? showForm(true) : preview()"
+            @submit.prevent="preview(!!seed.discovery?.tasks)"
         >
             <p class="col-span-full">
                 Confirm your starting point. Studio will suggest a schedule,
@@ -295,8 +304,8 @@ function download() {
                     required
             /></label>
             <p class="col-span-full text-xs">
-                Preview sends your brief to Studio for validation. You decide
-                whether to open the result.
+                Studio validates your brief and prepares the sheet. Task
+                decisions stay in this tab until you preview the reviewed plan.
             </p>
             <button class="primary" :disabled="busy">
                 {{

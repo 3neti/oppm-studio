@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { reviewedResearch } from '@/composables/planningBrief';
+import { computed, ref, nextTick } from 'vue';
+import {
+    reviewedResearch,
+    liveResearchRows,
+} from '@/composables/planningBrief';
 import type {
     ResearchDecision,
     ResearchTask,
     DiscoveryReport,
 } from '@/composables/planningBrief';
+import type ExampleSheet from './ExampleSheet.vue';
+import LiveResearchSheet from './LiveResearchSheet.vue';
 const props = defineProps<{
     tasks: ResearchTask[];
+    elements: InstanceType<typeof ExampleSheet>['$props']['elements'];
     sources: DiscoveryReport['sources'];
     months: number;
     busy: boolean;
@@ -20,12 +26,56 @@ const editing = ref<{ index: number; task: ResearchTask }>();
 const summary = computed(() =>
     reviewedResearch(props.tasks, decisions.value, props.months),
 );
+const active = ref<number>();
+const rows = computed(() =>
+    liveResearchRows(props.tasks, decisions.value, props.months, editing.value),
+);
+const cards = ref<HTMLElement[]>([]);
+const notice = ref('');
+function selectRow(i: number, patch?: Partial<ResearchTask>) {
+    if (editing.value && editing.value.index !== i) {
+        notice.value =
+            'Save or cancel changes to task ' +
+            (editing.value.index + 1) +
+            ' before switching.';
+
+        return;
+    }
+
+    notice.value = '';
+    active.value = i;
+
+    if (patch && decisions.value[i]?.status !== 'rejected') {
+        editing.value = {
+            index: i,
+            task: { ...(editing.value?.task ?? displayed(i)), ...patch },
+        };
+    }
+
+    nextTick(() => {
+        const card = cards.value.find((el) => el.dataset.task === String(i));
+
+        if (!card) {
+            return;
+        }
+
+        const sticky = card.closest('section')?.querySelector('aside');
+        const offset = matchMedia('(min-width:1024px)').matches
+            ? 24
+            : (sticky?.getBoundingClientRect().height ?? 0) + 10;
+        window.scrollBy({
+            top: card.getBoundingClientRect().top - offset,
+            behavior: 'instant',
+        });
+    });
+}
 function displayed(i: number) {
     const decision = decisions.value[i];
 
     return decision?.status === 'modified' ? decision.task : props.tasks[i];
 }
 function decide(i: number, value?: ResearchDecision) {
+    notice.value = '';
     const next = { ...decisions.value };
 
     if (value) {
@@ -34,6 +84,7 @@ function decide(i: number, value?: ResearchDecision) {
         delete next[i];
     }
 
+    active.value = i;
     decisions.value = next;
     editing.value = undefined;
 }
@@ -55,175 +106,205 @@ function save() {
 }
 </script>
 <template>
-    <section class="space-y-3" :inert="busy">
-        <div class="rounded-xl bg-teal-950 p-4 text-white">
-            <h3 class="text-lg font-semibold">Review research tasks</h3>
-            <p class="my-1">
-                Choose each task for your {{ months }}-month plan. Expand the
-                evidence to check the agent’s reasoning.
-            </p>
-            <p role="status" class="font-semibold text-teal-100">
-                {{ summary.accepted }} accepted ·
-                {{ summary.modified }} modified ·
-                {{ summary.rejected }} rejected ·
-                {{ summary.pending }} undecided
-            </p>
-        </div>
-        <article
-            v-for="(original, i) in tasks"
-            :key="i"
-            :aria-label="'Research task ' + (i + 1)"
-            class="min-w-0 rounded-xl border bg-white p-4"
-            :class="
-                decisions[i]?.status === 'rejected'
-                    ? 'border-rose-200'
-                    : 'border-teal-900/20'
-            "
-        >
-            <div
-                class="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-700"
-            >
-                <span
-                    >Task {{ i + 1 }} · M{{ displayed(i).start_month }}–{{
-                        displayed(i).end_month
-                    }}</span
-                >
-                <span class="capitalize">{{ displayed(i).objective }}</span>
-                <span
-                    class="rounded px-2 py-1 capitalize"
-                    :class="
-                        decisions[i]?.status === 'rejected'
-                            ? 'bg-rose-100 text-rose-900'
-                            : decisions[i]
-                              ? 'bg-teal-100 text-teal-900'
-                              : 'bg-slate-100'
-                    "
-                    >{{ decisions[i]?.status ?? 'Undecided' }}</span
-                >
+    <section
+        class="min-w-0 gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(340px,32%)]"
+        :inert="busy"
+    >
+        <LiveResearchSheet
+            :elements="elements"
+            :notice="notice"
+            @select="selectRow"
+            :rows="rows"
+            :months="months"
+            :active="editing?.index ?? active"
+            :count="summary.kept.length"
+        />
+        <div class="min-w-0 space-y-3">
+            <div class="rounded-xl bg-teal-950 p-4 text-white">
+                <h3 class="text-lg font-semibold">Review research tasks</h3>
+                <p class="my-1">
+                    Choose each task for your {{ months }}-month plan. Expand
+                    the evidence to check the agent’s reasoning.
+                </p>
+                <p role="status" class="font-semibold text-teal-100">
+                    {{ summary.accepted }} accepted ·
+                    {{ summary.modified }} modified ·
+                    {{ summary.rejected }} rejected ·
+                    {{ summary.pending }} undecided
+                </p>
             </div>
-            <div class="mt-2 flex flex-wrap items-start justify-between gap-3">
-                <div class="min-w-0 flex-1 basis-96 wrap-anywhere">
-                    <h4
-                        class="font-semibold text-teal-950"
-                        :class="{
-                            'line-through': decisions[i]?.status === 'rejected',
-                        }"
+            <article
+                v-for="(original, i) in tasks"
+                :key="i"
+                ref="cards"
+                :data-task="i"
+                :data-selected="(editing?.index ?? active) === i"
+                :aria-label="'Research task ' + (i + 1)"
+                class="min-w-0 scroll-mt-[40vh] rounded-xl border bg-white p-4 data-[selected=true]:ring-2 data-[selected=true]:ring-teal-600"
+                :class="
+                    decisions[i]?.status === 'rejected'
+                        ? 'border-rose-200'
+                        : 'border-teal-900/20'
+                "
+            >
+                <div
+                    class="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-700"
+                >
+                    <span
+                        >Task {{ i + 1 }} · M{{ rows[i].from }}–{{
+                            rows[i].to
+                        }}</span
                     >
-                        {{ displayed(i).title }}
-                    </h4>
-                    <details class="mt-1 text-sm">
-                        <summary class="cursor-pointer text-teal-800">
-                            Evidence · S{{ original.source }} ·
-                            {{ sources[original.source - 1].title }}
-                        </summary>
-                        <p class="mt-2">{{ original.rationale }}</p>
-                        <p class="my-2 text-slate-600">
-                            {{ sources[original.source - 1].finding }}
-                        </p>
-                        <a
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="underline"
-                            :href="sources[original.source - 1].url"
-                            >Read source</a
-                        >
-                    </details>
-                </div>
-                <div v-if="!editing" class="flex flex-wrap gap-2">
-                    <button
-                        v-if="!decisions[i]"
-                        @click="decide(i, { status: 'accepted' })"
-                    >
-                        Accept
-                    </button>
-                    <button
-                        v-if="decisions[i]?.status !== 'rejected'"
-                        @click="
-                            editing = { index: i, task: { ...displayed(i) } }
+                    <span class="capitalize">{{ rows[i].objective }}</span>
+                    <span
+                        class="rounded px-2 py-1 capitalize"
+                        :class="
+                            decisions[i]?.status === 'rejected'
+                                ? 'bg-rose-100 text-rose-900'
+                                : decisions[i]
+                                  ? 'bg-teal-100 text-teal-900'
+                                  : 'bg-slate-100'
                         "
+                        >{{ rows[i].status }}</span
                     >
-                        Modify
-                    </button>
-                    <button
-                        v-if="decisions[i]?.status !== 'rejected'"
-                        class="text-rose-800"
-                        @click="decide(i, { status: 'rejected' })"
-                    >
-                        Reject
-                    </button>
-                    <button v-if="decisions[i]" @click="decide(i)">
-                        Reset
-                    </button>
                 </div>
-            </div>
-            <form
-                v-if="editing?.index === i"
-                class="mt-3 grid grid-cols-2 gap-3 rounded-lg bg-teal-50 p-3 sm:grid-cols-4"
-                @submit.prevent="save"
-            >
-                <label class="col-span-full"
-                    >Task title<textarea
-                        v-model="editing.task.title"
-                        rows="2"
-                        required
-                        maxlength="100"
-                    />
-                </label>
-                <label
-                    >Start month<input
-                        v-model.number="editing.task.start_month"
-                        type="number"
-                        min="1"
-                        :max="months"
-                        required
-                /></label>
-                <label
-                    >End month<input
-                        v-model.number="editing.task.end_month"
-                        type="number"
-                        :min="editing.task.start_month"
-                        :max="months"
-                        required
-                /></label>
-                <label class="col-span-2"
-                    >Objective<select v-model="editing.task.objective">
-                        <option value="readiness">Readiness</option>
-                        <option value="outcome">Outcome</option>
-                    </select></label
+                <div
+                    class="mt-2 flex flex-wrap items-start justify-between gap-3"
                 >
-                <div class="col-span-full flex flex-wrap gap-2">
-                    <button
-                        class="primary"
-                        :disabled="!editing.task.title.trim()"
-                    >
-                        Save changes</button
-                    ><button type="button" @click="editing = undefined">
-                        Cancel
-                    </button>
+                    <div class="min-w-0 flex-1 basis-96 wrap-anywhere">
+                        <h4
+                            class="font-semibold text-teal-950"
+                            :class="{
+                                'line-through':
+                                    decisions[i]?.status === 'rejected',
+                            }"
+                        >
+                            {{ rows[i].title }}
+                        </h4>
+                        <details class="mt-1 text-sm">
+                            <summary class="cursor-pointer text-teal-800">
+                                Evidence · S{{ original.source }} ·
+                                {{ sources[original.source - 1].title }}
+                            </summary>
+                            <p class="mt-2">{{ original.rationale }}</p>
+                            <p class="my-2 text-slate-600">
+                                {{ sources[original.source - 1].finding }}
+                            </p>
+                            <a
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="underline"
+                                :href="sources[original.source - 1].url"
+                                >Read source</a
+                            >
+                        </details>
+                    </div>
+                    <div v-if="!editing" class="flex flex-wrap gap-2">
+                        <button
+                            v-if="!decisions[i]"
+                            @click="decide(i, { status: 'accepted' })"
+                        >
+                            Accept
+                        </button>
+                        <button
+                            v-if="decisions[i]?.status !== 'rejected'"
+                            @click="
+                                editing = {
+                                    index: i,
+                                    task: { ...displayed(i) },
+                                }
+                            "
+                        >
+                            Modify
+                        </button>
+                        <button
+                            v-if="decisions[i]?.status !== 'rejected'"
+                            class="text-rose-800"
+                            @click="decide(i, { status: 'rejected' })"
+                        >
+                            Reject
+                        </button>
+                        <button v-if="decisions[i]" @click="decide(i)">
+                            Reset
+                        </button>
+                    </div>
                 </div>
-            </form>
-        </article>
-        <p v-if="summary.problem" role="alert" class="text-rose-800">
-            {{ summary.problem }}
-        </p>
-        <p v-else-if="summary.pending">
-            Decide on {{ summary.pending }} more
-            {{ summary.pending === 1 ? 'task' : 'tasks' }} to preview your plan.
-        </p>
-        <p v-else>
-            {{ summary.kept.length }} tasks will appear in your plan. Rejected
-            tasks are excluded.
-        </p>
-        <div class="flex flex-wrap gap-3">
-            <button :disabled="!!editing" @click="emit('back')">
-                Revise inputs</button
-            ><button
-                class="primary"
-                :disabled="!summary.ready || !!editing"
-                @click="emit('preview')"
-            >
-                {{ busy ? 'Building…' : 'Preview Day 0 OPPM' }}
-            </button>
+                <form
+                    v-if="editing?.index === i"
+                    class="mt-3 grid grid-cols-2 gap-3 rounded-lg bg-teal-50 p-3 sm:grid-cols-4"
+                    @submit.prevent="save"
+                >
+                    <label class="col-span-full"
+                        >Task title<textarea
+                            v-model="editing.task.title"
+                            rows="2"
+                            required
+                            maxlength="100"
+                        />
+                    </label>
+                    <label
+                        >Start month<input
+                            v-model.number="editing.task.start_month"
+                            type="number"
+                            min="1"
+                            :max="months"
+                            required
+                    /></label>
+                    <label
+                        >End month<input
+                            v-model.number="editing.task.end_month"
+                            type="number"
+                            :min="editing.task.start_month"
+                            :max="months"
+                            required
+                    /></label>
+                    <label class="col-span-2"
+                        >Objective<select v-model="editing.task.objective">
+                            <option value="readiness">Readiness</option>
+                            <option value="outcome">Outcome</option>
+                        </select></label
+                    >
+                    <div class="col-span-full flex flex-wrap gap-2">
+                        <button
+                            class="primary"
+                            :disabled="!editing.task.title.trim()"
+                        >
+                            Save changes</button
+                        ><button
+                            type="button"
+                            @click="
+                                editing = undefined;
+                                notice = '';
+                            "
+                        >
+                            Cancel
+                        </button>
+                    </div>
+                </form>
+            </article>
+            <p v-if="summary.problem" role="alert" class="text-rose-800">
+                {{ summary.problem }}
+            </p>
+            <p v-else-if="summary.pending">
+                Decide on {{ summary.pending }} more
+                {{ summary.pending === 1 ? 'task' : 'tasks' }} to preview your
+                plan.
+            </p>
+            <p v-else>
+                {{ summary.kept.length }} tasks will appear in your plan.
+                Rejected tasks are excluded.
+            </p>
+            <div class="flex flex-wrap gap-3">
+                <button :disabled="!!editing" @click="emit('back')">
+                    Revise inputs</button
+                ><button
+                    class="primary"
+                    :disabled="!summary.ready || !!editing"
+                    @click="emit('preview')"
+                >
+                    {{ busy ? 'Building…' : 'Preview Day 0 OPPM' }}
+                </button>
+            </div>
         </div>
     </section>
 </template>

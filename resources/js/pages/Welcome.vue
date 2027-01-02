@@ -1099,7 +1099,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
     margin: 14px auto;
     border-radius: 16px;
     border: 1px solid #d4dfda;
-    overflow: hidden;
+    overflow: clip;
     background: white;
 }
 .conversation h1 {

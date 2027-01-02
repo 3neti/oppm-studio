@@ -378,7 +378,7 @@ export type ResearchDecision =
 
 export function reviewedResearch(
     tasks: ResearchTask[],
-    decisions: Record<number, ResearchDecision>,
+    decisions: Partial<Record<number, ResearchDecision>>,
     months: number,
 ) {
     const kept: ResearchTask[] = [];
@@ -455,4 +455,71 @@ export function reviewedResearch(
         problem,
         ready: !pending && !problem,
     };
+}
+
+export function liveResearchRows(
+    tasks: ResearchTask[],
+    decisions: Partial<Record<number, ResearchDecision>>,
+    months: number,
+    editing?: { index: number; task: ResearchTask },
+) {
+    return tasks.map((original, index) => {
+        const decision = decisions[index];
+        const saved =
+            decision?.status === 'modified' ? decision.task : original;
+        const edit = editing?.index === index ? editing.task : undefined;
+        const draft = edit ?? saved;
+        const valid =
+            Number.isInteger(draft.start_month) &&
+            Number.isInteger(draft.end_month) &&
+            draft.start_month >= 1 &&
+            draft.start_month <= draft.end_month &&
+            draft.end_month <= months;
+        const from = valid ? draft.start_month : saved.start_month;
+        const to = valid ? draft.end_month : saved.end_month;
+        const status = edit ? 'editing' : (decision?.status ?? 'undecided');
+
+        return {
+            status,
+            title: draft.title.trim() || saved.title,
+            objective: draft.objective,
+            valid,
+            from,
+            to,
+            periods:
+                status === 'rejected'
+                    ? []
+                    : Array.from({ length: to - from + 1 }, (_, i) => from + i),
+        } as const;
+    });
+}
+
+// Use the original range throughout a drag so reversing direction is lossless.
+export function researchRange(
+    from: number,
+    to: number,
+    anchor: number,
+    month: number,
+    months: number,
+) {
+    const end = Math.max(1, Math.min(months, month));
+
+    if (anchor < from || anchor > to) {
+        return {
+            start_month: Math.min(anchor, end),
+            end_month: Math.max(anchor, end),
+        };
+    }
+
+    if (from !== to && anchor === from) {
+        return { start_month: Math.min(end, to), end_month: to };
+    }
+
+    if (from !== to && anchor === to) {
+        return { start_month: from, end_month: Math.max(from, end) };
+    }
+
+    const shift = Math.max(1 - from, Math.min(months - to, end - anchor));
+
+    return { start_month: from + shift, end_month: to + shift };
 }

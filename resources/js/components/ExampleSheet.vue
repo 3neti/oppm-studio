@@ -28,5 +28,6 @@ defineProps<{
         >
             {{ item.text }}
         </component>
+        <slot />
     </svg>
 </template>
