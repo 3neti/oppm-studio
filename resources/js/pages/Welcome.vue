@@ -144,6 +144,14 @@ function pauseConversation() {
     nextTick(() => document.getElementById('opening-goal')?.focus());
 }
 const interpretation = computed(() => wigSuggestion(openingGoal.value.trim()));
+const useBrief = computed(
+    () =>
+        !housing.value &&
+        !interpretation.value &&
+        (!setupVersion.value ||
+            openingGoal.value.trim() !== setupGoal.value.trim() ||
+            !!briefSeed.value),
+);
 const tour = ref<InstanceType<typeof DayZeroWalkthrough>>();
 const index = ref(0);
 const choices = ref<HTMLDivElement>();
@@ -481,7 +489,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
             v-show="!planning"
             v-if="orders"
             class="wrap mt-5 rounded-2xl border border-teal-900/15 bg-[#edf6f1] p-5 sm:p-7"
-            @submit.prevent="startConversation()"
+            @submit.prevent="startConversation(useBrief)"
         >
             <label
                 for="opening-goal"
@@ -508,7 +516,7 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                             ? briefSeed
                                 ? 'Resume my brief'
                                 : 'Resume my plan'
-                            : housing
+                            : housing || useBrief
                               ? 'Start planning brief'
                               : 'Let’s build your plan'
                     }}
@@ -529,17 +537,20 @@ function openExample(action: 'blank' | 'explore' | 'mine') {
                           ' in ' +
                           spanLabel(housing.duration) +
                           '. Start to send your goal to Studio for assessment.'
-                        : interpretation?.summary ||
-                          'Start with one sentence. We’ll build your printable plan one question at a time.'
+                        : openingGoal.trim() && useBrief
+                          ? 'Start to send your goal to Studio. Review the questions, then build an editable Day 0 draft.'
+                          : interpretation?.summary ||
+                            'Start with one sentence. We’ll build your printable plan one question at a time.'
                 }}
             </p>
             <button
-                v-if="openingGoal.trim() && !housing"
+                v-if="openingGoal.trim() && !housing && !useBrief"
                 type="button"
                 class="mt-3 text-sm font-semibold text-teal-900 underline"
                 @click="startConversation(true)"
             >
-                Explore an unfamiliar goal · Send to Studio for discovery
+                Plan with Studio · Send this goal for assessment and a Day 0
+                draft
             </button>
             <button
                 v-if="

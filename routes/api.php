@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\GoalPlanController;
 use App\Http\Controllers\PlanningAssessmentController;
 use App\Http\Controllers\PlanningPreviewController;
 use Illuminate\Support\Facades\Route;
@@ -9,3 +10,6 @@ Route::post('v1/planning/assess', PlanningAssessmentController::class)
     ->name('planning.assess');
 
 Route::post('v1/planning/preview', PlanningPreviewController::class)->middleware('throttle:15,1,planpreview')->name('planning.preview');
+
+Route::post('v1/planning/draft', GoalPlanController::class)
+    ->middleware('throttle:15,1,goaldraft')->name('planning.draft');

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
+import GoalDraft from '@/components/GoalDraft.vue';
 import ProvisionalPreview from '@/components/ProvisionalPreview.vue';
 import ResearchHandoff from '@/components/ResearchHandoff.vue';
 import { downloadBlob } from '@/composables/organizationProfiles';
@@ -15,6 +16,7 @@ import type {
 } from '@/composables/planningBrief';
 import { assess } from '@/routes/planning';
 const props = defineProps<{ seed: PlanningBrief; hasWork: boolean }>();
+const building = ref(false);
 const answers = ref<BriefAnswers>({});
 type Assessment = {
     brief: PlanningBrief;
@@ -41,6 +43,11 @@ const questions = computed(() => assessment.value?.questions ?? []);
 const index = ref(0);
 const current = computed(() => questions.value[index.value]);
 const field = ref('');
+const unsaved = computed(
+    () =>
+        current.value &&
+        field.value.trim() !== (answers.value[current.value.key] ?? ''),
+);
 const heading = ref<HTMLElement>();
 const brief = computed(
     () => assessment.value?.brief ?? { goal: props.seed.goal },
@@ -190,12 +197,29 @@ function download() {
             </button>
         </p>
         <p v-if="!assessment && busy" role="status">Assessing your goal…</p>
-        <template v-if="assessment">
+        <GoalDraft
+            v-if="building && assessment"
+            :brief="brief"
+            :has-work="hasWork"
+            @back="building = false"
+        />
+        <template v-else-if="assessment">
             <section :inert="busy">
                 <p
                     class="mb-2 text-xs font-bold tracking-widest text-teal-700 uppercase"
                 >
                     Planning brief · {{ missing.length }} open
+                </p>
+                <button
+                    type="button"
+                    class="primary mb-4"
+                    :disabled="busy || !!unsaved"
+                    @click="building = true"
+                >
+                    Build Day 0 OPPM
+                </button>
+                <p v-if="unsaved" class="mb-3 text-sm text-teal-800">
+                    Select Continue to include this answer in your draft.
                 </p>
                 <h2
                     ref="heading"
@@ -402,8 +426,8 @@ function download() {
                 </div>
                 <p class="mt-4 text-xs">
                     Continue sends your brief to Studio for assessment. Answers
-                    stay in this tab. Download before leaving. A brief is input
-                    for planning and cannot be imported as a finished OPPM.
+                    stay in this tab. Download before leaving. Build Day 0 to
+                    review a proposed schedule and download an editable plan.
                 </p>
                 <div class="mt-3 flex flex-wrap items-center gap-3">
                     <button type="button" class="primary" @click="download">
