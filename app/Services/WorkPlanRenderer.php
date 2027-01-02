@@ -64,12 +64,12 @@ class WorkPlanRenderer
         return $pdf->Output('', 'S');
     }
 
-    public function annotatedMap(OppmData $plan, array $mapping, bool $store, ?int $task): string
+    public function annotatedMap(OppmData $plan, array $mapping, bool $store, ?int $task, bool $presenter = false): string
     {
         $pdf = $this->document(true);
         $fonts = $this->registerFonts($pdf);
         $this->sheet($pdf, $plan, $fonts, true, false, false, true);
-        (new AnnotatedExecutionMap($pdf, $fonts ? 'arimo' : 'helvetica'))->draw($plan, $mapping, $store, $task);
+        (new AnnotatedExecutionMap($pdf, $fonts ? 'arimo' : 'helvetica'))->draw($plan, $mapping, $store, $task, $presenter);
 
         return $pdf->Output('', 'S');
     }

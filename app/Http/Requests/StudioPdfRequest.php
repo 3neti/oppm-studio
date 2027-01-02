@@ -24,6 +24,7 @@ class StudioPdfRequest extends FormRequest
         if ($this->routeIs('studio.pdf') && $this->has('execution_map')) {
             return [
                 'execution_map' => 'required|accepted',
+                'copy' => 'sometimes|string|in:board,presenter,pair,annotated',
                 'revision' => 'required|string|size:64',
                 'map_day' => 'sometimes|integer|in:1,14,21',
                 'download' => 'sometimes|boolean',

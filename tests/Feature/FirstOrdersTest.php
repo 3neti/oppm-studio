@@ -381,3 +381,35 @@ it('prints all four disciplines on the selected A3 snapshot without changing the
     $this->get(route('studio.pdf', $options + ['map_day' => 14]))->assertUnprocessable();
     $this->get(route('studio.pdf', $options + ['download' => 1]))->assertOk();
 });
+
+it('separates board sheets and private presenter cues in the same A3 review bundle', function (): void {
+    $this->withoutVite();
+    $this->post(route('studio.startExample', 'orders-14'))->assertRedirect(route('studio'));
+    $revision = $this->get(route('studio'))->inertiaProps('revision');
+    $options = ['execution_map' => 1, 'revision' => $revision, 'map_day' => 21];
+    $this->get(route('studio.pdf', $options + ['copy' => 'unknown']))->assertSessionHasErrors('copy');
+    $bundle = $this->get(route('studio.pdf', $options + ['copy' => 'pair']))->assertOk()->assertHeader('Content-Type', 'application/zip');
+    $path = tempnam(sys_get_temp_dir(), 'copies');
+    try {
+        file_put_contents($path, $bundle->getContent());
+        $zip = new ZipArchive;
+        expect($zip->open($path))->toBeTrue()->and($zip->numFiles)->toBe(2);
+        foreach (['board', 'presenter'] as $i => $copy) {
+            $file = $zip->getFromIndex($i);
+            $single = $this->get(route('studio.pdf', $options + ['copy' => $copy]))->assertOk()->getContent();
+            $text = str_replace("\0", '', pdfPageCommands($file));
+            expect($zip->getNameIndex($i))->toContain($copy)
+                ->and(preg_match_all('~/Type\s*/Page\b~', $file))->toBe(1)
+                ->and($text)->toContain('Day 21 of 30')->toEqual(str_replace("\0", '', pdfPageCommands($single)));
+            if ($copy === 'board') {
+                expect($text)->not->toContain('PRIVATE SPEAKING CUE', 'Ask Ana and Cara', 'Wildly important goal');
+            } else {
+                expect($text)->toContain('PRIVATE SPEAKING CUE', 'Ask Ana and Cara', 'Wildly important goal');
+            }
+        }
+        $zip->close();
+    } finally {
+        unlink($path);
+    }
+    expect($this->get(route('studio'))->inertiaProps('revision'))->toBe($revision);
+});

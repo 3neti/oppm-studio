@@ -35,6 +35,7 @@ use App\Http\Requests\StudioYamlRequest;
 use App\Services\BoardBrand;
 use App\Services\BoardMeetingPdf;
 use App\Services\BoardSnapshot;
+use App\Services\ExecutionCopies;
 use App\Services\ExecutiveNarrative;
 use App\Services\LocalProjects;
 use App\Services\OppmYamlLoader;
@@ -1652,7 +1653,7 @@ class StudioController extends Controller
         return response()->json(['pdf' => base64_encode($pdf), 'filename' => $filename, 'facts' => $facts], 200, ['Cache-Control' => 'private, no-store']);
     }
 
-    public function pdf(StudioPdfRequest $request, StudioExamples $examples): Response|JsonResponse
+    public function pdf(StudioPdfRequest $request, StudioExamples $examples, ExecutionCopies $copies): Response|JsonResponse
     {
         if ($request->has('revision') && $request->validated('revision') !== hash('sha256', $this->draftPayload())) {
             abort(409, 'The session changed. Refresh Studio before exporting.');
@@ -1725,13 +1726,8 @@ class StudioController extends Controller
                 $day = $request->integer('map_day');
                 $plan = $examples->plan(array_search($day, ['orders' => 1] + StudioExamples::REVIEWS, true));
             }
-            $filename = $this->pdfName($plan).'-day-'.$this->builder->headerFields($plan)['day'].'-execution-map-A3.pdf';
 
-            return response($this->renderer->annotatedMap($plan, $mapping, $store, $store ? 8 : ($task === false ? null : $task)), 200, [
-                'Content-Type' => 'application/pdf',
-                'Cache-Control' => 'private, no-store',
-                'Content-Disposition' => $disposition.'; filename="'.$filename.'"',
-            ]);
+            return $copies->export($plan, $mapping, $store, $store ? 8 : ($task === false ? null : $task), $this->pdfName($plan), $request->validated('copy', 'annotated'), $disposition);
         }
         $meeting = null;
         $summaryOnly = false;

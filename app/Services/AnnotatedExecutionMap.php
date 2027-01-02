@@ -40,13 +40,13 @@ final class AnnotatedExecutionMap
         $this->badge($number, $x, $y);
     }
 
-    public function draw(OppmData $plan, array $mapping, bool $store, ?int $task): void
+    public function draw(OppmData $plan, array $mapping, bool $store, ?int $task, bool $presenter = false): void
     {
         $pdf = $this->pdf;
-        $pdf->SetTitle('Execution Map · '.$plan->project().' · '.$plan->header->date);
+        $pdf->SetTitle(($presenter ? 'Private presenter copy · ' : 'Execution Map · ').$plan->project().' · '.$plan->header->date);
         $pdf->SetFillColor(...self::INK);
         $pdf->Rect(0, 0, 1191, 54, 'F');
-        $this->text(28, 13, 220, 28, 'EXECUTION MAP', 18, true, [255, 255, 255]);
+        $this->text(28, 13, 220, 28, $presenter ? 'PRIVATE   /   PRESENTER' : 'EXECUTION MAP', $presenter ? 15 : 18, true, [255, 255, 255]);
         $this->text(253, 16, 610, 27, $plan->project(), 14, true, [209, 239, 231]);
         $this->text(950, 17, 215, 24, $plan->header->date, 13, true, [255, 255, 255]);
         $pdf->SetFillColor(242, 247, 246);
@@ -99,6 +99,17 @@ final class AnnotatedExecutionMap
         }
         $pdf->SetDrawColor(...self::INK);
         $pdf->Line(28, 788, 1164, 788);
+        if ($presenter) {
+            $cue = $store ? match ($plan->header->date) {
+                'Day 1 of 30' => 'Ask Ana and Dan how they will verify paid orders and spending before the Day 14 review.',
+                'Day 14 of 30' => 'Ask for afternoon coverage through Day 21. What will Ben and Ana report if replies improve but sales still lag?',
+                default => 'Ask Ana and Cara what failed at checkout. Can the team sustain the order pace needed by Day 30?',
+            } : ($mapping['decision'] ?? 'Which result needs a decision today? Confirm the owner, evidence and review date before closing.');
+            $this->text(28, 799, 184, 26, 'PRIVATE SPEAKING CUE', 11, true, self::COLORS[4]);
+            $this->text(218, 798, 940, 34, $cue, 12, true);
+
+            return;
+        }
         $this->text(28, 801, 865, 28, 'OPPM STUDIO    /    Follow the numbered markers from the goal to the next commitment.', 11, true);
         $this->text(950, 801, 220, 28, 'A3    /    ANNOTATED COPY', 11, true);
     }

@@ -3,6 +3,7 @@ import { X } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import type { BoardDecision } from '@/components/BoardDecisions.vue';
 import BoardFollowUp from '@/components/BoardFollowUp.vue';
+import BoardRehearsal from '@/components/BoardRehearsal.vue';
 import ExecutionExceptions from '@/components/ExecutionExceptions.vue';
 import ExecutionMeasures from '@/components/ExecutionMeasures.vue';
 import ExecutionMeeting from '@/components/ExecutionMeeting.vue';
@@ -76,10 +77,22 @@ const comparisons = computed(
 );
 const step = defineModel<number>({ required: true });
 const day = defineModel<ReviewDay>('day', { required: true });
-const printUrl = (download: boolean) =>
+const copies = [
+    { key: 'board', title: 'Board', description: 'Clean OPPM' },
+    {
+        key: 'presenter',
+        title: 'Presenter',
+        description: 'Private · annotations and cue',
+    },
+] as const;
+const printUrl = (
+    download: boolean,
+    copy: 'annotated' | 'board' | 'presenter' | 'pair' = 'annotated',
+) =>
     pdf.url({
         query: {
             execution_map: 1,
+            copy,
             revision: props.revision,
             download: download ? 1 : 0,
             ...(props.reviews ? { map_day: day.value } : {}),
@@ -488,22 +501,52 @@ const currentStop = computed(() => {
             class="my-3 rounded-lg border border-teal-800/20 bg-white p-3 text-xs"
         >
             <h3 class="font-bold">
-                Annotated A3 · {{ guide?.cutoff ?? 'Day ' + day }}
+                A3 review copies · {{ guide?.cutoff ?? 'Day ' + day }}
             </h3>
-            <div class="mt-2 grid grid-cols-2 gap-2 text-center font-semibold">
-                <a
-                    :href="printUrl(false)"
-                    target="_blank"
-                    rel="noopener"
-                    class="rounded-lg border border-teal-800 py-2"
-                    >Preview A3 ↗</a
-                >
-                <a
-                    :href="printUrl(true)"
-                    class="rounded-lg bg-teal-800 py-2 text-white"
-                    >Download A3</a
-                >
+            <div
+                v-for="item in copies"
+                :key="item.key"
+                class="my-2 rounded-lg border border-teal-900/15 p-2"
+            >
+                <strong class="text-sm">{{ item.title }}</strong>
+                <p class="mb-2 text-slate-600">{{ item.description }}</p>
+                <div class="grid grid-cols-2 gap-2 text-center font-semibold">
+                    <a
+                        :href="printUrl(false, item.key)"
+                        :aria-label="'Preview ' + item.title + ' PDF'"
+                        target="_blank"
+                        rel="noopener"
+                        class="rounded-md border border-teal-800 py-2"
+                        >Preview ↗</a
+                    >
+                    <a
+                        :href="printUrl(true, item.key)"
+                        :aria-label="'Download ' + item.title + ' PDF'"
+                        class="rounded-md bg-teal-800 py-2 text-white"
+                        >Download</a
+                    >
+                </div>
             </div>
+            <a
+                :href="printUrl(true, 'pair')"
+                class="block rounded-lg bg-teal-950 px-2 py-3 text-center font-semibold text-white"
+                >Download both (.zip)</a
+            >
+            <p class="my-2 text-amber-900">
+                The ZIP includes private cues. Share only the board PDF with
+                attendees.
+            </p>
+            <details class="border-t border-teal-900/15 pt-2">
+                <summary class="cursor-pointer font-semibold">
+                    Annotated map without cues
+                </summary>
+                <div class="mt-2 flex justify-between underline">
+                    <a :href="printUrl(false)" target="_blank" rel="noopener"
+                        >Preview A3 ↗</a
+                    >
+                    <a :href="printUrl(true)">Download A3</a>
+                </div>
+            </details>
         </section>
         <template v-if="stop !== null">
             <PresentationControls
@@ -521,6 +564,14 @@ const currentStop = computed(() => {
                 @navigate="stop = $event"
                 ><slot
             /></PresentationControls>
+            <BoardRehearsal
+                :steps="briefing"
+                :step="stop"
+                @navigate="
+                    stop = $event;
+                    overview = false;
+                "
+            />
             <p class="mb-3 text-xs font-semibold text-teal-800">
                 {{ guide?.cutoff ?? 'Day 14 simulation' }} · Five-minute board
                 report
