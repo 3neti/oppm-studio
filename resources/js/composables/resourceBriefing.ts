@@ -12,6 +12,7 @@ export function resourceLine(state: ResourceHistory, status: Status) {
         state.plan.tasks.length <= 4
             ? state.plan.tasks.map((t) => 'T' + (t.index + 1)).join('/')
             : state.plan.tasks.length + ' selected tasks';
+
     return `P${latest.period} resources · ${tasks}  |  ${fmt(current.actual)} of ${fmt(current.budget)} ${state.plan.unit} used  |  ${fmt(current.remaining)} left  |  ${status.status}  |  Forecast P${current.forecast} / target P${state.plan.deadline}`;
 }
 export function resourceMarks(
@@ -88,9 +89,11 @@ export function resourceBriefing(
     const audience = [
         status.status,
         movement,
-        plan.capacity + ' ' + plan.unit + ' per period',
+        status.capacity + ' ' + plan.unit + ' per period',
         fmt(current.remaining) + ' ' + plan.unit + ' left',
-        'Confirm scope and costs separately.',
+        approval.funding
+            ? `+${approval.funding.currency} ${approval.funding.cost} · R ${approval.funding.responsible} / A ${approval.funding.accountable}`
+            : 'Confirm scope and costs separately.',
         owners,
         'Target P' + plan.deadline,
     ];

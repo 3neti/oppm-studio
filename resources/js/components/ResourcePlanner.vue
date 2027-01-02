@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue';
 import {
     capacityForecast,
+    resourcePlanAt,
+    revisedBudget,
     approveResourcePlan,
     saveResourceReport,
     resourceStatus,
@@ -79,9 +81,13 @@ const period = ref(1),
 const saved = computed(() =>
     props.history ? resourceStatus(props.history) : null,
 );
+const spent = ref<number | string>('');
+const extraWorked = ref<number | string>('');
 function selectPeriod(p: number) {
     period.value = p;
     const row = props.history?.reports.find((r) => r.period === p);
+    spent.value = row?.execution?.spent ?? '';
+    extraWorked.value = row?.execution?.extraWorked ?? '';
     work.value = plan.value.tasks.map((_, i) =>
         row ? { ...row.work[i] } : { actual: NaN, remaining: NaN },
     );
@@ -114,6 +120,18 @@ function report() {
     const next = saveResourceReport(state, {
         period: period.value,
         work: work.value,
+        ...(state.approval?.funding && period.value > state.approval.period
+            ? {
+                  execution: {
+                      spent:
+                          typeof spent.value === 'number' ? spent.value : NaN,
+                      extraWorked:
+                          typeof extraWorked.value === 'number'
+                              ? extraWorked.value
+                              : NaN,
+                  },
+              }
+            : {}),
     });
 
     if (
@@ -167,6 +185,7 @@ function withdraw() {
         emit('save', { ...props.history!, approval: undefined });
     }
 }
+const funding = computed(() => props.history?.approval?.funding);
 const proposed = computed(() => saved.value?.trial ?? trial.value);
 const owner = (code: string) =>
     props.roles.find((r) => r.code === code)?.name ?? code;
@@ -261,15 +280,21 @@ const owner = (code: string) =>
         </template>
         <template v-else>
             <p>
-                {{ plan.capacity }} {{ plan.unit }} per period · Target P{{
-                    days
-                }}
+                {{ saved?.capacity ?? plan.capacity }} {{ plan.unit }} per
+                period · Target P{{ days }}
             </p>
             <section
                 v-if="saved"
                 aria-label="Resource forecast"
                 class="space-y-1 rounded-lg p-3"
-                :class="saved.current.feasible ? 'bg-teal-100' : 'bg-amber-100'"
+                :class="
+                    saved.current.feasible &&
+                    (!funding ||
+                        saved.pending ||
+                        (saved.execution && saved.execution.balance >= 0))
+                        ? 'bg-teal-100'
+                        : 'bg-amber-100'
+                "
             >
                 <strong>{{ saved.status }}</strong>
                 <p>
@@ -290,11 +315,73 @@ const owner = (code: string) =>
                         plan.tasks[i].end
                     }}
                 </p>
-                <p v-if="saved.baseline && !saved.pending">
+                <p v-if="saved.baseline && !saved.pending && !funding">
                     {{ saved.current.remaining ? 'Estimated' : 'Reported' }}
                     savings · {{ fmt(saved.saved) }} of
                     {{ fmt(saved.baseline.remaining - saved.trial!.remaining) }}
                     {{ plan.unit }}
+                </p>
+            </section>
+            <section
+                v-if="
+                    funding && saved?.execution && saved.baseline && saved.trial
+                "
+                class="space-y-2 rounded-lg border border-slate-300 bg-white p-3"
+                aria-label="Funded execution"
+            >
+                <h3 class="font-bold">
+                    Option {{ funding.option }} · Execution through P{{
+                        saved.latest.period
+                    }}
+                </h3>
+                <div class="grid grid-cols-3 gap-2 rounded-md bg-slate-100 p-2">
+                    <p>
+                        Original<br /><b>P{{ saved.baseline.forecast }}</b>
+                    </p>
+                    <p>
+                        Approved<br /><b>P{{ saved.trial.forecast }}</b>
+                    </p>
+                    <p>
+                        Latest<br /><b>P{{ saved.current.forecast }}</b>
+                    </p>
+                </div>
+                <p>
+                    <b>{{
+                        saved.execution.onSchedule
+                            ? 'On schedule'
+                            : 'Schedule still late'
+                    }}</b>
+                    · {{ fmt(saved.execution.worked) }} of
+                    {{ fmt(saved.execution.planned) }} planned
+                    {{ plan.unit }} worked since approval
+                </p>
+                <p>
+                    Added staff · {{ fmt(saved.execution.extraWorked) }} of
+                    {{ fmt(saved.execution.allowance) }} {{ plan.unit }} used to
+                    date
+                </p>
+                <p>
+                    Added funding · {{ funding.currency }}
+                    {{ saved.execution.spent }} spent of
+                    {{ funding.cost }} approved
+                </p>
+                <p>
+                    {{ funding.currency }}
+                    {{ Math.abs(saved.execution.balance) }}
+                    {{
+                        saved.execution.balance < 0
+                            ? 'over budget'
+                            : 'remaining'
+                    }}
+                </p>
+                <p>
+                    {{ owner(funding.responsible) }} ·
+                    {{
+                        saved.execution.onSchedule
+                            ? 'Verify delivery and costs'
+                            : 'Review missed tasks and reforecast'
+                    }}
+                    with {{ owner(funding.accountable) }}.
                 </p>
             </section>
             <section
@@ -375,10 +462,73 @@ const owner = (code: string) =>
                         /></label>
                     </div>
                 </div>
+                <fieldset
+                    v-if="
+                        history.approval?.funding &&
+                        period > history.approval.period
+                    "
+                    class="my-3 space-y-2 rounded-lg bg-white p-3"
+                >
+                    <legend class="font-bold">
+                        Since approval · cumulative
+                    </legend>
+                    <label
+                        >Added staffing used ({{ plan.unit }})<input
+                            type="number"
+                            min="0"
+                            step="any"
+                            aria-label="Added staffing used"
+                            v-model.number="extraWorked"
+                    /></label>
+                    <p>Include these units in the task actuals above.</p>
+                    <label
+                        >Added funding spent ({{
+                            history.approval.funding.currency
+                        }})<input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            aria-label="Added funding spent"
+                            v-model.number="spent"
+                    /></label>
+                </fieldset>
                 <button class="primary" @click="run(report)">
                     Save report
                 </button>
             </details>
+            <section
+                v-if="funding && saved?.base && saved.baseline && saved.trial"
+                class="space-y-2 rounded-lg border border-teal-700 bg-white p-4"
+            >
+                <h3 class="font-bold text-teal-900">
+                    Option {{ funding.option }} approved · {{ funding.name }}
+                </h3>
+                <p>
+                    Decision P{{ saved.base.period }} · Forecast P{{
+                        saved.baseline.forecast
+                    }}
+                    → P{{ saved.trial.forecast }}
+                </p>
+                <p>
+                    {{ funding.staffing }} · P{{ saved.base.period + 1 }}–P{{
+                        plan.deadline
+                    }}
+                </p>
+                <p>
+                    Capacity · {{ plan.capacity }} → {{ saved.capacity }}
+                    {{ plan.unit }} per period
+                </p>
+                <p>
+                    Resource budget · {{ funding.currency }}
+                    {{ funding.startingBudget }} + {{ funding.cost }} =
+                    <b>{{ revisedBudget(funding) }}</b>
+                </p>
+                <p>
+                    Responsible · {{ owner(funding.responsible)
+                    }}<br />Accountable · {{ owner(funding.accountable) }}
+                </p>
+                <p>{{ funding.risk }} risk · {{ funding.reason }}</p>
+            </section>
             <div v-if="saved" class="flex flex-wrap items-center gap-1">
                 History
                 <button
@@ -386,7 +536,10 @@ const owner = (code: string) =>
                     :key="r.period"
                     @click="selectPeriod(r.period)"
                 >
-                    P{{ r.period }} → P{{ capacityForecast(plan, r).forecast }}
+                    P{{ r.period }} → P{{
+                        capacityForecast(resourcePlanAt(history, r.period), r)
+                            .forecast
+                    }}
                 </button>
             </div>
             <section
@@ -412,6 +565,8 @@ const owner = (code: string) =>
                 <ResourceAgent
                     v-if="!history.approval"
                     :history="history"
+                    :roles="roles"
+                    @save="emit('save', $event)"
                     :project="project"
                     @stage="
                         (values, note) => {
@@ -470,10 +625,10 @@ const owner = (code: string) =>
                     </details>
                 </div>
                 <p v-else>Check savings against remaining effort.</p>
-                <button v-if="history.approval" @click="withdraw">
+                <button v-if="history.approval && !funding" @click="withdraw">
                     Withdraw recovery
                 </button>
-                <template v-else-if="trial?.feasible"
+                <template v-else-if="!history.approval && trial?.feasible"
                     ><label
                         >Verification plan<textarea
                             v-model="basis"

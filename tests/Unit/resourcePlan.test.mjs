@@ -19,6 +19,8 @@ import {
     approveResourcePlan,
     saveResourceReport,
     resourceStatus,
+    resourcePlanAt,
+    revisedBudget,
 } from '../../resources/js/composables/resourcePlan.ts';
 
 const schema = (name) =>
@@ -180,6 +182,168 @@ for (const [file, unit, capacity, period, data] of examples) {
                 .options[1].eligible,
             false,
         );
+        const {
+            name,
+            cost,
+            staffing,
+            extraCapacity,
+            risk,
+            reason,
+            proposal: paid,
+        } = comparison.options[2];
+        const funding = {
+            name,
+            cost,
+            staffing,
+            extraCapacity,
+            risk,
+            reason,
+            option: 'C',
+            currency: 'USD',
+            startingBudget: 1000,
+            responsible: plan.tasks[0].owner,
+            accountable: 'PL',
+        };
+        const decision = {
+            period,
+            savings: paid.savings,
+            basis: paid.verification,
+            funding,
+        };
+        const funded = approveResourcePlan(state, decision);
+        assert.equal(revisedBudget(funding), 1000 + cost);
+        assert.equal(resourcePlanAt(funded, period).capacity, capacity);
+        assert.equal(resourceStatus(funded).capacity, capacity + extraCapacity);
+        assert.equal(resourceStatus(funded).baseline.forecast, deadline + 1);
+        assert.equal(resourceStatus(funded).current.forecast, deadline);
+        assert.throws(() => approveResourcePlan(funded, decision));
+        assert.throws(() => saveResourceReport(funded, first));
+
+        for (const patch of [
+            { cost: -1 },
+            { extraCapacity: 0 },
+            { startingBudget: -10 },
+            { responsible: '' },
+            { accountable: '' },
+            { currency: 'bad' },
+        ]) {
+            assert.throws(() =>
+                validateHistory({
+                    ...funded,
+                    approval: {
+                        ...decision,
+                        funding: { ...funding, ...patch },
+                    },
+                }),
+            );
+        }
+
+        const future = {
+            period: period + 1,
+            work: first.work.map((w, i) => ({
+                ...w,
+                actual: w.actual + (i ? 0 : capacity + extraCapacity),
+            })),
+        };
+        assert.throws(() => saveResourceReport(state, future));
+        const reported = saveResourceReport(funded, future);
+        assert.equal(resourceStatus(reported).pending, false);
+        assert.equal(
+            resourceStatus(reported).status,
+            'Funding actuals missing',
+        );
+        const [entries, extraWorked, spent, forecast] = {
+            'housing-18-months': [
+                [
+                    [74, 26],
+                    [12, 24],
+                ],
+                2,
+                400,
+                18,
+            ],
+            shirts: [
+                [
+                    [23, 25],
+                    [6, 6],
+                ],
+                1,
+                15,
+                30,
+            ],
+            'web-app': [
+                [
+                    [6, 0],
+                    [7, 1],
+                ],
+                1,
+                1500,
+                7,
+            ],
+        }[file];
+        const follow = {
+            period: period + 1,
+            work: entries.map(([actual, remaining]) => ({ actual, remaining })),
+            execution: { spent, extraWorked },
+        };
+        const tracked = saveResourceReport(funded, follow);
+        const check = resourceStatus(tracked);
+        assert.equal(check.current.forecast, forecast);
+        assert.equal(check.execution.onSchedule, forecast === deadline);
+        assert.equal(check.execution.balance, cost - spent);
+        assert.equal(check.execution.worked, capacity + extraWorked);
+        assert.equal(check.execution.planned, capacity + extraCapacity);
+        assert.equal(
+            check.status,
+            forecast === deadline
+                ? 'Schedule recovered'
+                : 'Intervention needed',
+        );
+        assert.throws(() => saveResourceReport(state, follow));
+
+        for (const invalid of [
+            { spent: -1 },
+            { spent: 1.234 },
+            { extraWorked: 0 },
+            { extraWorked: extraCapacity + 1 },
+        ]) {
+            assert.throws(() =>
+                saveResourceReport(funded, {
+                    ...follow,
+                    execution: { ...follow.execution, ...invalid },
+                }),
+            );
+        }
+
+        const later = { ...follow, period: period + 2 };
+
+        for (const invalid of [{ spent: spent - 1 }, { extraWorked: 0 }]) {
+            assert.throws(() =>
+                saveResourceReport(tracked, {
+                    ...later,
+                    execution: { ...follow.execution, ...invalid },
+                }),
+            );
+        }
+
+        const excess = saveResourceReport(tracked, {
+            ...later,
+            execution: { extraWorked, spent: cost + 1 },
+        });
+        assert.equal(resourceStatus(excess).execution.balance, -1);
+        assert.equal(
+            resourceStatus(excess).status,
+            'Recovery spending over budget',
+        );
+        const exported = packResources('oppm: {}', {
+            project,
+            history: tracked,
+        });
+        assert.ok(
+            resources(loadAll(exported)[1]),
+            JSON.stringify(resources.errors),
+        );
+        assert.deepEqual(unpackResources(exported).bundle.history, tracked);
         const raw = sample('proposal');
         assert.ok(recovery(load(raw)));
         const preview = previewResourceProposal(raw, project, state);

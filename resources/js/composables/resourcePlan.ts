@@ -13,8 +13,30 @@ export type ResourcePlan = {
     tasks: ResourceTask[];
 };
 export type Work = { actual: number; remaining: number };
-export type ResourceReport = { period: number; work: Work[] };
-export type Approval = { period: number; savings: number[]; basis: string };
+export type ResourceReport = {
+    execution?: { spent: number; extraWorked: number };
+    period: number;
+    work: Work[];
+};
+export type Funding = {
+    option: string;
+    name: string;
+    currency: string;
+    startingBudget: number;
+    cost: number;
+    extraCapacity: number;
+    responsible: string;
+    accountable: string;
+    staffing: string;
+    risk: string;
+    reason: string;
+};
+export type Approval = {
+    funding?: Funding;
+    period: number;
+    savings: number[];
+    basis: string;
+};
 export type ResourceHistory = {
     plan: ResourcePlan;
     reports: ResourceReport[];
@@ -161,15 +183,73 @@ export function capacityForecast(
     };
 }
 
+export function resourcePlanAt(state: ResourceHistory, period: number) {
+    const decision = state.approval;
+
+    return decision?.funding && period > decision.period
+        ? {
+              ...state.plan,
+              capacity: state.plan.capacity + decision.funding.extraCapacity,
+          }
+        : state.plan;
+}
+export function revisedBudget(f: Funding) {
+    return (
+        (Math.round(f.startingBudget * 100) + Math.round(f.cost * 100)) / 100
+    );
+}
+function checkFunding(f: Funding) {
+    requireShape(f, [
+        'option',
+        'name',
+        'currency',
+        'startingBudget',
+        'cost',
+        'extraCapacity',
+        'responsible',
+        'accountable',
+        'staffing',
+        'risk',
+        'reason',
+    ]);
+    const text = (s: string, n: number) =>
+        typeof s === 'string' && s.trim() && s.length <= n;
+    const money = (n: number) => valid(n) && Number(n.toFixed(2)) === n;
+
+    if (
+        !text(f.option, 1) ||
+        !/[A-D]/.test(f.option) ||
+        !text(f.name, 40) ||
+        !text(f.currency, 3) ||
+        !/[A-Z]{3}/.test(f.currency) ||
+        !money(f.cost) ||
+        !money(f.startingBudget) ||
+        !valid(f.extraCapacity) ||
+        !(f.cost || f.extraCapacity) ||
+        !text(f.responsible, 32) ||
+        !text(f.accountable, 32) ||
+        !text(f.staffing, 100) ||
+        !['Low', 'Moderate', 'High'].includes(f.risk) ||
+        !text(f.reason, 180)
+    ) {
+        throw new Error(
+            'Check the funding amount, starting budget, staffing and decision owners.',
+        );
+    }
+}
 export function saveResourceReport(
     state: ResourceHistory,
     report: ResourceReport,
 ) {
-    if (state.approval?.period === report.period) {
+    if (!state.approval?.funding && state.approval?.period === report.period) {
         throw new Error('Withdraw recovery before replacing its baseline.');
     }
 
-    capacityForecast(state.plan, report);
+    if (state.approval?.funding && report.period <= state.approval.period) {
+        throw new Error('Reports through the funding decision are locked.');
+    }
+
+    capacityForecast(resourcePlanAt(state, report.period), report);
     const reports = [
         ...state.reports.filter((r) => r.period !== report.period),
         report,
@@ -179,11 +259,60 @@ export function saveResourceReport(
         work: state.plan.tasks.map(() => ({ actual: 0 })),
     };
 
+    let lastExecution = {
+        period: state.approval?.period ?? 0,
+        spent: 0,
+        extraWorked: 0,
+        total: 0,
+    };
+
     for (const r of reports) {
         const delta = r.work.map((w, i) => w.actual - previous.work[i].actual);
 
         if (delta.some((n) => n < 0)) {
             throw new Error('Cumulative actuals cannot decrease.');
+        }
+
+        const approval = state.approval;
+
+        if (r.period === approval?.period) {
+            lastExecution.total = r.work.reduce((sum, w) => sum + w.actual, 0);
+        }
+
+        if (r.execution !== undefined) {
+            requireShape(r.execution, ['spent', 'extraWorked']);
+            const { spent, extraWorked } = r.execution;
+
+            if (
+                !approval?.funding ||
+                r.period <= approval.period ||
+                !valid(spent) ||
+                Number(spent.toFixed(2)) !== spent ||
+                spent < lastExecution.spent ||
+                !valid(extraWorked)
+            ) {
+                throw new Error(
+                    'Enter cumulative recovery spend and added effort after funding approval. Spend cannot decrease.',
+                );
+            }
+
+            const elapsed = r.period - lastExecution.period;
+            const extra = extraWorked - lastExecution.extraWorked;
+            const total = r.work.reduce((sum, w) => sum + w.actual, 0);
+            const used = total - lastExecution.total;
+
+            if (
+                extra < 0 ||
+                extra > used + epsilon ||
+                extra > elapsed * approval.funding.extraCapacity + epsilon ||
+                used - extra > elapsed * state.plan.capacity + epsilon
+            ) {
+                throw new Error(
+                    'Added effort must fit the approved staffing and reconcile with total work since the previous report.',
+                );
+            }
+
+            lastExecution = { period: r.period, spent, extraWorked, total };
         }
 
         for (const start of new Set([
@@ -210,7 +339,7 @@ export function saveResourceReport(
                     0,
                     r.period - Math.max(start, previous.period + 1) + 1,
                 ) *
-                    state.plan.capacity +
+                    resourcePlanAt(state, r.period).capacity +
                     epsilon
             ) {
                 throw new Error(
@@ -228,13 +357,26 @@ export function saveResourceReport(
 export function approveResourcePlan(state: ResourceHistory, trial: Approval) {
     const last = state.reports.at(-1);
 
+    if (trial.funding !== undefined) {
+        checkFunding(trial.funding);
+
+        if (trial.period >= state.plan.deadline) {
+            throw new Error('No future periods available for funding.');
+        }
+    }
+
+    const revised = resourcePlanAt(
+        { ...state, approval: trial },
+        trial.period + 1,
+    );
+
     if (
         state.approval ||
         !last ||
         trial.period !== last.period ||
         !trial.basis.trim() ||
         capacityForecast(state.plan, last).feasible ||
-        !capacityForecast(state.plan, last, trial.savings).feasible
+        !capacityForecast(revised, last, trial.savings).feasible
     ) {
         throw new Error(
             'Use the latest saved shortfall, a feasible trial and a verification note.',
@@ -252,23 +394,53 @@ export function resourceStatus(state: ResourceHistory) {
         return null;
     }
 
-    const current = capacityForecast(plan, latest);
+    const active = resourcePlanAt(state, latest.period + 1);
+    const current = capacityForecast(active, latest);
     const base = reports.find((r) => r.period === approval?.period);
     const baseline = base ? capacityForecast(plan, base) : null;
     const trial =
         base && approval
-            ? capacityForecast(plan, base, approval.savings)
+            ? capacityForecast(active, base, approval.savings)
             : null;
     const pending = base === latest;
+    const funding = approval?.funding;
+    const execution =
+        funding && base && !pending && latest.execution
+            ? {
+                  ...latest.execution,
+                  allowance:
+                      funding.extraCapacity * (latest.period - base.period),
+                  balance:
+                      (Math.round(funding.cost * 100) -
+                          Math.round(latest.execution.spent * 100)) /
+                      100,
+                  onSchedule: current.forecast <= plan.deadline,
+                  planned: trial!.allocation
+                      .filter((row) => row.period <= latest.period)
+                      .reduce(
+                          (total, row) =>
+                              total +
+                              row.amounts.reduce((sum, n) => sum + n, 0),
+                          0,
+                      ),
+                  worked: current.actual - baseline!.actual,
+              }
+            : null;
     const status = pending
         ? 'Recovery approved · awaiting actuals'
-        : !current.feasible
-          ? 'Intervention needed'
-          : current.remaining === 0
-            ? 'Work reported complete'
-            : base
-              ? 'Back on forecast'
-              : 'Within capacity';
+        : funding && !execution
+          ? 'Funding actuals missing'
+          : execution && execution.balance < 0
+            ? 'Recovery spending over budget'
+            : !current.feasible
+              ? 'Intervention needed'
+              : current.remaining === 0
+                ? 'Work reported complete'
+                : execution
+                  ? 'Schedule recovered'
+                  : base
+                    ? 'Back on forecast'
+                    : 'Within capacity';
     const saved = baseline
         ? baseline.actual +
           baseline.remaining -
@@ -294,6 +466,8 @@ export function resourceStatus(state: ResourceHistory) {
             : [];
 
     return {
+        execution,
+        capacity: active.capacity,
         current,
         latest,
         base,
@@ -376,8 +550,13 @@ export function validateHistory(value: ResourceHistory): ResourceHistory {
         work: plan.tasks.map((t) => ({ actual: 0, remaining: t.budget })),
     });
 
-    if (approval) {
-        requireShape(approval, ['period', 'savings', 'basis']);
+    if (approval !== undefined) {
+        requireShape(
+            approval,
+            approval?.funding !== undefined
+                ? ['period', 'savings', 'basis', 'funding']
+                : ['period', 'savings', 'basis'],
+        );
 
         if (
             !Array.isArray(approval.savings) ||
@@ -391,7 +570,12 @@ export function validateHistory(value: ResourceHistory): ResourceHistory {
     let state: ResourceHistory = { plan, reports: [] };
 
     for (const report of reports) {
-        requireShape(report, ['period', 'work']);
+        requireShape(
+            report,
+            report?.execution !== undefined
+                ? ['period', 'work', 'execution']
+                : ['period', 'work'],
+        );
 
         if (
             report.period <= (state.reports.at(-1)?.period ?? 0) ||
@@ -631,8 +815,8 @@ export function compareRecoveries(
     history: ResourceHistory,
 ) {
     if (new Blob([raw]).size > 262144) {
-throw new Error('Comparison exceeds 256 KiB.');
-}
+        throw new Error('Comparison exceeds 256 KiB.');
+    }
 
     const data: { currency: string; options: RecoveryOption[] } =
         JSON.parse(raw);
@@ -645,8 +829,8 @@ throw new Error('Comparison exceeds 256 KiB.');
         data.options.length < 2 ||
         data.options.length > 4
     ) {
-throw new Error('Provide a currency and two to four options.');
-}
+        throw new Error('Provide a currency and two to four options.');
+    }
 
     const names = new Set<string>();
     const options = data.options.map((item) => {
@@ -671,10 +855,10 @@ throw new Error('Provide a currency and two to four options.');
             (item.cost !== null && !valid(item.cost)) ||
             !valid(item.extraCapacity)
         ) {
-throw new Error(
+            throw new Error(
                 'Check distinct names, costs, staffing, capacity and risk descriptions.',
             );
-}
+        }
 
         names.add(item.name.trim().toLowerCase());
         const proposal = previewResourceProposal(

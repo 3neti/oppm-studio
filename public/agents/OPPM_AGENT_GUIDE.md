@@ -155,3 +155,9 @@ For each option, repeat the unchanged report snapshot inside `recovery_proposal`
 Compare holding course, eliminating avoidable work and adding capacity. Studio forecasts each schedule independently. The risk and cash estimates need human verification. Only a feasible option with no additional capacity and zero added cost can move into the current trial. A new staffing or spending decision requires separate review. The comparison itself is temporary.
 
 Simulated replies with illustrative USD rates are available for [housing](examples/v1/recovery/housing-18-months-alternatives.yaml), [shirts](examples/v1/recovery/shirts-alternatives.yaml) and [software](examples/v1/recovery/web-app-alternatives.yaml).
+
+### Funded decisions
+
+When the added cost is known and Studio can fit the work into the revised capacity and original effort allowance, the project leader can choose **Review funding**. Enter the current resource budget in the proposed currency, verify the incremental cost and assign responsible and accountable project roles. **Approve funded recovery** records one active decision in this browser. It does not send money, change task RACI or authorize a purchase.
+
+The optional `history.approval.funding` field in the resource export belongs to Studio. Agents must omit it from replies. Reports through the decision period retain the prior capacity and are locked. Later reports use the original capacity plus the approved increment. The approved resource budget equals the entered budget plus the incremental cost. Export YAML to retain a portable copy.

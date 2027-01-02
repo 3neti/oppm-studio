@@ -286,9 +286,14 @@ function savePool(value: ResourceHistory | null) {
 }
 function restoreResources(bundle: ResourceBundle) {
     const { plan } = bundle.history;
+    const funding = bundle.history.approval?.funding;
 
     if (
         bundle.project !== props.project ||
+        (funding &&
+            [funding.responsible, funding.accountable].some(
+                (code) => !props.roles.some((role) => role.code === code),
+            )) ||
         plan.deadline !== props.days ||
         plan.tasks.some((t) => {
             const row = props.rows[t.index];

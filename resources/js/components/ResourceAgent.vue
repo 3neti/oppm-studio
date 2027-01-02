@@ -2,13 +2,75 @@
 import { computed, ref, watch, nextTick } from 'vue';
 import {
     resourcePrompt,
+    approveResourcePlan,
+    revisedBudget,
     alternativesPrompt,
     compareRecoveries,
     previewResourceProposal,
 } from '@/composables/resourcePlan';
 import type { ResourceHistory } from '@/composables/resourcePlan';
-const props = defineProps<{ project: string; history: ResourceHistory }>();
-const emit = defineEmits<{ stage: [savings: number[], basis: string] }>();
+const props = defineProps<{
+    project: string;
+    history: ResourceHistory;
+    roles: { code: string; name: string }[];
+}>();
+const emit = defineEmits<{
+    save: [value: ResourceHistory];
+    stage: [savings: number[], basis: string];
+}>();
+const selected = ref(-1);
+const startingBudget = ref<number | string>('');
+const responsible = ref('');
+const accountable = ref('');
+const choice = computed(() => comparison.value?.options[selected.value]);
+const funding = computed(() => {
+    const o = choice.value;
+
+    if (
+        !o ||
+        !comparison.value ||
+        o.cost === null ||
+        typeof startingBudget.value !== 'number'
+    ) {
+        return null;
+    }
+
+    return {
+        option: String.fromCharCode(65 + selected.value),
+        name: o.name,
+        currency: comparison.value.currency,
+        startingBudget: startingBudget.value,
+        cost: o.cost,
+        extraCapacity: o.extraCapacity,
+        responsible: responsible.value,
+        accountable: accountable.value,
+        staffing: o.staffing,
+        risk: o.risk,
+        reason: o.reason,
+    };
+});
+function fund() {
+    const decision = funding.value;
+    const proposal = choice.value?.proposal;
+
+    if (!decision || !proposal) {
+        return;
+    }
+
+    try {
+        const next = approveResourcePlan(props.history, {
+            period: proposal.period,
+            savings: proposal.savings,
+            basis: proposal.verification,
+            funding: decision,
+        });
+        emit('save', next);
+        reset();
+    } catch (error) {
+        message.value =
+            error instanceof Error ? error.message : 'Check funding.';
+    }
+}
 const multiple = ref(true);
 const dialog = ref<HTMLDialogElement>();
 const comparison = ref<ReturnType<typeof compareRecoveries>>();
@@ -25,6 +87,10 @@ const preview = ref<ReturnType<typeof previewResourceProposal>>();
 function reset() {
     dialog.value?.close();
     comparison.value = undefined;
+    selected.value = -1;
+    responsible.value = '';
+    accountable.value = '';
+    startingBudget.value = '';
     preview.value = undefined;
     response.value = '';
     message.value = '';
@@ -41,6 +107,7 @@ async function copy() {
 }
 function review() {
     message.value = '';
+    selected.value = -1;
 
     try {
         if (multiple.value) {
@@ -168,7 +235,118 @@ function stage() {
             class="fixed inset-0 m-auto max-h-[88vh] w-[min(1120px,95vw)] max-w-none overflow-auto rounded-2xl bg-white p-6 text-left text-sm text-slate-800 shadow-xl backdrop:bg-slate-950/35"
             @cancel="comparison = undefined"
         >
-            <template v-if="comparison">
+            <form
+                v-if="choice && comparison"
+                class="mx-auto max-w-2xl space-y-4 p-3"
+                @submit.prevent="fund"
+            >
+                <p class="font-semibold text-teal-800">
+                    {{ project }} · Decision at P{{ choice.proposal.period }}
+                </p>
+                <h2 class="text-2xl font-bold">
+                    Option {{ String.fromCharCode(65 + selected) }} ·
+                    {{ choice.name }}
+                </h2>
+                <p>
+                    {{ choice.staffing }} from P{{
+                        choice.proposal.period + 1
+                    }}
+                    through P{{ history.plan.deadline }}.
+                </p>
+                <div class="grid grid-cols-2 gap-3 rounded-xl bg-teal-50 p-4">
+                    <p>
+                        Capacity per period<br /><b
+                            >{{ history.plan.capacity }} → {{ choice.capacity }}
+                            {{ history.plan.unit }}</b
+                        >
+                    </p>
+                    <p>
+                        Forecast<br /><b
+                            >P{{ choice.proposal.before }} → P{{
+                                choice.result.forecast
+                            }}</b
+                        >
+                    </p>
+                </div>
+                <p>
+                    <b>{{ choice.risk }} risk</b> · {{ choice.reason }}
+                </p>
+                <p>{{ choice.proposal.verification }}</p>
+                <label class="block"
+                    >Current resource budget ({{ comparison.currency }})<input
+                        v-model.number="startingBudget"
+                        aria-label="Current resource budget"
+                        class="mt-1 block w-full rounded border p-2"
+                        type="number"
+                        min="0"
+                        max="100000000"
+                        step="0.01"
+                        required
+                /></label>
+                <p>
+                    Increase by {{ comparison.currency }} {{ choice.cost }}
+                    <b v-if="funding"
+                        >· Revised budget {{ comparison.currency }}
+                        {{ revisedBudget(funding) }}</b
+                    >
+                </p>
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <label
+                        >Responsible<select
+                            v-model="responsible"
+                            aria-label="Responsible"
+                            required
+                            class="block w-full rounded border p-2"
+                        >
+                            <option disabled value="">
+                                Choose delivery owner
+                            </option>
+                            <option
+                                v-for="r in roles"
+                                :key="r.code"
+                                :value="r.code"
+                            >
+                                {{ r.name }}
+                            </option>
+                        </select></label
+                    >
+                    <label
+                        >Accountable<select
+                            v-model="accountable"
+                            aria-label="Accountable"
+                            required
+                            class="block w-full rounded border p-2"
+                        >
+                            <option disabled value="">
+                                Choose accountable owner
+                            </option>
+                            <option
+                                v-for="r in roles"
+                                :key="r.code"
+                                :value="r.code"
+                            >
+                                {{ r.name }}
+                            </option>
+                        </select></label
+                    >
+                </div>
+                <p>
+                    Approval records a local resource decision and locks reports
+                    through P{{ choice.proposal.period }}. No payment is made.
+                </p>
+                <p role="alert">{{ message }}</p>
+                <button class="rounded bg-teal-800 px-4 py-2 text-white">
+                    Approve funded recovery
+                </button>
+                <button
+                    type="button"
+                    class="ml-3 rounded border px-4 py-2"
+                    @click="selected = -1"
+                >
+                    Back to comparison
+                </button>
+            </form>
+            <template v-else-if="comparison">
                 <button
                     class="float-right rounded border px-3 py-2"
                     @click="
@@ -329,6 +507,20 @@ function stage() {
                                         {{
                                             String.fromCharCode(65 + i)
                                         }}</button
+                                    ><button
+                                        v-else-if="
+                                            o.cost !== null &&
+                                            o.result.feasible &&
+                                            o.proposal.period <
+                                                history.plan.deadline
+                                        "
+                                        class="rounded border border-teal-800 px-4 py-2 text-teal-900"
+                                        @click="selected = i"
+                                    >
+                                        Review funding
+                                        {{
+                                            String.fromCharCode(65 + i)
+                                        }}</button
                                     ><span v-else>{{
                                         o.cost !== 0 || o.extraCapacity
                                             ? 'Review cost or staffing first'
@@ -340,9 +532,8 @@ function stage() {
                     </table>
                 </div>
                 <p>
-                    Only options that fit the saved schedule, effort budget and
-                    staffing with zero added cost can enter a trial. Approval is
-                    separate.
+                    Review changes to cost or staffing separately before
+                    approving a funded recovery.
                 </p>
             </template>
         </dialog>

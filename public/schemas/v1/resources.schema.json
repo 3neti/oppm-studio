@@ -142,6 +142,26 @@
                     },
                     "minItems": 1,
                     "maxItems": 22
+                  },
+                  "execution": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "spent",
+                      "extraWorked"
+                    ],
+                    "properties": {
+                      "spent": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000000
+                      },
+                      "extraWorked": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100000000
+                      }
+                    }
                   }
                 }
               },
@@ -176,6 +196,86 @@
                   "type": "string",
                   "pattern": "\\S",
                   "maxLength": 300
+                },
+                "funding": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "option",
+                    "name",
+                    "currency",
+                    "startingBudget",
+                    "cost",
+                    "extraCapacity",
+                    "responsible",
+                    "accountable",
+                    "staffing",
+                    "risk",
+                    "reason"
+                  ],
+                  "properties": {
+                    "option": {
+                      "enum": [
+                        "A",
+                        "B",
+                        "C",
+                        "D"
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "maxLength": 40
+                    },
+                    "currency": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{3}$"
+                    },
+                    "startingBudget": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100000000,
+                      "multipleOf": 0.01
+                    },
+                    "cost": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100000000,
+                      "multipleOf": 0.01
+                    },
+                    "extraCapacity": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100000000
+                    },
+                    "responsible": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "maxLength": 32
+                    },
+                    "accountable": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "maxLength": 32
+                    },
+                    "staffing": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "maxLength": 100
+                    },
+                    "risk": {
+                      "enum": [
+                        "Low",
+                        "Moderate",
+                        "High"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "pattern": "\\S",
+                      "maxLength": 180
+                    }
+                  }
                 }
               }
             }
