@@ -330,6 +330,8 @@ it('serves a shareable publications page in production without a guest plan', fu
 it('opens only the public Day 14 rehearsal without replacing a workspace', function (): void {
     $this->withoutVite();
     $this->post(route('studio.startExample', 'library'))->assertRedirect(route('studio'));
+    app()->instance('env', 'production');
+    $this->get(route('myProjects'))->assertNotFound();
     $draft = session('studio.guest.v1');
     expect($draft)->toBeArray();
     $response = $this->get(route('rehearsal'))->assertOk()->assertSessionHas('studio.guest.v1', $draft);
