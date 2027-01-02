@@ -13,6 +13,7 @@ export type Escalation = {
     action?: string;
     due?: string;
     closedOn: string | null;
+    requiresEvidence?: boolean;
 };
 const props = defineProps<{
     revision: string;

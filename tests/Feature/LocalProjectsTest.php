@@ -206,3 +206,80 @@ it('acknowledges and assigns once then requires a result until a later review cl
     expect($page->inertiaProps('escalations.0.closedOn'))->toBe('2027-01-10')->and($page->inertiaProps('weeklyReviews.0.escalationResults')[$entry['id']])->toBe('Carry forward');
     $send('recordReview', ['date' => '2027-01-17', 'next' => '2027-01-24'] + $review)->assertSessionHasNoErrors();
 });
+
+it('exchanges versioned recovery plans and verifies closure across linked projects', function (bool $evidence): void {
+    app()->instance('env', 'local');
+    $disk = Storage::disk('local');
+    $item = json_decode(Crypt::decryptString($disk->get('projects/catalog.enc')), true)['private1'];
+    $child = $item;
+    $child['yaml'] = str_replace('Ana Reyes', 'Child lead', $item['yaml']);
+    $disk->put('projects/catalog.enc', Crypt::encryptString(json_encode(['fastrac' => $item, 'task7' => $child], JSON_THROW_ON_ERROR)));
+    $open = function (string $key): array {
+        $this->post(route('openLocalProject', $key), ['revision' => $this->get(route('myProjects'))->inertiaProps('revision'), 'replace' => true])->assertRedirect(route('studio'));
+
+        return $this->get(route('studio'))->inertiaProps('recoveries');
+    };
+    $send = function (string $route, array $body) {
+        $page = $this->get(route('studio'));
+        $active = $page->inertiaProps('localProject');
+
+        return $this->withHeader('X-Studio-Project', $active['key'].':'.$active['version'])->post(route('studio.'.$route), $body + ['revision' => $page->inertiaProps('revision')]);
+    };
+    expect($open('fastrac'))->toBeEmpty();
+    $issue = $this->getJson(route('childReport'))->json('flags.0.issue');
+    $ack = ['step' => 'acknowledge', 'issue' => $issue, 'date' => '2026-12-29'];
+    $send('recordEscalation', $ack)->assertSessionHasNoErrors();
+    $send('recordEscalation', ['step' => 'request', 'due' => '2027-01-04', 'action' => 'Revise schedule'] + $ack)->assertSessionHasNoErrors();
+    $request = $this->get(route('studio'))->inertiaProps('recoveries.0');
+    $post = fn (array $thread, array $body) => $send('recordRecovery', $body + ['id' => $thread['id'], 'version' => $thread['version']]);
+    $submit = ['step' => 'submit', 'plan' => 'First draft', 'finish' => '2027-01-03'];
+    $post($request, $submit)->assertSessionHasErrors('step');
+    $open('task7');
+    $post($request, ['finish' => '2026-12-01'] + $submit)->assertSessionHasErrors('finish');
+    $post($request, $submit)->assertSessionHasNoErrors();
+    $first = $this->get(route('studio'))->inertiaProps('recoveries.0');
+    $post($first, ['step' => 'accept'])->assertSessionHasErrors('step');
+    $open('fastrac');
+    $post($first, ['step' => 'reopen'])->assertSessionHasErrors('feedback');
+    $post($first, ['step' => 'reopen', 'feedback' => 'Name a tester'])->assertSessionHasNoErrors();
+    $second = $open('task7')[0];
+    expect($second['status'])->toBe('Reopened');
+    $post($second, ['plan' => 'QA lead tests the kit'] + $submit)->assertSessionHasNoErrors();
+    $latest = $open('fastrac')[0];
+    $post($first, ['step' => 'accept'])->assertSessionHasErrors('step');
+    $post($latest, ['step' => 'accept'])->assertSessionHasNoErrors();
+    $accepted = $open('task7')[0];
+    expect($accepted['status'])->toBe('Accepted')->and($accepted['closedOn'])->toBeNull()
+        ->and(array_column($accepted['history'], 'actor'))->toBe(['Child lead', 'Ana Reyes', 'Child lead', 'Ana Reyes']);
+    if ($evidence) {
+        $submission = ['step' => 'evidence', 'completed' => '2027-01-02', 'reference' => 'QA-01', 'evidence' => 'QA lead verified the kit.'];
+        $close = ['step' => 'close', 'review' => 'Confirmed both reports.'];
+        $post($accepted, ['completed' => '2026-12-01'] + $submission)->assertSessionHasErrors('completed');
+        $post($accepted, ['reference' => ''] + $submission)->assertSessionHasErrors('reference');
+        $post($accepted, $close)->assertSessionHasErrors('step');
+        $post($accepted, $submission)->assertSessionHasNoErrors();
+        $firstEvidence = $open('fastrac')[0];
+        expect($firstEvidence['status'])->toBe('Evidence submitted');
+        $send('recordReview', ['date' => '2027-01-03', 'next' => '2027-01-10', 'results' => [], 'commitments' => [], 'escalationResults' => [$accepted['id'] => 'Done']])->assertSessionHasErrors('escalationResults');
+        $post($firstEvidence, ['step' => 'close'])->assertSessionHasErrors('review');
+        $post($firstEvidence, ['step' => 'reopen', 'feedback' => 'Include signed report'])->assertSessionHasNoErrors();
+        $returned = $open('task7')[0];
+        expect($returned['status'])->toBe('Evidence returned');
+        $post($returned, ['reference' => 'QA-02'] + $submission)->assertSessionHasNoErrors();
+        $final = $open('fastrac')[0];
+        $post($firstEvidence, $close)->assertSessionHasErrors('step');
+        $post($final, $close)->assertSessionHasNoErrors();
+        $closed = $open('task7')[0];
+        expect($closed['closedOn'])->not->toBeNull()->and($closed['status'])->toBe('Closed')->and(array_column($closed['history'], 'reference'))->toBe(['QA-01', 'QA-02']);
+        $open('fastrac');
+        expect($this->get(route('studio'))->inertiaProps('escalations.0.closedOn'))->toBe($closed['closedOn']);
+        $post($closed, ['step' => 'reopen', 'feedback' => 'Correct the serial number'])->assertSessionHasNoErrors();
+        expect($this->get(route('studio'))->inertiaProps('escalations.0.closedOn'))->toBeNull();
+        expect($open('task7')[0]['status'])->toBe('Evidence returned');
+
+        return;
+    }
+    $open('fastrac');
+    $post($accepted, ['step' => 'reopen', 'feedback' => 'Add evidence'])->assertSessionHasNoErrors();
+    expect($open('task7')[0]['status'])->toBe('Reopened');
+})->with(['plan revision' => false, 'evidence review' => true]);

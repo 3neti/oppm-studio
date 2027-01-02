@@ -46,6 +46,8 @@ import PlanComparison from '@/components/PlanComparison.vue';
 import type { ComparisonRow } from '@/components/PlanComparison.vue';
 import PlanHealth from '@/components/PlanHealth.vue';
 import PresentationTrends from '@/components/PresentationTrends.vue';
+import type { Recovery } from '@/components/RecoveryPlan.vue';
+import RecoveryPlan from '@/components/RecoveryPlan.vue';
 import RiskInspector from '@/components/RiskInspector.vue';
 import RolesInspector from '@/components/RolesInspector.vue';
 import StudioAiReview from '@/components/StudioAiReview.vue';
@@ -107,6 +109,7 @@ const props = defineProps<
             version: string;
             savedAt: string | null;
         } | null;
+        recoveries: Recovery[];
         escalations: Escalation[];
         boardDecisions: BoardDecision[];
         weeklyReviews: WeeklyReview[];
@@ -644,6 +647,12 @@ function closeInspector() {
     target?.focus({ preventScroll: true });
 }
 function escapeSelection() {
+    if (recoveryOpen.value) {
+        toggleRecovery();
+
+        return;
+    }
+
     if (childOpen.value) {
         toggleChild();
 
@@ -702,6 +711,12 @@ watch(
     },
     { flush: 'post' },
 );
+const recoveryOpen = ref(false);
+function toggleRecovery() {
+    clear();
+    childOpen.value = false;
+    recoveryOpen.value = !recoveryOpen.value;
+}
 const childOpen = ref(false);
 const childFlags = ref<number | null>(null);
 watch(
@@ -712,9 +727,12 @@ watch(
 );
 const childButton = ref<HTMLButtonElement>();
 watch([mapOpen, inspecting], () => {
+    recoveryOpen.value = false;
     childOpen.value = false;
 });
 function toggleChild() {
+    recoveryOpen.value = false;
+
     if (childOpen.value) {
         childOpen.value = false;
         childButton.value?.focus();
@@ -1634,6 +1652,16 @@ function onScroll() {
             >
                 Review corrective actions
             </button>
+            <button
+                v-if="!mapOpen && recoveries.length"
+                :aria-expanded="recoveryOpen"
+                :disabled="saving || inspecting || !!moving"
+                class="action"
+                @click="toggleRecovery"
+            >
+                Recovery plans ·
+                {{ recoveries.filter((t) => !t.closedOn).length }} open
+            </button>
             <span v-if="linkError" role="alert" class="text-red-800">{{
                 linkError
             }}</span>
@@ -1843,7 +1871,7 @@ function onScroll() {
         />
         <div
             class="relative flex min-h-0 flex-1"
-            :class="{ 'max-lg:flex-col': mapOpen || childOpen }"
+            :class="{ 'max-lg:flex-col': mapOpen || childOpen || recoveryOpen }"
         >
             <section
                 ref="viewport"
@@ -2701,6 +2729,33 @@ function onScroll() {
                 :days="days"
                 @close="closeInspector"
             />
+            <aside
+                v-if="recoveryOpen && projectLink && !healthOpen"
+                aria-label="Recovery plans"
+                class="shrink-0 space-y-3 overflow-y-auto border-teal-900/15 bg-[#f5faf7] p-4 text-teal-950 max-lg:max-h-[50%] max-lg:border-t lg:w-[26rem] lg:border-l print:hidden"
+            >
+                <div class="flex items-center justify-between">
+                    <h2 class="text-base font-bold">Recovery plans</h2>
+                    <button
+                        aria-label="Close recovery plans"
+                        @click="toggleRecovery"
+                    >
+                        Close
+                    </button>
+                </div>
+                <p class="text-xs">
+                    Linked to {{ projectLink.title }} · {{ projectLink.task }}.
+                    Saved on this Mac. No messages are sent.
+                </p>
+                <RecoveryPlan
+                    v-for="thread in recoveries"
+                    :key="thread.version"
+                    :thread="thread"
+                    :revision="revision"
+                    :parent="projectLink.direction === 'child'"
+                    :editable="!preview && !saving && !moving"
+                />
+            </aside>
             <ChildReport
                 v-if="projectLink?.direction === 'child'"
                 :key="revision"
@@ -2716,6 +2771,7 @@ function onScroll() {
                 v-if="mapOpen && reviewing"
                 ref="reviewPanel"
                 :history="weeklyReviews"
+                :recoveries="recoveries"
                 :escalations="escalations"
                 :decisions="boardDecisions"
                 :mapping="execution"

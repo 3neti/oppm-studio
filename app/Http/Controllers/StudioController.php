@@ -19,6 +19,7 @@ use App\Http\Requests\StudioObjectiveRequest;
 use App\Http\Requests\StudioPdfRequest;
 use App\Http\Requests\StudioPeriodRequest;
 use App\Http\Requests\StudioProgressRequest;
+use App\Http\Requests\StudioRecoveryRequest;
 use App\Http\Requests\StudioRemoveObjectiveRequest;
 use App\Http\Requests\StudioRemoveRiskRequest;
 use App\Http\Requests\StudioRemoveTaskRequest;
@@ -43,6 +44,7 @@ use App\Services\LocalProjects;
 use App\Services\OppmYamlLoader;
 use App\Services\PlanComparison;
 use App\Services\ProjectNoteReview;
+use App\Services\RecoveryPlans;
 use App\Services\RiskNoteReview;
 use App\Services\StudioExamples;
 use App\Services\StudioPlanBuilder;
@@ -161,7 +163,64 @@ class StudioController extends Controller
             }
         }
 
-        return array_map(fn (array $entry): array => $entry + ['closedOn' => $closed[$entry['id']] ?? null], $draft['escalations'] ?? []);
+        return array_map(function (array $entry) use ($draft, $closed): array {
+            $id = $entry['id'];
+            $last = last($draft['recoveryReviews'][$id] ?? []);
+            $status = $last['status'] ?? null;
+
+            return $entry + [
+                'closedOn' => $status === 'Closed' ? substr($last['at'], 0, 10) : ($closed[$id] ?? null),
+                'requiresEvidence' => in_array($status, ['Accepted', 'Evidence returned'], true),
+            ];
+        }, $draft['escalations'] ?? []);
+    }
+
+    /** @param array<string|int,mixed> $draft
+     * @param  array<string,mixed>|null  $link
+     * @return list<array<string,mixed>>
+     */
+    private function recoveryThreads(array $draft, ?array $link, LocalProjects $projects, RecoveryPlans $plans): array
+    {
+        if (! $link) {
+            return [];
+        }
+        $other = $projects->saved($link['target'])['draft'] ?? [];
+
+        return $link['direction'] === 'child'
+            ? $plans->threads($draft, $other, $link['target'])
+            : $plans->threads($other, $draft, session(LocalProjects::ACTIVE.'.key'));
+    }
+
+    public function recordRecovery(StudioRecoveryRequest $request, LocalProjects $projects, StudioYaml $yaml, RecoveryPlans $plans): RedirectResponse
+    {
+        $input = $request->validated();
+        $link = $projects->relationship(request(), $yaml);
+        abort_unless($link, 404);
+        $draft = session(self::DRAFT, []);
+        $threads = $this->recoveryThreads($draft, $link, $projects, $plans);
+        $thread = collect($threads)->firstWhere('id', $input['id']);
+        if (! $thread || $input['revision'] !== hash('sha256', $this->draftPayload())) {
+            throw ValidationException::withMessages(['id' => 'The request changed. Reload the project.']);
+        }
+        $plan = $this->sample();
+        $event = $plans->event($thread, $input, $link['direction'] === 'child', $plan->header->project_leader);
+        if ($link['direction'] === 'child') {
+            if ($thread['status'] === 'Closed' && collect($threads)->contains(fn (array $other): bool => ! $other['closedOn'] && $other['code'] === $thread['code'])) {
+                throw ValidationException::withMessages(['step' => 'Another request is open for this issue.']);
+            }
+            $path = 'recoveryReviews.'.$thread['id'];
+            $value = [...$thread['history'], $event];
+        } else {
+            $path = 'recoveryEvents.'.$thread['cursor'];
+            $value = $event;
+        }
+        data_set($draft, $path, $value);
+        $this->checkHistorySize($yaml, $plan, $draft);
+        $this->remember(self::UNDO, $path, 'Recovery plan · '.$event['status']);
+        session()->forget(self::REDO);
+        session()->put(self::DRAFT.'.'.$path, $value);
+
+        return to_route('studio');
     }
 
     public function recordEscalation(StudioEscalationRequest $request, LocalProjects $projects, StudioYaml $yaml, ChildEscalations $checks): RedirectResponse
@@ -322,7 +381,7 @@ class StudioController extends Controller
         ]);
     }
 
-    public function __invoke(PlanComparison $comparison, StudioExamples $examples, LocalProjects $projects, StudioYaml $yaml): InertiaResponse
+    public function __invoke(PlanComparison $comparison, StudioExamples $examples, LocalProjects $projects, StudioYaml $yaml, RecoveryPlans $plans): InertiaResponse
     {
         $plan = $this->sample();
 
@@ -332,6 +391,7 @@ class StudioController extends Controller
         $measures = $this->editorMeasures($plan);
 
         $snapshot = $examples->executionSnapshot($draft);
+        $link = $projects->relationship(request(), $yaml);
 
         return Inertia::render('Studio', [
             'localProjects' => LocalProjects::available(request()), 'localProject' => session(LocalProjects::ACTIVE),
@@ -346,7 +406,8 @@ class StudioController extends Controller
 
                 return $review;
             }, $draft['weeklyReviews'] ?? []),
-            'projectLink' => fn () => $projects->relationship(request(), $yaml),
+            'projectLink' => $link,
+            'recoveries' => fn () => $this->recoveryThreads($draft, $link, $projects, $plans),
             'linkedView' => session('linkedView'),
             'taskKeys' => $this->taskOrder($plan),
             'executionMap' => fn () => $snapshot !== null ? $this->executionReviews($examples, $snapshot, $draft) : null,
@@ -1070,6 +1131,11 @@ class StudioController extends Controller
         $followUp = $input['escalationResults'] ?? [];
         if (count($requests) !== count($followUp) || array_diff(array_column($requests, 'id'), array_keys($followUp))) {
             throw ValidationException::withMessages(['escalationResults' => 'Review each open corrective request.']);
+        }
+        foreach ($requests as $requestItem) {
+            if ($requestItem['requiresEvidence'] && $followUp[$requestItem['id']] === 'Done') {
+                throw ValidationException::withMessages(['escalationResults' => 'Review and close the completion evidence in Recovery plans.']);
+            }
         }
         $prior = $previous['commitments'] ?? [];
         if (count($input['results']) !== count($prior)) {

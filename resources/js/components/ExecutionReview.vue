@@ -5,6 +5,7 @@ import { computed, ref } from 'vue';
 import type { BoardDecision } from '@/components/BoardDecisions.vue';
 import type { Escalation } from '@/components/CorrectiveAction.vue';
 import ExecutionTrends from '@/components/ExecutionTrends.vue';
+import type { Recovery } from '@/components/RecoveryPlan.vue';
 import WeeklyMeetingSummary from '@/components/WeeklyMeetingSummary.vue';
 import type { ExecutionMapping } from '@/composables/executionGuide';
 import type { GridData } from '@/composables/useGridInspection';
@@ -28,6 +29,7 @@ export type WeeklyReview = {
 };
 const props = defineProps<{
     history: WeeklyReview[];
+    recoveries: Recovery[];
     escalations: Escalation[];
     decisions: BoardDecision[];
     mapping: ExecutionMapping | null;
@@ -307,6 +309,36 @@ defineExpose({ canClose, index, trends, propose });
                     </p>
                     <p class="my-1 font-semibold">{{ item.title }}</p>
                     <p>{{ item.action }}</p>
+                    <template v-if="!saved"
+                        ><div
+                            v-for="thread in recoveries.filter(
+                                (t) => t.id === item.id && t.history.length,
+                            )"
+                            :key="thread.id"
+                            class="my-2 rounded-lg bg-teal-50 p-2 text-xs"
+                        >
+                            <strong>Recovery plan · {{ thread.status }}</strong>
+                            <p v-if="thread.history.at(-1)?.evidence">
+                                {{ thread.history.at(-1)?.evidence }} ·
+                                {{ thread.history.at(-1)?.reference }}
+                            </p>
+                            <p v-else-if="thread.history.at(-1)?.feedback">
+                                {{ thread.history.at(-1)?.feedback }}
+                            </p>
+                            <p v-else>
+                                {{
+                                    thread.history.filter((e) => e.plan).at(-1)
+                                        ?.plan
+                                }}
+                                · Proposed finish
+                                {{
+                                    thread.history
+                                        .filter((e) => e.finish)
+                                        .at(-1)?.finish
+                                }}
+                            </p>
+                        </div></template
+                    >
                     <p class="mt-1 text-xs font-semibold">
                         {{ item.owner }} · Due {{ item.due }}
                         <span
@@ -330,9 +362,16 @@ defineExpose({ canClose, index, trends, propose });
                         <option disabled :value="undefined">
                             Choose action result
                         </option>
-                        <option>Done</option>
+                        <option v-if="!item.requiresEvidence">Done</option>
                         <option>Carry forward</option>
                     </select>
+                    <p
+                        v-if="!saved && item.requiresEvidence"
+                        class="mt-2 text-xs text-teal-800"
+                    >
+                        Carry forward until the parent reviews the evidence and
+                        closes the action in Recovery plans.
+                    </p>
                 </article>
             </section>
             <section v-if="actions.length">
